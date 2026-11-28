@@ -33,13 +33,7 @@ cd D:\AI\Otel
 .\scripts\start-local.ps1
 ```
 
-首次启动会：
-
-1. 编译 SPA。
-2. 启动 PostgreSQL、GreptimeDB、Collector。
-3. 应用 EF Core 迁移。
-4. 创建演示租户和平台管理员。
-5. 在 `http://localhost:5080` 启动控制面并托管 SPA。
+首次启动会在宿主编译 SPA 和控制面、组装本地发布目录，再构建轻量控制面镜像。PostgreSQL、GreptimeDB、Collector、控制面与 SPA 全部运行在 Compose 中。控制面启动时自动应用 EF Core 迁移、创建演示租户和平台管理员。
 
 默认开发账号：
 

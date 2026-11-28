@@ -26,22 +26,64 @@ $env:Telemetry__ConnectionString = if ($env:TELEMETRY_CONNECTION_STRING) {
 
 if ($DemoTelemetry) {
     docker compose -f (Join-Path $root "deploy/local/docker-compose.yml") up -d postgres
+
+    Push-Location (Join-Path $root "src/ObservePlatform.Web")
+    try {
+        if (-not (Test-Path "node_modules")) {
+            npm install
+        }
+        npm run build
+    }
+    finally {
+        Pop-Location
+    }
+
+    dotnet run --project (Join-Path $root "src/ObservePlatform.Api") --urls http://localhost:5080
 }
 else {
     & (Join-Path $PSScriptRoot "render-collector.ps1")
-    docker compose -f (Join-Path $root "deploy/local/docker-compose.yml") up -d
-}
-
-Push-Location (Join-Path $root "src/ObservePlatform.Web")
-try {
-    if (-not (Test-Path "node_modules")) {
-        npm install
+    Push-Location (Join-Path $root "src/ObservePlatform.Web")
+    try {
+        if (-not (Test-Path "node_modules")) {
+            npm install
+        }
+        npm run build
     }
-    npm run build
-}
-finally {
-    Pop-Location
-}
+    finally {
+        Pop-Location
+    }
 
-dotnet run --project (Join-Path $root "src/ObservePlatform.Api") --urls http://localhost:5080
+    $publish = Join-Path $root ".artifacts/control-plane"
+    if (Test-Path $publish) {
+        Remove-Item -LiteralPath $publish -Recurse -Force
+    }
+    dotnet publish (Join-Path $root "src/ObservePlatform.Api") `
+        -c Release `
+        -o $publish `
+        /p:UseAppHost=false
+    Copy-Item `
+        -LiteralPath (Join-Path $root "src/ObservePlatform.Web/dist") `
+        -Destination (Join-Path $publish "wwwroot") `
+        -Recurse
+
+    docker compose -f (Join-Path $root "deploy/local/docker-compose.yml") up -d --build
+
+    $deadline = (Get-Date).AddMinutes(4)
+    do {
+        try {
+            $health = Invoke-RestMethod -Uri "http://localhost:5080/health/live" `
+                -TimeoutSec 3 `
+                -ErrorAction Stop
+            if ($health.status -eq "ok") {
+                Write-Host "Observe Platform is ready: http://localhost:5080"
+                return
+            }
+        }
+        catch {
+            Start-Sleep -Seconds 3
+        }
+    } while ((Get-Date) -lt $deadline)
+
+    throw "Control plane did not become healthy. Run: docker compose -f deploy/local/docker-compose.yml logs control-plane"
+}
 

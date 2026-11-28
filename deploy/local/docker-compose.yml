@@ -68,6 +68,32 @@ services:
       - ./otel-collector.generated.yaml:/etc/otelcol/config.yaml:ro
       - observe-quarantine:/var/lib/otelcol
 
+  control-plane:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.local
+    platform: linux/amd64
+    environment:
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+      ConnectionStrings__Platform: "Host=postgres;Port=5432;Database=observe_platform;Username=observe_admin;Password=${POSTGRES_PASSWORD:-observe_dev_password}"
+      Auth__Issuer: observe-platform
+      Auth__Audience: observe-platform-web
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:-local-dev-signing-key-change-before-sharing}
+      Seed__Enabled: "true"
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-ChangeMe!12345}
+      Telemetry__Driver: ${TELEMETRY_DRIVER:-GreptimeHttp}
+      Telemetry__Endpoint: http://greptimedb:4000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      greptime-init:
+        condition: service_completed_successfully
+      otel-collector:
+        condition: service_started
+    ports:
+      - "127.0.0.1:5080:8080"
+    restart: unless-stopped
+
 volumes:
   observe-postgres:
   observe-greptime:
