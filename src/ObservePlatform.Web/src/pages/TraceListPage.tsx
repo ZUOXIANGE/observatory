@@ -1,0 +1,227 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  Box,
+  Button,
+  Chip,
+  IconButton,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Tooltip,
+  Typography
+} from "@mui/material";
+import { RefreshCw, Search, Waypoints } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { toQueryString } from "../api/client";
+import { useAuth } from "../auth/AuthProvider";
+import { PageHeader } from "../components/PageHeader";
+import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
+import type { TelemetryQueryResult } from "../types";
+import { formatDuration, formatTimestamp, timeRange } from "../utils";
+
+export function TraceListPage() {
+  const { activeTenant, request } = useAuth();
+  const navigate = useNavigate();
+  const [service, setService] = useState("checkout");
+  const [hours, setHours] = useState(1);
+  const [minDurationMs, setMinDurationMs] = useState("0");
+  const [result, setResult] = useState<TelemetryQueryResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const search = useCallback(async () => {
+    if (!activeTenant) {
+      return;
+    }
+    setLoading(true);
+    setError("");
+    const range = timeRange(hours);
+    try {
+      const data = await request<TelemetryQueryResult>(
+        `/api/v1/traces${toQueryString({
+          tenantId: activeTenant.id,
+          service,
+          minDurationMs: Number(minDurationMs) || 0,
+          ...range,
+          limit: 200
+        })}`
+      );
+      setResult(data);
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "链路查询失败。");
+    } finally {
+      setLoading(false);
+    }
+  }, [activeTenant, hours, minDurationMs, request, service]);
+
+  useEffect(() => {
+    void search();
+  }, [search, refreshKey]);
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="DISTRIBUTED TRACES"
+        title="链路"
+        description={`${activeTenant?.name ?? "未选择租户"} · 入口 Span 列表`}
+        actions={
+          <Tooltip title="重新查询">
+            <IconButton
+              aria-label="重新查询"
+              onClick={() => setRefreshKey((value) => value + 1)}
+              sx={{ border: "1px solid", borderColor: "divider", bgcolor: "background.paper" }}
+            >
+              <RefreshCw size={18} />
+            </IconButton>
+          </Tooltip>
+        }
+      />
+
+      <Paper
+        component="form"
+        variant="outlined"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          setRefreshKey((value) => value + 1);
+        }}
+        sx={{ p: 1.5, borderColor: "divider", mb: 2 }}
+      >
+        <Stack
+          direction={{ xs: "column", md: "row" }}
+          spacing={1.25}
+          alignItems={{ xs: "stretch", md: "center" }}
+        >
+          <TextField
+            label="服务名"
+            size="small"
+            value={service}
+            onChange={(event) => setService(event.target.value)}
+            sx={{ minWidth: { md: 220 } }}
+          />
+          <Select
+            size="small"
+            value={hours}
+            onChange={(event) => setHours(Number(event.target.value))}
+            sx={{ minWidth: 140 }}
+            inputProps={{ "aria-label": "时间范围" }}
+          >
+            <MenuItem value={1}>最近 1 小时</MenuItem>
+            <MenuItem value={6}>最近 6 小时</MenuItem>
+            <MenuItem value={24}>最近 24 小时</MenuItem>
+            <MenuItem value={168}>最近 7 天</MenuItem>
+          </Select>
+          <TextField
+            label="最短耗时 (ms)"
+            size="small"
+            type="number"
+            value={minDurationMs}
+            onChange={(event) => setMinDurationMs(event.target.value)}
+            sx={{ minWidth: 160 }}
+          />
+          <Box sx={{ flex: 1 }} />
+          <Button
+            type="submit"
+            variant="contained"
+            startIcon={<Search size={17} />}
+            disabled={loading}
+          >
+            查询
+          </Button>
+        </Stack>
+      </Paper>
+
+      {error && <ErrorState message={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
+      {loading && !result && <LoadingState label="正在检索链路" />}
+
+      <Paper variant="outlined" sx={{ borderColor: "divider", overflow: "hidden" }}>
+        <Stack
+          direction="row"
+          justifyContent="space-between"
+          alignItems="center"
+          sx={{ px: 2, py: 1.25, borderBottom: "1px solid", borderColor: "divider" }}
+        >
+          <Stack direction="row" spacing={1} alignItems="baseline">
+            <Typography variant="h3">Trace Table</Typography>
+            <Typography variant="caption" color="text.secondary">
+              {result?.rows.length ?? 0} 条
+            </Typography>
+          </Stack>
+          <Typography variant="caption" color="text.secondary">
+            点击行进入自研瀑布图
+          </Typography>
+        </Stack>
+        {result && result.rows.length === 0 ? (
+          <Box sx={{ p: 2 }}>
+            <EmptyState title="当前时间窗没有链路" />
+          </Box>
+        ) : (
+          <TableContainer>
+            <Table size="small" sx={{ minWidth: 900 }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell>时间</TableCell>
+                  <TableCell>入口 Span</TableCell>
+                  <TableCell>服务</TableCell>
+                  <TableCell>状态</TableCell>
+                  <TableCell align="right">耗时</TableCell>
+                  <TableCell>Trace ID</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {result?.rows.map((row, index) => {
+                  const traceId = String(row.trace_id ?? "");
+                  const isError = String(row.status_code ?? "").toUpperCase() === "ERROR";
+                  return (
+                    <TableRow
+                      key={`${traceId}-${index}`}
+                      hover
+                      onClick={() => traceId && navigate(`/traces/${encodeURIComponent(traceId)}`)}
+                      sx={{ cursor: "pointer" }}
+                    >
+                      <TableCell sx={{ whiteSpace: "nowrap", fontFamily: "monospace", fontSize: 12 }}>
+                        {formatTimestamp(row.timestamp)}
+                      </TableCell>
+                      <TableCell>
+                        <Stack direction="row" spacing={0.75} alignItems="center">
+                          <Waypoints size={15} color={isError ? "#b75242" : "#46748b"} />
+                          <Typography variant="body2" fontWeight={650}>
+                            {String(row.span_name ?? "—")}
+                          </Typography>
+                        </Stack>
+                      </TableCell>
+                      <TableCell>{String(row.service_name ?? "—")}</TableCell>
+                      <TableCell>
+                        <Chip
+                          size="small"
+                          variant="outlined"
+                          color={isError ? "error" : "success"}
+                          label={String(row.status_code ?? "UNSET")}
+                        />
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700 }}>
+                        {formatDuration(Number(row.duration_nano ?? 0) / 1_000_000)}
+                      </TableCell>
+                      <TableCell sx={{ fontFamily: "monospace", fontSize: 12 }}>
+                        {traceId.slice(0, 16)}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+      </Paper>
+    </>
+  );
+}
+

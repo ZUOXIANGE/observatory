@@ -1,0 +1,91 @@
+using System.Security.Claims;
+using ObservePlatform.Api.Contracts;
+using ObservePlatform.Api.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace ObservePlatform.Api.Modules.Identity;
+
+public static class IdentityEndpoints
+{
+    public static RouteGroupBuilder MapAuthenticationEndpoints(this RouteGroupBuilder group)
+    {
+        group.MapPost("/login", LoginAsync).AllowAnonymous();
+        group.MapPost("/refresh", RefreshAsync).AllowAnonymous();
+        group.MapPost("/logout", LogoutAsync).AllowAnonymous();
+        group.MapGet("/me", MeAsync).RequireAuthorization();
+        return group;
+    }
+
+    private static async Task<IResult> LoginAsync(
+        LoginRequest request,
+        AuthService auth,
+        HttpContext http,
+        CancellationToken cancellationToken)
+    {
+        var result = await auth.LoginAsync(
+            request.UserName,
+            request.Password,
+            GetDeviceFingerprint(http),
+            cancellationToken);
+
+        return Results.Ok(ApiEnvelope<AuthSession>.From(result));
+    }
+
+    private static async Task<IResult> RefreshAsync(
+        RefreshRequest request,
+        AuthService auth,
+        HttpContext http,
+        CancellationToken cancellationToken)
+    {
+        var result = await auth.RefreshAsync(
+            request.RefreshToken,
+            GetDeviceFingerprint(http),
+            cancellationToken);
+
+        return Results.Ok(ApiEnvelope<AuthSession>.From(result));
+    }
+
+    private static async Task<IResult> LogoutAsync(
+        RefreshRequest request,
+        AuthService auth,
+        CancellationToken cancellationToken)
+    {
+        await auth.RevokeAsync(request.RefreshToken, cancellationToken);
+        return Results.Ok(new ApiEnvelope<object>(BusinessCodes.Ok, "ok", null));
+    }
+
+    private static async Task<IResult> MeAsync(
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        PlatformDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var user = await currentUsers.ResolveAsync(principal, cancellationToken);
+        if (user is null)
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.Unauthorized,
+                "会话已失效。",
+                null));
+        }
+
+        var account = await db.Users.SingleAsync(
+            item => item.Id == user.UserId,
+            cancellationToken);
+        var response = new SessionUserResponse(
+            user.UserId,
+            account.UserName,
+            user.IsPlatformAdmin,
+            user.TenantIds.OrderBy(item => item).ToArray());
+
+        return Results.Ok(new ApiEnvelope<SessionUserResponse>(BusinessCodes.Ok, "ok", response));
+    }
+
+    private static string GetDeviceFingerprint(HttpContext context)
+    {
+        var userAgent = context.Request.Headers.UserAgent.ToString();
+        var client = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return $"{client}|{userAgent}";
+    }
+}
+
