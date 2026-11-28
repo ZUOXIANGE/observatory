@@ -8,7 +8,7 @@
 
 **Tech Stack:** .NET 10, ASP.NET Core Minimal API, EF Core 10, Npgsql 10, Dapper, SqlParserCS, Argon2id, xUnit v3, React 18, TypeScript, MUI, Vite, Vitest, Playwright, Docker Compose, OTel Collector, GreptimeDB.
 
-**Spec:** `自建可观测平台方案.md`
+**Spec:** `docs/planning/自建可观测平台方案.md`
 
 ## Global Constraints
 

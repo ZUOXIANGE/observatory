@@ -1,6 +1,6 @@
 # 观星台 · 自建可观测平台
 
-这是《自建可观测平台技术方案》的首期可运行垂直切片。它打通了登录、租户隔离、遥测查询、日志检索、Trace 瀑布图、仪表盘与告警规则基础接口，并提供 PostgreSQL、GreptimeDB 和 OTel Collector 的本地数据面。
+这是《自建可观测平台技术方案》的可运行实现，覆盖 A1-A8 与 A10：总览、数据流、日志、指标、链路、仪表盘、告警、事件和访问控制。基础数据面由 PostgreSQL、GreptimeDB 与 OpenTelemetry Collector 组成。
 
 ## 已实现
 
@@ -10,11 +10,22 @@
 - EF Core 10 + PostgreSQL 元数据与迁移
 - GreptimeDB HTTP SQL 查询驱动及类型化参数渲染
 - SqlParserCS AST 白名单：拒绝 DDL、DML、多语句、系统表、跨库表名和前置通配符 `LIKE`
-- 模板化日志、Trace 列表、Trace 详情和总览查询，租户侧不接受 SQL 文本
+- 预置日志、Trace 列表、Trace 详情和总览查询模板，并支持租户只读自由 SQL
+- 租户只读 SQL 查询、AST 白名单、行数限制与租户级查询 API Token
+- SQL 执行工作台记录个人查询历史、耗时、行数和成功/失败摘要，支持历史回填与清空
 - Trace 按 `span_id` 去重、孤儿 Span 标记、2000 Span 截断
-- 仪表盘 CRUD 基础接口、告警规则基础接口与异步审计缓冲
+- 数据流目录、字段 Schema、行数/容量、显示名称/描述、信号类型和 GreptimeDB TTL 保留策略管理
+- 指标浏览器、PromQL、SQL 指标公式与多序列图表
+- 日志全文检索、直方图、CSV 导出和服务端共享保存查询
+- 服务图、Trace 瀑布图、Flame Graph、Gantt 与 Span 详情
+- 可拖动/缩放的 SQL 仪表盘，支持 A-D 多查询面板、公式、变量、导入导出、分享和版本保存
+- Quartz 持久化告警评估、重复/恢复通知、Webhook/Slack/Teams/钉钉/飞书/SMTP 与静默
+- 告警通知失败重试、超时控制、钉钉/飞书签名和通用 Webhook HMAC
+- 事件创建、确认、评论、解决和时间线
+- 用户、用户组、角色继承、审计日志和只读 API Token
+- 异步审计缓冲
 - Collector 配置代码化渲染、快照约束和 `otelcol validate` 兼容
-- React 18 + MUI SPA：登录、租户切换、总览、日志、Trace 瀑布图、告警和仪表盘
+- React 18 + MUI SPA：登录、租户切换、总览、日志、指标、Trace、数据流、SQL 查询、告警、事件、仪表盘和 Access
 - Docker Compose 本地数据面与三类 OTLP 信号造数工具
 
 ## 快速启动
@@ -97,14 +108,18 @@ docs/                           架构边界与本地 Runbook
 
 ## 当前边界
 
-本首期交付不是 24 周全量里程碑。尚未包含：
+产品范围与对标边界见 [产品范围](docs/product/scope.md)。当前尚未包含：
 
-- K8s Operator、Helm/Kustomize、NetworkPolicy
-- Vector Agent、otel-agent 两级路由与 tail sampling
-- Perses 组件嵌入与插件适配
-- Quartz 告警调度、通知适配器和状态机
-- 容量压测、HA、备份恢复和正式 Jaeger 降级入口
+- A9 可视化 Pipeline 与 VRL 编辑器
+- RUM、Session Replay、LLM 可观测性和 AI Assistant
+- SLO、合成监控、数据库监控、Kubernetes 监控、安全/SIEM、On-call 和状态页
+- K8s Operator、Helm/Kustomize、NetworkPolicy、HA 与备份恢复演练
 - 写入侧租户身份鉴别
 
 详细说明见 [MVP 架构与边界](docs/architecture/mvp.md) 和 [本地开发 Runbook](docs/runbooks/local-development.md)。
+
+## 文档与目录
+
+- [文档索引](docs/README.md)
+- [项目目录结构](docs/project-structure.md)
 
