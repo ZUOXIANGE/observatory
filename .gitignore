@@ -3,6 +3,9 @@
 **/node_modules/
 **/dist/
 **/coverage/
+**/*.tsbuildinfo
+src/ObservePlatform.Web/vite.config.js
+src/ObservePlatform.Web/vite.config.d.ts
 .env
 .vs/
 .idea/
