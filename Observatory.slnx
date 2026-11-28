@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Observatory.Api/Observatory.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Observatory.UnitTests/Observatory.UnitTests.csproj" />
+    <Project Path="tests/Observatory.IntegrationTests/Observatory.IntegrationTests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Observatory.ConfigTool/Observatory.ConfigTool.csproj" />
+    <Project Path="tools/Observatory.TelemetrySeeder/Observatory.TelemetrySeeder.csproj" />
+  </Folder>
+</Solution>

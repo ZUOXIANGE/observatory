@@ -4,7 +4,7 @@
 
 | Path | Purpose |
 | --- | --- |
-| `ObservePlatform.slnx` | .NET solution entry point |
+| `Observatory.slnx` | .NET solution entry point |
 | `global.json` | Pinned .NET SDK |
 | `Directory.Build.props` | Shared MSBuild policy |
 | `Directory.Packages.props` | Central NuGet package versions |
@@ -16,13 +16,13 @@
 
 | Path | Purpose |
 | --- | --- |
-| `src/ObservePlatform.Api` | ASP.NET Core control plane and query gateway |
-| `src/ObservePlatform.Api/Modules` | Feature endpoints and services |
-| `src/ObservePlatform.Api/Infrastructure/Persistence` | EF Core context, entities, migrations |
-| `src/ObservePlatform.Web` | React, TypeScript and MUI SPA |
-| `src/ObservePlatform.Web/src/pages` | Feature pages |
-| `src/ObservePlatform.Web/src/components` | Shared UI and chart components |
-| `src/ObservePlatform.Web/src/*.test.ts` | Frontend unit tests |
+| `src/Observatory.Api` | ASP.NET Core control plane and query gateway |
+| `src/Observatory.Api/Modules` | Feature endpoints and services |
+| `src/Observatory.Api/Infrastructure/Persistence` | EF Core context, entities, migrations |
+| `src/Observatory.Web` | React, TypeScript and MUI SPA |
+| `src/Observatory.Web/src/pages` | Feature pages |
+| `src/Observatory.Web/src/components` | Shared UI and chart components |
+| `src/Observatory.Web/src/*.test.ts` | Frontend unit tests |
 
 ## Supporting Projects
 
@@ -30,10 +30,10 @@
 | --- | --- |
 | `deploy/local` | Docker Compose, GreptimeDB bootstrap and Collector config |
 | `scripts` | Local start, Collector rendering and telemetry seeding |
-| `tools/ObservePlatform.ConfigTool` | Collector config generator |
-| `tools/ObservePlatform.TelemetrySeeder` | OTLP demo telemetry sender |
-| `tests/ObservePlatform.UnitTests` | Backend unit tests |
-| `tests/ObservePlatform.IntegrationTests` | API integration tests |
+| `tools/Observatory.ConfigTool` | Collector config generator |
+| `tools/Observatory.TelemetrySeeder` | OTLP demo telemetry sender |
+| `tests/Observatory.UnitTests` | Backend unit tests |
+| `tests/Observatory.IntegrationTests` | API integration tests |
 | `docs` | Product, architecture, planning and runbooks |
 
 ## Generated And Local Files

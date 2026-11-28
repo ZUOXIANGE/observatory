@@ -1,4 +1,6 @@
-# 观星台 · 自建可观测平台
+# 观星台 · Observatory
+
+![观星台 Observatory](assets/branding/observatory-logo.svg)
 
 这是《自建可观测平台技术方案》的可运行实现，覆盖 A1-A8 与 A10：总览、数据流、日志、指标、链路、仪表盘、告警、事件和访问控制。基础数据面由 PostgreSQL、GreptimeDB 与 OpenTelemetry Collector 组成。
 
@@ -78,8 +80,8 @@ tenant_id = 10000000-0000-0000-0000-000000000001
 ## 验证
 
 ```powershell
-dotnet test ObservePlatform.slnx
-cd src/ObservePlatform.Web
+dotnet test Observatory.slnx
+cd src/Observatory.Web
 npm test -- --run
 npm run build
 ```
@@ -97,11 +99,11 @@ docker run --rm `
 ## 工程结构
 
 ```text
-src/ObservePlatform.Api         控制面、查询代理、迁移与 Collector 渲染
-src/ObservePlatform.Web         React SPA
+src/Observatory.Api         控制面、查询代理、迁移与 Collector 渲染
+src/Observatory.Web         React SPA
 tests/                          xUnit v3 单元与集成测试
-tools/ObservePlatform.ConfigTool       生成 Collector 配置
-tools/ObservePlatform.TelemetrySeeder  发送 OTLP 演示信号
+tools/Observatory.ConfigTool       生成 Collector 配置
+tools/Observatory.TelemetrySeeder  发送 OTLP 演示信号
 deploy/local                    Docker Compose 与 GreptimeDB 初始化
 docs/                           架构边界与本地 Runbook
 ```

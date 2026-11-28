@@ -17,23 +17,23 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.404
-      - run: dotnet restore ObservePlatform.slnx
-      - run: dotnet build ObservePlatform.slnx --no-restore
-      - run: dotnet test ObservePlatform.slnx --no-build
+      - run: dotnet restore Observatory.slnx
+      - run: dotnet build Observatory.slnx --no-restore
+      - run: dotnet test Observatory.slnx --no-build
 
   frontend:
     name: Frontend
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: src/ObservePlatform.Web
+        working-directory: src/Observatory.Web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: src/ObservePlatform.Web/package-lock.json
+          cache-dependency-path: src/Observatory.Web/package-lock.json
       - run: npm ci
       - run: npm test -- --run
       - run: npm run build

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Observatory mark</title>
+  <rect width="64" height="64" rx="14" fill="#102622"/>
+  <circle cx="32" cy="31" r="23" fill="none" stroke="#29473F" stroke-width="1.5"/>
+  <path d="M11.5 41.5C11.5 29.6 20.7 20 32 20s20.5 9.6 20.5 21.5" fill="none" stroke="#F5EBDD" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M32 21v20.5" fill="none" stroke="#C77B59" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M18 47.5h28" fill="none" stroke="#7FC2AD" stroke-width="3" stroke-linecap="round"/>
+  <path d="M23 47.5v-5h18v5" fill="#19352F" stroke="#4A756A" stroke-width="1.5" stroke-linejoin="round"/>
+  <circle cx="12" cy="31" r="2.8" fill="#C77B59"/>
+  <circle cx="52" cy="31" r="2.8" fill="#78A9BD"/>
+  <circle cx="32" cy="10" r="2.4" fill="#7FC2AD"/>
+</svg>

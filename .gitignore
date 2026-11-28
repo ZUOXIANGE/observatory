@@ -5,8 +5,8 @@
 **/coverage/
 .artifacts/
 **/*.tsbuildinfo
-src/ObservePlatform.Web/vite.config.js
-src/ObservePlatform.Web/vite.config.d.ts
+src/Observatory.Web/vite.config.js
+src/Observatory.Web/vite.config.d.ts
 .env
 .env.*
 !.env.example

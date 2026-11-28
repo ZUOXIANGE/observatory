@@ -1,19 +1,19 @@
-name: observe-platform-local
+name: observatory-local
 
 services:
   postgres:
     image: postgres:17.12
     platform: linux/amd64
     environment:
-      POSTGRES_DB: observe_platform
-      POSTGRES_USER: observe_admin
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-observe_dev_password}
+      POSTGRES_DB: observatory_platform
+      POSTGRES_USER: observatory_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-observatory_dev_password}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - observe-postgres:/var/lib/postgresql/data
+      - observatory-postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U observe_admin -d observe_platform"]
+      test: ["CMD-SHELL", "pg_isready -U observatory_admin -d observatory_platform"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -32,7 +32,7 @@ services:
       - "127.0.0.1:14000:4000"
       - "127.0.0.1:14003:4003"
     volumes:
-      - observe-greptime:/greptimedb_data
+      - observatory-greptime:/greptimedb_data
 
   greptime-init:
     image: postgres:17.12
@@ -66,7 +66,7 @@ services:
       - "127.0.0.1:13133:13133"
     volumes:
       - ./otel-collector.generated.yaml:/etc/otelcol/config.yaml:ro
-      - observe-quarantine:/var/lib/otelcol
+      - observatory-quarantine:/var/lib/otelcol
 
   control-plane:
     build:
@@ -75,9 +75,9 @@ services:
     platform: linux/amd64
     environment:
       ASPNETCORE_URLS: http://0.0.0.0:8080
-      ConnectionStrings__Platform: "Host=postgres;Port=5432;Database=observe_platform;Username=observe_admin;Password=${POSTGRES_PASSWORD:-observe_dev_password}"
-      Auth__Issuer: observe-platform
-      Auth__Audience: observe-platform-web
+      ConnectionStrings__Platform: "Host=postgres;Port=5432;Database=observatory_platform;Username=observatory_admin;Password=${POSTGRES_PASSWORD:-observatory_dev_password}"
+      Auth__Issuer: observatory
+      Auth__Audience: observatory-web
       Auth__SigningKey: ${AUTH_SIGNING_KEY:-local-dev-signing-key-change-before-sharing}
       Seed__Enabled: "true"
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-ChangeMe!12345}
@@ -95,7 +95,7 @@ services:
     restart: unless-stopped
 
 volumes:
-  observe-postgres:
-  observe-greptime:
-  observe-quarantine:
+  observatory-postgres:
+  observatory-greptime:
+  observatory-quarantine:
 

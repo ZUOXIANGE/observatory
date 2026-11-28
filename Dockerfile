@@ -1,15 +1,15 @@
 FROM node:24-alpine AS web
 WORKDIR /src
-COPY src/ObservePlatform.Web/package.json src/ObservePlatform.Web/package-lock.json ./
+COPY src/Observatory.Web/package.json src/Observatory.Web/package-lock.json ./
 RUN npm ci
-COPY src/ObservePlatform.Web/ ./
+COPY src/Observatory.Web/ ./
 RUN npm run build
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
 WORKDIR /src
-COPY global.json Directory.Build.props Directory.Packages.props ObservePlatform.slnx ./
-COPY src/ObservePlatform.Api/ src/ObservePlatform.Api/
-RUN dotnet publish src/ObservePlatform.Api/ObservePlatform.Api.csproj \
+COPY global.json Directory.Build.props Directory.Packages.props Observatory.slnx ./
+COPY src/Observatory.Api/ src/Observatory.Api/
+RUN dotnet publish src/Observatory.Api/Observatory.Api.csproj \
     -c Release \
     -o /app/publish \
     /p:UseAppHost=false
@@ -23,5 +23,5 @@ RUN apt-get update \
 COPY --from=build /app/publish .
 ENV ASPNETCORE_URLS=http://0.0.0.0:8080
 EXPOSE 8080
-ENTRYPOINT ["dotnet", "ObservePlatform.Api.dll"]
+ENTRYPOINT ["dotnet", "Observatory.Api.dll"]
 

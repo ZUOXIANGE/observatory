@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 200" role="img" aria-labelledby="title desc">
+  <title id="title">观星台 Observatory</title>
+  <desc id="desc">An observatory dome with three telemetry signal points.</desc>
+  <rect width="760" height="200" rx="30" fill="#102622"/>
+  <path d="M610 34h84" stroke="#29473F" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="710" cy="34" r="4" fill="#C77B59"/>
+  <g transform="translate(32 32) scale(2.125)">
+    <rect width="64" height="64" rx="14" fill="#17322C" stroke="#31544A" stroke-width="0.8"/>
+    <circle cx="32" cy="31" r="23" fill="none" stroke="#29473F" stroke-width="1.5"/>
+    <path d="M11.5 41.5C11.5 29.6 20.7 20 32 20s20.5 9.6 20.5 21.5" fill="none" stroke="#F5EBDD" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="M32 21v20.5" fill="none" stroke="#C77B59" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M18 47.5h28" fill="none" stroke="#7FC2AD" stroke-width="3" stroke-linecap="round"/>
+    <path d="M23 47.5v-5h18v5" fill="#19352F" stroke="#4A756A" stroke-width="1.5" stroke-linejoin="round"/>
+    <circle cx="12" cy="31" r="2.8" fill="#C77B59"/>
+    <circle cx="52" cy="31" r="2.8" fill="#78A9BD"/>
+    <circle cx="32" cy="10" r="2.4" fill="#7FC2AD"/>
+  </g>
+  <text x="202" y="99" fill="#F7F2E7" font-family="Segoe UI, Noto Sans SC, Microsoft YaHei, sans-serif" font-size="52" font-weight="700">观星台</text>
+  <text x="204" y="139" fill="#7FC2AD" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="600" letter-spacing="5">OBSERVATORY</text>
+  <text x="204" y="166" fill="#829B92" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="500" letter-spacing="2.2">LOGS · METRICS · TRACES</text>
+</svg>

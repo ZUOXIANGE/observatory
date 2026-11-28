@@ -94,14 +94,14 @@ GreptimeDB 1.3.1 与 Npgsql 10 的元数据查询不兼容，默认驱动已切�
 后端：
 
 ```powershell
-dotnet test ObservePlatform.slnx
-dotnet run --project src/ObservePlatform.Api --urls http://localhost:5080
+dotnet test Observatory.slnx
+dotnet run --project src/Observatory.Api --urls http://localhost:5080
 ```
 
 前端热更新：
 
 ```powershell
-cd src/ObservePlatform.Web
+cd src/Observatory.Web
 npm run dev
 ```
 

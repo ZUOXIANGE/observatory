@@ -32,11 +32,11 @@
 - Create: `global.json`
 - Create: `Directory.Build.props`
 - Create: `Directory.Packages.props`
-- Create: `ObservePlatform.slnx`
-- Create: `src/ObservePlatform.Api/ObservePlatform.Api.csproj`
-- Create: `tests/ObservePlatform.UnitTests/ObservePlatform.UnitTests.csproj`
-- Create: `tests/ObservePlatform.IntegrationTests/ObservePlatform.IntegrationTests.csproj`
-- Test: `tests/ObservePlatform.UnitTests/SmokeTests.cs`
+- Create: `Observatory.slnx`
+- Create: `src/Observatory.Api/Observatory.Api.csproj`
+- Create: `tests/Observatory.UnitTests/Observatory.UnitTests.csproj`
+- Create: `tests/Observatory.IntegrationTests/Observatory.IntegrationTests.csproj`
+- Test: `tests/Observatory.UnitTests/SmokeTests.cs`
 
 **Interfaces:**
 - Consumes: none.
@@ -45,7 +45,7 @@
 - [ ] **Step 1: Write the failing smoke test**
 
 ```csharp
-namespace ObservePlatform.UnitTests;
+namespace Observatory.UnitTests;
 
 public sealed class SmokeTests
 {
@@ -56,7 +56,7 @@ public sealed class SmokeTests
 
 - [ ] **Step 2: Run the test project to verify the missing project fails**
 
-Run: `dotnet test tests/ObservePlatform.UnitTests/ObservePlatform.UnitTests.csproj`
+Run: `dotnet test tests/Observatory.UnitTests/Observatory.UnitTests.csproj`
 Expected: failure because the project does not exist yet.
 
 - [ ] **Step 3: Add the solution and project files**
@@ -65,7 +65,7 @@ Pin SDK `10.0.404`, set nullable and warnings-as-errors, enable CPM, and use xUn
 
 - [ ] **Step 4: Run the smoke test**
 
-Run: `dotnet test tests/ObservePlatform.UnitTests/ObservePlatform.UnitTests.csproj`
+Run: `dotnet test tests/Observatory.UnitTests/Observatory.UnitTests.csproj`
 Expected: 1 passed, 0 failed.
 
 - [ ] **Step 5: Commit**
@@ -78,12 +78,12 @@ git commit -m "chore: establish solution and test harness"
 ### Task 2: Authentication and Tenant Authorization
 
 **Files:**
-- Test: `tests/ObservePlatform.UnitTests/Identity/Argon2PasswordHasherTests.cs`
-- Test: `tests/ObservePlatform.UnitTests/Identity/TenantAccessServiceTests.cs`
-- Create: `src/ObservePlatform.Api/Modules/Identity/Argon2PasswordHasher.cs`
-- Create: `src/ObservePlatform.Api/Modules/Identity/AuthService.cs`
-- Create: `src/ObservePlatform.Api/Modules/Identity/IdentityEndpoints.cs`
-- Create: `src/ObservePlatform.Api/Modules/Tenancy/TenantAccessService.cs`
+- Test: `tests/Observatory.UnitTests/Identity/Argon2PasswordHasherTests.cs`
+- Test: `tests/Observatory.UnitTests/Identity/TenantAccessServiceTests.cs`
+- Create: `src/Observatory.Api/Modules/Identity/Argon2PasswordHasher.cs`
+- Create: `src/Observatory.Api/Modules/Identity/AuthService.cs`
+- Create: `src/Observatory.Api/Modules/Identity/IdentityEndpoints.cs`
+- Create: `src/Observatory.Api/Modules/Tenancy/TenantAccessService.cs`
 
 **Interfaces:**
 - Consumes: test harness from Task 1.
@@ -145,14 +145,14 @@ git commit -m "feat: add authentication and tenant authorization"
 ### Task 3: Metadata Persistence and Migrations
 
 **Files:**
-- Test: `tests/ObservePlatform.IntegrationTests/Metadata/ModelMappingTests.cs`
-- Create: `src/ObservePlatform.Api/Infrastructure/Persistence/PlatformDbContext.cs`
-- Create: `src/ObservePlatform.Api/Infrastructure/Persistence/Entities/*.cs`
-- Create: `src/ObservePlatform.Api/Infrastructure/Persistence/Configurations/*.cs`
-- Create: `src/ObservePlatform.Api/Migrations/*`
-- Create: `src/ObservePlatform.Api/Modules/Tenancy/TenantEndpoints.cs`
-- Create: `src/ObservePlatform.Api/Modules/Dashboard/DashboardEndpoints.cs`
-- Create: `src/ObservePlatform.Api/Modules/Alerting/AlertRuleEndpoints.cs`
+- Test: `tests/Observatory.IntegrationTests/Metadata/ModelMappingTests.cs`
+- Create: `src/Observatory.Api/Infrastructure/Persistence/PlatformDbContext.cs`
+- Create: `src/Observatory.Api/Infrastructure/Persistence/Entities/*.cs`
+- Create: `src/Observatory.Api/Infrastructure/Persistence/Configurations/*.cs`
+- Create: `src/Observatory.Api/Migrations/*`
+- Create: `src/Observatory.Api/Modules/Tenancy/TenantEndpoints.cs`
+- Create: `src/Observatory.Api/Modules/Dashboard/DashboardEndpoints.cs`
+- Create: `src/Observatory.Api/Modules/Alerting/AlertRuleEndpoints.cs`
 
 **Interfaces:**
 - Consumes: authenticated user and tenant resolution from Task 2.
@@ -175,7 +175,7 @@ public void Tenant_storage_database_is_unique_and_immutable_in_metadata()
 
 - [ ] **Step 2: Run the integration test and verify RED**
 
-Run: `dotnet test tests/ObservePlatform.IntegrationTests --filter FullyQualifiedName~ModelMappingTests`
+Run: `dotnet test tests/Observatory.IntegrationTests --filter FullyQualifiedName~ModelMappingTests`
 Expected: compilation failure because the model does not exist.
 
 - [ ] **Step 3: Implement the model and PostgreSQL migration**
@@ -188,7 +188,7 @@ Provide tenant listing/creation, dashboard listing/creation, and alert rule list
 
 - [ ] **Step 5: Run the test and build**
 
-Run: `dotnet test tests/ObservePlatform.IntegrationTests --filter FullyQualifiedName~ModelMappingTests`
+Run: `dotnet test tests/Observatory.IntegrationTests --filter FullyQualifiedName~ModelMappingTests`
 Expected: pass.
 
 Run: `dotnet build`
@@ -204,14 +204,14 @@ git commit -m "feat: add platform metadata persistence"
 ### Task 4: Query Gateway and SQL Validation
 
 **Files:**
-- Test: `tests/ObservePlatform.UnitTests/Query/SqlGuardTests.cs`
-- Test: `tests/ObservePlatform.UnitTests/Query/TelemetryTemplateCatalogTests.cs`
-- Create: `src/ObservePlatform.Api/Modules/Query/SqlGuard.cs`
-- Create: `src/ObservePlatform.Api/Modules/Query/TelemetryTemplateCatalog.cs`
-- Create: `src/ObservePlatform.Api/Modules/Query/TelemetryQueryService.cs`
-- Create: `src/ObservePlatform.Api/Modules/Query/ITelemetryQueryDriver.cs`
-- Create: `src/ObservePlatform.Api/Modules/Query/NpgsqlTelemetryQueryDriver.cs`
-- Create: `src/ObservePlatform.Api/Modules/Query/QueryEndpoints.cs`
+- Test: `tests/Observatory.UnitTests/Query/SqlGuardTests.cs`
+- Test: `tests/Observatory.UnitTests/Query/TelemetryTemplateCatalogTests.cs`
+- Create: `src/Observatory.Api/Modules/Query/SqlGuard.cs`
+- Create: `src/Observatory.Api/Modules/Query/TelemetryTemplateCatalog.cs`
+- Create: `src/Observatory.Api/Modules/Query/TelemetryQueryService.cs`
+- Create: `src/Observatory.Api/Modules/Query/ITelemetryQueryDriver.cs`
+- Create: `src/Observatory.Api/Modules/Query/NpgsqlTelemetryQueryDriver.cs`
+- Create: `src/Observatory.Api/Modules/Query/QueryEndpoints.cs`
 
 **Interfaces:**
 - Consumes: tenant database mapping from Task 3.
@@ -277,12 +277,12 @@ git commit -m "feat: add guarded telemetry query gateway"
 ### Task 5: Logs and Trace APIs
 
 **Files:**
-- Test: `tests/ObservePlatform.UnitTests/Traces/TraceAssemblerTests.cs`
-- Test: `tests/ObservePlatform.IntegrationTests/Api/TraceEndpointTests.cs`
-- Create: `src/ObservePlatform.Api/Modules/TraceView/TraceModels.cs`
-- Create: `src/ObservePlatform.Api/Modules/TraceView/TraceAssembler.cs`
-- Create: `src/ObservePlatform.Api/Modules/TraceView/TraceEndpoints.cs`
-- Create: `src/ObservePlatform.Api/Modules/Telemetry/LogEndpoints.cs`
+- Test: `tests/Observatory.UnitTests/Traces/TraceAssemblerTests.cs`
+- Test: `tests/Observatory.IntegrationTests/Api/TraceEndpointTests.cs`
+- Create: `src/Observatory.Api/Modules/TraceView/TraceModels.cs`
+- Create: `src/Observatory.Api/Modules/TraceView/TraceAssembler.cs`
+- Create: `src/Observatory.Api/Modules/TraceView/TraceEndpoints.cs`
+- Create: `src/Observatory.Api/Modules/Telemetry/LogEndpoints.cs`
 
 **Interfaces:**
 - Consumes: `TelemetryQueryService` from Task 4.
@@ -329,10 +329,10 @@ git commit -m "feat: add logs and trace detail APIs"
 ### Task 6: Collector Configuration Renderer and Local Data Plane
 
 **Files:**
-- Test: `tests/ObservePlatform.UnitTests/Ingestion/CollectorConfigRendererTests.cs`
-- Test: `tests/ObservePlatform.UnitTests/Ingestion/CollectorConfigSnapshotTests.cs`
-- Create: `src/ObservePlatform.Api/Modules/Ingestion/CollectorConfigRenderer.cs`
-- Create: `src/ObservePlatform.Api/Modules/Ingestion/CollectorConfigEndpoints.cs`
+- Test: `tests/Observatory.UnitTests/Ingestion/CollectorConfigRendererTests.cs`
+- Test: `tests/Observatory.UnitTests/Ingestion/CollectorConfigSnapshotTests.cs`
+- Create: `src/Observatory.Api/Modules/Ingestion/CollectorConfigRenderer.cs`
+- Create: `src/Observatory.Api/Modules/Ingestion/CollectorConfigEndpoints.cs`
 - Create: `deploy/local/otel-collector.yaml.template`
 - Create: `deploy/local/docker-compose.yml`
 - Create: `deploy/local/greptime-init.sql`
@@ -385,20 +385,20 @@ git commit -m "feat: render collector config and add local data plane"
 ### Task 7: React SPA
 
 **Files:**
-- Create: `src/ObservePlatform.Web/package.json`
-- Create: `src/ObservePlatform.Web/vite.config.ts`
-- Create: `src/ObservePlatform.Web/tsconfig.json`
-- Create: `src/ObservePlatform.Web/index.html`
-- Create: `src/ObservePlatform.Web/src/main.tsx`
-- Create: `src/ObservePlatform.Web/src/App.tsx`
-- Create: `src/ObservePlatform.Web/src/api/client.ts`
-- Create: `src/ObservePlatform.Web/src/auth/AuthProvider.tsx`
-- Create: `src/ObservePlatform.Web/src/pages/LoginPage.tsx`
-- Create: `src/ObservePlatform.Web/src/pages/OverviewPage.tsx`
-- Create: `src/ObservePlatform.Web/src/pages/LogsPage.tsx`
-- Create: `src/ObservePlatform.Web/src/pages/TracePage.tsx`
-- Create: `src/ObservePlatform.Web/src/components/TraceWaterfall.tsx`
-- Test: `src/ObservePlatform.Web/src/components/TraceWaterfall.test.tsx`
+- Create: `src/Observatory.Web/package.json`
+- Create: `src/Observatory.Web/vite.config.ts`
+- Create: `src/Observatory.Web/tsconfig.json`
+- Create: `src/Observatory.Web/index.html`
+- Create: `src/Observatory.Web/src/main.tsx`
+- Create: `src/Observatory.Web/src/App.tsx`
+- Create: `src/Observatory.Web/src/api/client.ts`
+- Create: `src/Observatory.Web/src/auth/AuthProvider.tsx`
+- Create: `src/Observatory.Web/src/pages/LoginPage.tsx`
+- Create: `src/Observatory.Web/src/pages/OverviewPage.tsx`
+- Create: `src/Observatory.Web/src/pages/LogsPage.tsx`
+- Create: `src/Observatory.Web/src/pages/TracePage.tsx`
+- Create: `src/Observatory.Web/src/components/TraceWaterfall.tsx`
+- Test: `src/Observatory.Web/src/components/TraceWaterfall.test.tsx`
 
 **Interfaces:**
 - Consumes: `/api/v1/auth`, `/api/v1/tenants`, `/api/v1/logs`, and `/api/v1/traces/{id}`.
@@ -433,14 +433,14 @@ Expected: exit 0.
 - [ ] **Step 5: Commit**
 
 ```powershell
-git add src/ObservePlatform.Web
+git add src/Observatory.Web
 git commit -m "feat: add observability web console"
 ```
 
 ### Task 8: End-to-End Verification and Operator Guide
 
 **Files:**
-- Test: `tests/ObservePlatform.IntegrationTests/Api/AuthorizationFlowTests.cs`
+- Test: `tests/Observatory.IntegrationTests/Api/AuthorizationFlowTests.cs`
 - Create: `README.md`
 - Create: `docs/runbooks/local-development.md`
 - Create: `docs/architecture/mvp.md`
@@ -487,7 +487,7 @@ Expected: exit 0.
 Run: `docker compose -f deploy/local/docker-compose.yml up -d`
 Expected: PostgreSQL, GreptimeDB, and Collector are healthy.
 
-Run: `dotnet run --project src/ObservePlatform.Api`
+Run: `dotnet run --project src/Observatory.Api`
 Expected: API listens locally and serves the built SPA.
 
 Use Playwright to log in, switch tenants, inspect logs, and open a trace waterfall at desktop and mobile widths.

@@ -6,5 +6,5 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 
-dotnet run --project (Join-Path $root "tools/ObservePlatform.TelemetrySeeder") -- $Endpoint $TenantId
+dotnet run --project (Join-Path $root "tools/Observatory.TelemetrySeeder") -- $Endpoint $TenantId
 

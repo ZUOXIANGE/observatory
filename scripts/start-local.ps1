@@ -27,7 +27,7 @@ $env:Telemetry__ConnectionString = if ($env:TELEMETRY_CONNECTION_STRING) {
 if ($DemoTelemetry) {
     docker compose -f (Join-Path $root "deploy/local/docker-compose.yml") up -d postgres
 
-    Push-Location (Join-Path $root "src/ObservePlatform.Web")
+    Push-Location (Join-Path $root "src/Observatory.Web")
     try {
         if (-not (Test-Path "node_modules")) {
             npm install
@@ -38,11 +38,11 @@ if ($DemoTelemetry) {
         Pop-Location
     }
 
-    dotnet run --project (Join-Path $root "src/ObservePlatform.Api") --urls http://localhost:5080
+    dotnet run --project (Join-Path $root "src/Observatory.Api") --urls http://localhost:5080
 }
 else {
     & (Join-Path $PSScriptRoot "render-collector.ps1")
-    Push-Location (Join-Path $root "src/ObservePlatform.Web")
+    Push-Location (Join-Path $root "src/Observatory.Web")
     try {
         if (-not (Test-Path "node_modules")) {
             npm install
@@ -53,16 +53,16 @@ else {
         Pop-Location
     }
 
-    $publish = Join-Path $root ".artifacts/control-plane"
+    $publish = Join-Path $root ".artifacts/observatory-control-plane"
     if (Test-Path $publish) {
         Remove-Item -LiteralPath $publish -Recurse -Force
     }
-    dotnet publish (Join-Path $root "src/ObservePlatform.Api") `
+    dotnet publish (Join-Path $root "src/Observatory.Api") `
         -c Release `
         -o $publish `
         /p:UseAppHost=false
     Copy-Item `
-        -LiteralPath (Join-Path $root "src/ObservePlatform.Web/dist") `
+        -LiteralPath (Join-Path $root "src/Observatory.Web/dist") `
         -Destination (Join-Path $publish "wwwroot") `
         -Recurse
 
@@ -75,7 +75,7 @@ else {
                 -TimeoutSec 3 `
                 -ErrorAction Stop
             if ($health.status -eq "ok") {
-                Write-Host "Observe Platform is ready: http://localhost:5080"
+                Write-Host "Observatory is ready: http://localhost:5080"
                 return
             }
         }

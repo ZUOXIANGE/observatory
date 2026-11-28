@@ -3,6 +3,7 @@
 ## Product
 
 - [Product scope and OpenObserve parity boundary](product/scope.md)
+- [Brand and logo usage](branding.md)
 
 ## Architecture
 

@@ -3,8 +3,8 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
     && rm -rf /var/lib/apt/lists/*
-COPY .artifacts/control-plane/ ./
+COPY .artifacts/observatory-control-plane/ ./
 ENV ASPNETCORE_URLS=http://0.0.0.0:8080
 EXPOSE 8080
-ENTRYPOINT ["dotnet", "ObservePlatform.Api.dll"]
+ENTRYPOINT ["dotnet", "Observatory.Api.dll"]
 
