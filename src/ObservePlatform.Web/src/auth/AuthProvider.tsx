@@ -1,0 +1,232 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from "react";
+import { ApiBusinessError, envelopeRequest, requireData } from "../api/client";
+import type { ApiEnvelope, AuthSession, SessionUser, Tenant } from "../types";
+
+const ACCESS_KEY = "observe.access";
+const REFRESH_KEY = "observe.refresh";
+const TENANT_KEY = "observe.tenant";
+
+type AuthContextValue = {
+  user: SessionUser | null;
+  tenants: Tenant[];
+  activeTenantId: string | null;
+  activeTenant: Tenant | null;
+  loading: boolean;
+  setActiveTenantId: (tenantId: string) => void;
+  login: (userName: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  request: <T>(path: string, init?: RequestInit) => Promise<T>;
+};
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [activeTenantId, setActiveTenantIdState] = useState<string | null>(
+    localStorage.getItem(TENANT_KEY)
+  );
+  const [loading, setLoading] = useState(true);
+  const accessRef = useRef<string | null>(sessionStorage.getItem(ACCESS_KEY));
+  const refreshRef = useRef<string | null>(sessionStorage.getItem(REFRESH_KEY));
+  const refreshPromiseRef = useRef<Promise<string> | null>(null);
+
+  const applySession = useCallback((session: AuthSession) => {
+    accessRef.current = session.accessToken;
+    refreshRef.current = session.refreshToken;
+    sessionStorage.setItem(ACCESS_KEY, session.accessToken);
+    sessionStorage.setItem(REFRESH_KEY, session.refreshToken);
+  }, []);
+
+  const clearSession = useCallback(() => {
+    accessRef.current = null;
+    refreshRef.current = null;
+    sessionStorage.removeItem(ACCESS_KEY);
+    sessionStorage.removeItem(REFRESH_KEY);
+    setUser(null);
+    setTenants([]);
+  }, []);
+
+  const refreshAccessToken = useCallback(async () => {
+    if (refreshPromiseRef.current) {
+      return refreshPromiseRef.current;
+    }
+
+    const refreshToken = refreshRef.current;
+    if (!refreshToken) {
+      throw new ApiBusinessError("AUTH_401", "会话已失效。");
+    }
+
+    refreshPromiseRef.current = (async () => {
+      const body = await envelopeRequest<AuthSession>("/api/v1/auth/refresh", {
+        method: "POST",
+        body: JSON.stringify({ refreshToken })
+      });
+      if (body.code !== "OK" || !body.data) {
+        clearSession();
+        throw new ApiBusinessError(body.code, body.msg);
+      }
+      applySession(body.data);
+      return body.data.accessToken;
+    })().finally(() => {
+      refreshPromiseRef.current = null;
+    });
+
+    return refreshPromiseRef.current;
+  }, [applySession, clearSession]);
+
+  const loadIdentity = useCallback(
+    async (accessToken: string) => {
+      const [meBody, tenantBody] = await Promise.all([
+        envelopeRequest<SessionUser>("/api/v1/auth/me", {}, accessToken),
+        envelopeRequest<Tenant[]>("/api/v1/tenants", {}, accessToken)
+      ]);
+      if (meBody.code !== "OK" || tenantBody.code !== "OK") {
+        throw new ApiBusinessError(
+          meBody.code !== "OK" ? meBody.code : tenantBody.code,
+          meBody.code !== "OK" ? meBody.msg : tenantBody.msg
+        );
+      }
+
+      const nextTenants = tenantBody.data ?? [];
+      setUser(meBody.data);
+      setTenants(nextTenants);
+      const current = localStorage.getItem(TENANT_KEY);
+      const nextActive =
+        nextTenants.find((tenant) => tenant.id === current)?.id ??
+        nextTenants[0]?.id ??
+        null;
+      setActiveTenantIdState(nextActive);
+      if (nextActive) {
+        localStorage.setItem(TENANT_KEY, nextActive);
+      }
+    },
+    []
+  );
+
+  const request = useCallback(
+    async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
+      let accessToken = accessRef.current;
+      let body = await envelopeRequest<T>(path, init, accessToken);
+      if (body.code === "AUTH_401") {
+        accessToken = await refreshAccessToken();
+        body = await envelopeRequest<T>(path, init, accessToken);
+      }
+      return requireData(body);
+    },
+    [refreshAccessToken]
+  );
+
+  const login = useCallback(
+    async (userName: string, password: string) => {
+      const body = await envelopeRequest<AuthSession>("/api/v1/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ userName, password })
+      });
+      if (body.code !== "OK" || !body.data) {
+        throw new ApiBusinessError(body.code, body.msg);
+      }
+
+      applySession(body.data);
+      await loadIdentity(body.data.accessToken);
+    },
+    [applySession, loadIdentity]
+  );
+
+  const logout = useCallback(async () => {
+    const refreshToken = refreshRef.current;
+    if (refreshToken) {
+      try {
+        await envelopeRequest("/api/v1/auth/logout", {
+          method: "POST",
+          body: JSON.stringify({ refreshToken })
+        });
+      } catch {
+        // Local state is cleared even when the network call fails.
+      }
+    }
+    clearSession();
+    localStorage.removeItem(TENANT_KEY);
+    setActiveTenantIdState(null);
+  }, [clearSession]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const bootstrap = async () => {
+      try {
+        let accessToken = refreshRef.current
+          ? await refreshAccessToken()
+          : accessRef.current;
+        if (!accessToken) {
+          return;
+        }
+        if (!cancelled) {
+          await loadIdentity(accessToken);
+        }
+      } catch {
+        if (!cancelled) {
+          clearSession();
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void bootstrap();
+    return () => {
+      cancelled = true;
+    };
+  }, [clearSession, loadIdentity, refreshAccessToken]);
+
+  const setActiveTenantId = useCallback((tenantId: string) => {
+    setActiveTenantIdState(tenantId);
+    localStorage.setItem(TENANT_KEY, tenantId);
+  }, []);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      tenants,
+      activeTenantId,
+      activeTenant:
+        tenants.find((tenant) => tenant.id === activeTenantId) ?? null,
+      loading,
+      setActiveTenantId,
+      login,
+      logout,
+      request
+    }),
+    [
+      activeTenantId,
+      loading,
+      login,
+      logout,
+      request,
+      setActiveTenantId,
+      tenants,
+      user
+    ]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuth must be used within AuthProvider");
+  }
+  return context;
+}
+

@@ -1,0 +1,75 @@
+name: observe-platform-local
+
+services:
+  postgres:
+    image: postgres:17.12
+    platform: linux/amd64
+    environment:
+      POSTGRES_DB: observe_platform
+      POSTGRES_USER: observe_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-observe_dev_password}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - observe-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U observe_admin -d observe_platform"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  greptimedb:
+    image: greptime/greptimedb:v1.3.1
+    platform: linux/amd64
+    command:
+      - standalone
+      - start
+      - --http-addr=0.0.0.0:4000
+      - --rpc-addr=0.0.0.0:4001
+      - --mysql-addr=0.0.0.0:4002
+      - --postgres-addr=0.0.0.0:4003
+    ports:
+      - "127.0.0.1:14000:4000"
+      - "127.0.0.1:14003:4003"
+    volumes:
+      - observe-greptime:/greptimedb_data
+
+  greptime-init:
+    image: postgres:17.12
+    platform: linux/amd64
+    depends_on:
+      greptimedb:
+        condition: service_started
+    environment:
+      PGPASSWORD: ""
+    volumes:
+      - ./greptime-init.sql:/greptime-init.sql:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        until psql -h greptimedb -p 4003 -U greptime -d public -v ON_ERROR_STOP=1 -f /greptime-init.sql; do
+          echo "waiting for greptimedb"
+          sleep 2
+        done
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    platform: linux/amd64
+    command: ["--config=/etc/otelcol/config.yaml"]
+    depends_on:
+      greptime-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+      - "127.0.0.1:13133:13133"
+    volumes:
+      - ./otel-collector.generated.yaml:/etc/otelcol/config.yaml:ro
+      - observe-quarantine:/var/lib/otelcol
+
+volumes:
+  observe-postgres:
+  observe-greptime:
+  observe-quarantine:
+

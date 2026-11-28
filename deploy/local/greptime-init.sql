@@ -1,0 +1,3 @@
+CREATE DATABASE IF NOT EXISTS t_demo_commerce;
+CREATE DATABASE IF NOT EXISTS t_platform;
+
