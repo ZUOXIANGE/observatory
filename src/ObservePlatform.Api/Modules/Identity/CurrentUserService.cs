@@ -41,14 +41,35 @@ public sealed class CurrentUserService(PlatformDbContext db, TimeProvider clock)
         var bindings = await db.RoleBindings
             .Where(item => item.UserId == userId)
             .ToListAsync(cancellationToken);
-        var tenantIds = bindings.Select(item => item.TenantId).ToHashSet();
-        var roles = bindings
+        var groupRoles = await db.AccessGroupMembers
+            .Where(item => item.UserId == userId)
+            .Join(
+                db.AccessGroups,
+                member => member.GroupId,
+                group => group.Id,
+                (member, group) => new { group.TenantId, group.Role })
+            .ToListAsync(cancellationToken);
+        var combinedRoles = bindings
+            .Select(item => new { item.TenantId, item.Role })
+            .Concat(groupRoles.Select(item => new { item.TenantId, Role = item.Role }))
+            .ToList();
+        var tenantIds = combinedRoles.Select(item => item.TenantId).ToHashSet();
+        var roles = combinedRoles
             .GroupBy(item => item.TenantId)
             .ToDictionary(
                 group => group.Key,
-                group => group.OrderBy(item => item.Role, StringComparer.Ordinal).First().Role);
+                group => group.MaxBy(item => RoleRank(item.Role))!.Role);
 
         return new AuthenticatedUser(user.Id, user.IsPlatformAdmin, tenantIds, roles);
     }
+
+    private static int RoleRank(string role) =>
+        role switch
+        {
+            "TenantAdmin" => 3,
+            "TenantEditor" => 2,
+            "TenantViewer" => 1,
+            _ => 0,
+        };
 }
 

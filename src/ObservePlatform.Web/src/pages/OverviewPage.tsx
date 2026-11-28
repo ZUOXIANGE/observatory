@@ -20,9 +20,11 @@ import {
 import {
   Activity,
   ArrowRight,
+  BellRing,
   CircleAlert,
   RefreshCw,
   ScrollText,
+  Siren,
   Waypoints
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -37,6 +39,26 @@ type OverviewData = {
   summary: TelemetryQueryResult;
   logs: TelemetryQueryResult;
   traces: TelemetryQueryResult;
+  incidents: IncidentSummary[];
+  alerts: AlertInstance[];
+};
+
+type IncidentSummary = {
+  id: string;
+  title: string;
+  severity: string;
+  status: string;
+  updatedAt: string;
+};
+
+type AlertInstance = {
+  id: string;
+  ruleName: string;
+  severity: string;
+  status: string;
+  value: number;
+  startedAt: string;
+  resolvedAt: string | null;
 };
 
 export function OverviewPage() {
@@ -56,7 +78,7 @@ export function OverviewPage() {
     const range = timeRange(1);
     try {
       const tenant = activeTenant.id;
-      const [summary, logs, traces] = await Promise.all([
+      const [summary, logs, traces, incidents, alerts] = await Promise.all([
         request<TelemetryQueryResult>(
           `/api/v1/overview${toQueryString({ tenantId: tenant, ...range })}`
         ),
@@ -75,9 +97,15 @@ export function OverviewPage() {
             ...range,
             limit: 8
           })}`
+        ),
+        request<IncidentSummary[]>(
+          `/api/v1/incidents${toQueryString({ tenantId: tenant })}`
+        ),
+        request<AlertInstance[]>(
+          `/api/v1/alerts/instances${toQueryString({ tenantId: tenant, limit: 8 })}`
         )
       ]);
-      setData({ summary, logs, traces });
+      setData({ summary, logs, traces, incidents, alerts });
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "加载总览失败。");
     } finally {
@@ -91,6 +119,7 @@ export function OverviewPage() {
 
   const metrics = useMemo(() => summarize(data?.summary.rows ?? []), [data]);
   const logByService = useMemo(() => groupLogs(data?.logs.rows ?? []), [data]);
+  const activeIncidents = data?.incidents.filter((item) => item.status !== "resolved") ?? [];
 
   if (!activeTenant) {
     return (
@@ -259,6 +288,58 @@ export function OverviewPage() {
           </Panel>
 
           <Stack spacing={2}>
+            <Panel
+              title="未解决事件"
+              meta={`${activeIncidents.length} 个`}
+              action={
+                <Button component={Link} to="/incidents" size="small">
+                  事件中心
+                </Button>
+              }
+            >
+              <Stack divider={<Divider flexItem />}>
+                {activeIncidents.slice(0, 4).map((incident) => (
+                  <Stack
+                    key={incident.id}
+                    component={Link}
+                    to="/incidents"
+                    direction="row"
+                    justifyContent="space-between"
+                    alignItems="center"
+                    spacing={1}
+                    sx={{
+                      px: 2,
+                      py: 1.2,
+                      color: "inherit",
+                      textDecoration: "none",
+                      "&:hover": { bgcolor: "#f7f3ea" }
+                    }}
+                  >
+                    <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+                      <Siren
+                        size={16}
+                        color={incident.severity === "critical" ? "#ba4b3c" : "#b47b24"}
+                      />
+                      <Typography variant="body2" fontWeight={650} noWrap>
+                        {incident.title}
+                      </Typography>
+                    </Stack>
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      color={incident.status === "open" ? "error" : "warning"}
+                      label={incident.status.toUpperCase()}
+                    />
+                  </Stack>
+                ))}
+                {!activeIncidents.length && (
+                  <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1.5 }}>
+                    当前没有未解决事件。
+                  </Typography>
+                )}
+              </Stack>
+            </Panel>
+
             <Panel title="错误日志分布" meta="按服务">
               <Stack spacing={1.5} sx={{ px: 2, pb: 2 }}>
                 {logByService.length ? (
@@ -352,6 +433,62 @@ export function OverviewPage() {
           </Stack>
         </Box>
       )}
+
+      <Box sx={{ mt: 2 }}>
+        <Panel
+          title="最近告警"
+          meta="最新触发与恢复"
+          action={
+            <Button
+              component={Link}
+              to="/alerts"
+              size="small"
+              startIcon={<BellRing size={15} />}
+            >
+              告警中心
+            </Button>
+          }
+        >
+          <Stack divider={<Divider flexItem />}>
+            {(data?.alerts ?? []).slice(0, 6).map((alert) => (
+              <Stack
+                key={alert.id}
+                direction={{ xs: "column", sm: "row" }}
+                justifyContent="space-between"
+                spacing={1}
+                sx={{ px: 2, py: 1.2 }}
+              >
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    color={alert.severity === "critical" ? "error" : "warning"}
+                    label={alert.severity.toUpperCase()}
+                  />
+                  <Typography variant="body2" fontWeight={650}>
+                    {alert.ruleName}
+                  </Typography>
+                </Stack>
+                <Stack direction="row" spacing={1.5} alignItems="center">
+                  <Typography variant="caption" color="text.secondary">
+                    {formatTimestamp(alert.startedAt)}
+                  </Typography>
+                  <Chip
+                    size="small"
+                    color={alert.status === "firing" ? "error" : "success"}
+                    label={alert.status.toUpperCase()}
+                  />
+                </Stack>
+              </Stack>
+            ))}
+            {!(data?.alerts.length) && (
+              <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1.5 }}>
+                当前时间窗没有告警实例。
+              </Typography>
+            )}
+          </Stack>
+        </Panel>
+      </Box>
 
       {(data?.summary.notice || data?.logs.notice) && (
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>

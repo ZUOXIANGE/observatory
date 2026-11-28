@@ -8,7 +8,10 @@ public sealed record QueryVariables(
     string? TraceId = null,
     string? SpanKind = null,
     long? MinDurationMs = null,
-    string? Interval = null);
+    string? Interval = null,
+    string? Search = null,
+    string? SpanName = null,
+    bool? ErrorOnly = null);
 
 public sealed record QueryTimeRange(DateTimeOffset? From, DateTimeOffset? To);
 
@@ -58,11 +61,12 @@ public sealed class TelemetryTemplateCatalog
 
         if (string.IsNullOrWhiteSpace(variables.Service) &&
             string.IsNullOrWhiteSpace(variables.Severity) &&
-            string.IsNullOrWhiteSpace(variables.TraceId))
+            string.IsNullOrWhiteSpace(variables.TraceId) &&
+            string.IsNullOrWhiteSpace(variables.Search))
         {
             return OperationResult<RenderedQuery>.Failure(
                 BusinessCodes.QueryShapeRequired,
-                "日志查询至少需要一个 service、severity 或 trace_id 过滤条件。");
+                "日志查询至少需要一个 service、severity、trace_id 或全文搜索条件。");
         }
 
         var limit = ClampLimit(requestedLimit, 100, 500);
@@ -73,6 +77,7 @@ public sealed class TelemetryTemplateCatalog
             ["Service"] = EmptyToNull(variables.Service),
             ["Severity"] = EmptyToNull(variables.Severity),
             ["TraceId"] = EmptyToNull(variables.TraceId),
+            ["Search"] = EmptyToNull(variables.Search),
             ["Limit"] = limit + 1,
         };
         const string sql = """
@@ -84,6 +89,7 @@ public sealed class TelemetryTemplateCatalog
               AND (@Service IS NULL OR service_name = @Service)
               AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
               AND (@TraceId IS NULL OR trace_id = @TraceId)
+              AND (@Search IS NULL OR lower(body) LIKE '%' || lower(@Search) || '%')
             ORDER BY timestamp DESC
             LIMIT @Limit
             """;
@@ -194,6 +200,8 @@ public sealed class TelemetryTemplateCatalog
             ["To"] = range.Value.To!.Value.UtcDateTime,
             ["Service"] = variables.Service.Trim(),
             ["SpanKind"] = EmptyToNull(variables.SpanKind),
+            ["SpanName"] = EmptyToNull(variables.SpanName),
+            ["ErrorOnly"] = variables.ErrorOnly == true,
             ["MinDurationNano"] = (variables.MinDurationMs ?? 0) * 1_000_000,
             ["Limit"] = limit + 1,
         };
@@ -210,6 +218,8 @@ public sealed class TelemetryTemplateCatalog
               AND timestamp < @To
               AND service_name = @Service
               AND (@SpanKind IS NULL OR span_kind = @SpanKind)
+              AND (@SpanName IS NULL OR lower(span_name) LIKE '%' || lower(@SpanName) || '%')
+              AND (@ErrorOnly = false OR span_status_code IN ('ERROR', 'STATUS_CODE_ERROR'))
               AND duration_nano >= @MinDurationNano
             ORDER BY timestamp DESC
             LIMIT @Limit

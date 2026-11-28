@@ -20,6 +20,7 @@ public static class DatabaseBootstrap
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         await db.Database.MigrateAsync(cancellationToken);
+        await NormalizeAlertRuleDefaultsAsync(db, cancellationToken);
 
         if (!configuration.GetValue<bool>("Seed:Enabled"))
         {
@@ -94,10 +95,65 @@ public static class DatabaseBootstrap
             VariablesJson = """{"service":"checkout","severity":"error"}""",
             Severity = "critical",
             PeriodSeconds = 60,
+            Comparison = "gt",
+            Threshold = 0,
+            ForSeconds = 0,
+            RepeatIntervalSeconds = 300,
+            NotifyOnResolve = true,
+            State = "ok",
+            NotificationChannelsJson = "[]",
+            LabelsJson = "{}",
             Enabled = true,
             CreatedAt = now,
         });
 
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static async Task NormalizeAlertRuleDefaultsAsync(
+        PlatformDbContext db,
+        CancellationToken cancellationToken)
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            UPDATE alert_rules
+            SET "State" = CASE
+                    WHEN "State" IS NULL OR "State" = '' THEN 'ok'
+                    ELSE "State"
+                END,
+                "Comparison" = CASE
+                    WHEN "Comparison" IS NULL OR "Comparison" = '' THEN 'gt'
+                    ELSE "Comparison"
+                END,
+                "RepeatIntervalSeconds" = CASE
+                    WHEN "RepeatIntervalSeconds" < 60
+                         OR "RepeatIntervalSeconds" > 86400
+                    THEN 300
+                    ELSE "RepeatIntervalSeconds"
+                END,
+                "NotificationChannelsJson" = CASE
+                    WHEN "NotificationChannelsJson" IS NULL
+                         OR jsonb_typeof("NotificationChannelsJson") <> 'array'
+                    THEN '[]'::jsonb
+                    ELSE "NotificationChannelsJson"
+                END,
+                "LabelsJson" = CASE
+                    WHEN "LabelsJson" IS NULL
+                         OR jsonb_typeof("LabelsJson") <> 'object'
+                    THEN '{{}}'::jsonb
+                    ELSE "LabelsJson"
+                END
+            WHERE "State" IS NULL
+               OR "State" = ''
+               OR "Comparison" IS NULL
+               OR "Comparison" = ''
+               OR "RepeatIntervalSeconds" < 60
+               OR "RepeatIntervalSeconds" > 86400
+               OR "NotificationChannelsJson" IS NULL
+               OR jsonb_typeof("NotificationChannelsJson") <> 'array'
+               OR "LabelsJson" IS NULL
+               OR jsonb_typeof("LabelsJson") <> 'object';
+            """,
+            cancellationToken);
     }
 }

@@ -35,5 +35,6 @@ public sealed class SqlGuardTests
         var result = _guard.Validate(sql, AllowedTables);
 
         Assert.True(result.IsAllowed, result.Reason);
+        Assert.Equal(sql.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase), result.IsSelect);
     }
 }

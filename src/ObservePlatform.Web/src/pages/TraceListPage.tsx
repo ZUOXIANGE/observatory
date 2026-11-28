@@ -3,6 +3,8 @@ import {
   Box,
   Button,
   Chip,
+  Checkbox,
+  FormControlLabel,
   IconButton,
   MenuItem,
   Paper,
@@ -31,6 +33,9 @@ export function TraceListPage() {
   const { activeTenant, request } = useAuth();
   const navigate = useNavigate();
   const [service, setService] = useState("checkout");
+  const [spanName, setSpanName] = useState("");
+  const [spanKind, setSpanKind] = useState("");
+  const [errorOnly, setErrorOnly] = useState(false);
   const [hours, setHours] = useState(1);
   const [minDurationMs, setMinDurationMs] = useState("0");
   const [result, setResult] = useState<TelemetryQueryResult | null>(null);
@@ -50,6 +55,9 @@ export function TraceListPage() {
         `/api/v1/traces${toQueryString({
           tenantId: activeTenant.id,
           service,
+          spanName,
+          spanKind,
+          errorOnly: errorOnly ? "true" : undefined,
           minDurationMs: Number(minDurationMs) || 0,
           ...range,
           limit: 200
@@ -61,7 +69,16 @@ export function TraceListPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeTenant, hours, minDurationMs, request, service]);
+  }, [
+    activeTenant,
+    errorOnly,
+    hours,
+    minDurationMs,
+    request,
+    service,
+    spanKind,
+    spanName
+  ]);
 
   useEffect(() => {
     void search();
@@ -107,6 +124,13 @@ export function TraceListPage() {
             onChange={(event) => setService(event.target.value)}
             sx={{ minWidth: { md: 220 } }}
           />
+          <TextField
+            label="Span 名称"
+            size="small"
+            value={spanName}
+            onChange={(event) => setSpanName(event.target.value)}
+            sx={{ minWidth: { md: 200 } }}
+          />
           <Select
             size="small"
             value={hours}
@@ -119,6 +143,21 @@ export function TraceListPage() {
             <MenuItem value={24}>最近 24 小时</MenuItem>
             <MenuItem value={168}>最近 7 天</MenuItem>
           </Select>
+          <Select
+            size="small"
+            value={spanKind}
+            onChange={(event) => setSpanKind(event.target.value)}
+            displayEmpty
+            sx={{ minWidth: 130 }}
+            inputProps={{ "aria-label": "Span 类型" }}
+          >
+            <MenuItem value="">全部类型</MenuItem>
+            <MenuItem value="server">Server</MenuItem>
+            <MenuItem value="client">Client</MenuItem>
+            <MenuItem value="producer">Producer</MenuItem>
+            <MenuItem value="consumer">Consumer</MenuItem>
+            <MenuItem value="internal">Internal</MenuItem>
+          </Select>
           <TextField
             label="最短耗时 (ms)"
             size="small"
@@ -126,6 +165,15 @@ export function TraceListPage() {
             value={minDurationMs}
             onChange={(event) => setMinDurationMs(event.target.value)}
             sx={{ minWidth: 160 }}
+          />
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={errorOnly}
+                onChange={(event) => setErrorOnly(event.target.checked)}
+              />
+            }
+            label="仅错误"
           />
           <Box sx={{ flex: 1 }} />
           <Button

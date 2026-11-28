@@ -62,6 +62,124 @@ public sealed class QueryGatewayFlowTests
     }
 
     [Fact]
+    public async Task Tenant_user_can_execute_guarded_sql_for_an_assigned_tenant()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var seeded = await SeedTenantsAndUsersAsync(factory);
+        await AuthenticateAsync(client, "tenant-user");
+
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/query/sql",
+            new TenantSqlRequest(
+                seeded.TenantA,
+                "SELECT service_name, severity FROM opentelemetry_logs LIMIT 10",
+                10),
+            TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<ApiEnvelope<TelemetryQueryResult>>(
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(BusinessCodes.Ok, body!.Code);
+        Assert.NotNull(body.Data);
+    }
+
+    [Fact]
+    public async Task Tenant_user_can_execute_promql_for_an_assigned_tenant()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var seeded = await SeedTenantsAndUsersAsync(factory);
+        await AuthenticateAsync(client, "tenant-user");
+
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/query/promql",
+            new PromqlQueryRequest(
+                seeded.TenantA,
+                "sum(http_server_request_duration_milliseconds_count)",
+                DateTimeOffset.UtcNow.AddHours(-1),
+                DateTimeOffset.UtcNow,
+                60,
+                100),
+            TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<ApiEnvelope<TelemetryQueryResult>>(
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(BusinessCodes.Ok, body!.Code);
+        Assert.NotEmpty(body.Data!.Rows);
+        Assert.Contains("value", body.Data.Columns);
+    }
+
+    [Fact]
+    public async Task Tenant_free_sql_rejects_another_tenant_and_mutating_statements()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var seeded = await SeedTenantsAndUsersAsync(factory);
+        await AuthenticateAsync(client, "tenant-user");
+
+        var crossTenant = await client.PostAsJsonAsync(
+            "/api/v1/query/sql",
+            new TenantSqlRequest(
+                seeded.TenantB,
+                "SELECT service_name FROM opentelemetry_logs LIMIT 10",
+                10),
+            TestContext.Current.CancellationToken);
+        var crossTenantBody = await crossTenant.Content
+            .ReadFromJsonAsync<ApiEnvelope<TelemetryQueryResult>>(
+                TestContext.Current.CancellationToken);
+
+        var mutation = await client.PostAsJsonAsync(
+            "/api/v1/query/sql",
+            new TenantSqlRequest(
+                seeded.TenantA,
+                "DELETE FROM opentelemetry_logs",
+                10),
+            TestContext.Current.CancellationToken);
+        var mutationBody = await mutation.Content
+            .ReadFromJsonAsync<ApiEnvelope<TelemetryQueryResult>>(
+                TestContext.Current.CancellationToken);
+
+        Assert.Equal(BusinessCodes.TenantForbidden, crossTenantBody!.Code);
+        Assert.Equal(BusinessCodes.QueryRejected, mutationBody!.Code);
+    }
+
+    [Fact]
+    public async Task Tenant_sql_execution_is_recorded_in_personal_history()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var seeded = await SeedTenantsAndUsersAsync(factory);
+        await AuthenticateAsync(client, "tenant-user");
+
+        var sql = "SELECT service_name FROM opentelemetry_logs LIMIT 5";
+        var execute = await client.PostAsJsonAsync(
+            "/api/v1/query/sql",
+            new TenantSqlRequest(seeded.TenantA, sql, 5),
+            TestContext.Current.CancellationToken);
+        var executeBody = await execute.Content
+            .ReadFromJsonAsync<ApiEnvelope<TelemetryQueryResult>>(
+                TestContext.Current.CancellationToken);
+        Assert.Equal(BusinessCodes.Ok, executeBody!.Code);
+
+        var history = await client.GetFromJsonAsync<
+            ApiEnvelope<IReadOnlyList<QueryHistorySummary>>>(
+            $"/api/v1/query/history?tenantId={seeded.TenantA}&limit=10",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(BusinessCodes.Ok, history!.Code);
+        var entry = Assert.Single(history.Data!);
+        Assert.Equal(sql, entry.Sql);
+        Assert.Equal("succeeded", entry.Outcome);
+        Assert.True(entry.DurationMs >= 0);
+
+        var clear = await client.DeleteAsync(
+            $"/api/v1/query/history?tenantId={seeded.TenantA}",
+            TestContext.Current.CancellationToken);
+        var clearBody = await clear.Content.ReadFromJsonAsync<ApiEnvelope<object>>(
+            TestContext.Current.CancellationToken);
+        Assert.Equal(BusinessCodes.Ok, clearBody!.Code);
+    }
+
+    [Fact]
     public async Task Admin_free_sql_still_rejects_delete()
     {
         await using var factory = new ApiWebApplicationFactory();

@@ -11,8 +11,20 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<RefreshSession> RefreshSessions => Set<RefreshSession>();
     public DbSet<Dashboard> Dashboards => Set<Dashboard>();
     public DbSet<AlertRule> AlertRules => Set<AlertRule>();
+    public DbSet<Incident> Incidents => Set<Incident>();
+    public DbSet<IncidentEvent> IncidentEvents => Set<IncidentEvent>();
+    public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
+    public DbSet<AccessGroup> AccessGroups => Set<AccessGroup>();
+    public DbSet<AccessGroupMember> AccessGroupMembers => Set<AccessGroupMember>();
+    public DbSet<AlertInstance> AlertInstances => Set<AlertInstance>();
+    public DbSet<AlertSilence> AlertSilences => Set<AlertSilence>();
+    public DbSet<NotificationChannel> NotificationChannels => Set<NotificationChannel>();
+    public DbSet<NotificationDelivery> NotificationDeliveries => Set<NotificationDelivery>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<IngestionConfigVersion> IngestionConfigVersions => Set<IngestionConfigVersion>();
+    public DbSet<StreamDefinition> StreamDefinitions => Set<StreamDefinition>();
+    public DbSet<SavedSearch> SavedSearches => Set<SavedSearch>();
+    public DbSet<QueryExecutionHistory> QueryExecutionHistory => Set<QueryExecutionHistory>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -82,8 +94,136 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.Property(item => item.QueryTemplateId).HasMaxLength(100).IsRequired();
             entity.Property(item => item.VariablesJson).HasColumnType("jsonb").IsRequired();
             entity.Property(item => item.Severity).HasMaxLength(20).IsRequired();
+            entity.Property(item => item.QuerySql).HasMaxLength(20_000);
+            entity.Property(item => item.Comparison).HasMaxLength(10).IsRequired();
+            entity.Property(item => item.State).HasMaxLength(30).IsRequired();
+            entity.Property(item => item.LastError).HasMaxLength(1000);
+            entity.Property(item => item.NotificationChannelsJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(item => item.LabelsJson).HasColumnType("jsonb").IsRequired();
             entity.HasIndex(item => new { item.TenantId, item.Name }).IsUnique();
+            entity.HasIndex(item => new { item.Enabled, item.LastEvaluatedAt });
             entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Incident>(entity =>
+        {
+            entity.ToTable("incidents");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Title).HasMaxLength(200).IsRequired();
+            entity.Property(item => item.Description).HasMaxLength(8000);
+            entity.Property(item => item.Severity).HasMaxLength(20).IsRequired();
+            entity.Property(item => item.Status).HasMaxLength(30).IsRequired();
+            entity.Property(item => item.Source).HasMaxLength(30).IsRequired();
+            entity.Property(item => item.LabelsJson).HasColumnType("jsonb").IsRequired();
+            entity.HasIndex(item => new { item.TenantId, item.Status, item.UpdatedAt });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IncidentEvent>(entity =>
+        {
+            entity.ToTable("incident_events");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedOnAdd();
+            entity.Property(item => item.EventType).HasMaxLength(40).IsRequired();
+            entity.Property(item => item.Message).HasMaxLength(4000).IsRequired();
+            entity.HasIndex(item => new { item.IncidentId, item.CreatedAt });
+            entity.HasOne<Incident>().WithMany(item => item.Events)
+                .HasForeignKey(item => item.IncidentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ApiToken>(entity =>
+        {
+            entity.ToTable("api_tokens");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Name).HasMaxLength(120).IsRequired();
+            entity.Property(item => item.Prefix).HasMaxLength(20).IsRequired();
+            entity.Property(item => item.TokenHash).HasMaxLength(128).IsRequired();
+            entity.HasIndex(item => item.TokenHash).IsUnique();
+            entity.HasIndex(item => new { item.TenantId, item.RevokedAt });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AccessGroup>(entity =>
+        {
+            entity.ToTable("access_groups");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Name).HasMaxLength(120).IsRequired();
+            entity.Property(item => item.Description).HasMaxLength(1000);
+            entity.Property(item => item.Role).HasMaxLength(50).IsRequired();
+            entity.HasIndex(item => new { item.TenantId, item.Name }).IsUnique();
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AccessGroupMember>(entity =>
+        {
+            entity.ToTable("access_group_members");
+            entity.HasKey(item => new { item.GroupId, item.UserId });
+            entity.HasIndex(item => item.UserId);
+            entity.HasOne<AccessGroup>().WithMany(item => item.Members)
+                .HasForeignKey(item => item.GroupId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<UserAccount>().WithMany().HasForeignKey(item => item.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AlertInstance>(entity =>
+        {
+            entity.ToTable("alert_instances");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Status).HasMaxLength(30).IsRequired();
+            entity.Property(item => item.Summary).HasMaxLength(1000).IsRequired();
+            entity.HasIndex(item => new { item.TenantId, item.Status, item.StartedAt });
+            entity.HasIndex(item => new { item.RuleId, item.Status });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<AlertRule>().WithMany().HasForeignKey(item => item.RuleId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AlertSilence>(entity =>
+        {
+            entity.ToTable("alert_silences");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Reason).HasMaxLength(1000).IsRequired();
+            entity.HasIndex(item => new { item.TenantId, item.StartsAt, item.EndsAt });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<AlertRule>().WithMany().HasForeignKey(item => item.RuleId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<NotificationChannel>(entity =>
+        {
+            entity.ToTable("notification_channels");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Name).HasMaxLength(120).IsRequired();
+            entity.Property(item => item.Type).HasMaxLength(30).IsRequired();
+            entity.Property(item => item.ConfigJson).HasColumnType("jsonb").IsRequired();
+            entity.HasIndex(item => new { item.TenantId, item.Name }).IsUnique();
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<NotificationDelivery>(entity =>
+        {
+            entity.ToTable("notification_deliveries");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Status).HasMaxLength(30).IsRequired();
+            entity.Property(item => item.Error).HasMaxLength(1000);
+            entity.HasIndex(item => new { item.TenantId, item.AttemptedAt });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<AlertInstance>().WithMany().HasForeignKey(item => item.AlertInstanceId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<AuditLog>(entity =>
@@ -110,6 +250,48 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.Property(item => item.Checksum).HasMaxLength(128).IsRequired();
             entity.Property(item => item.Status).HasMaxLength(30).IsRequired();
             entity.HasIndex(item => item.Version).IsUnique();
+        });
+
+        modelBuilder.Entity<StreamDefinition>(entity =>
+        {
+            entity.ToTable("stream_definitions");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Name).HasMaxLength(160).IsRequired();
+            entity.Property(item => item.DisplayName).HasMaxLength(200).IsRequired();
+            entity.Property(item => item.Description).HasMaxLength(2000);
+            entity.Property(item => item.Signal).HasMaxLength(20);
+            entity.HasIndex(item => new { item.TenantId, item.Name }).IsUnique();
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SavedSearch>(entity =>
+        {
+            entity.ToTable("saved_searches");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Name).HasMaxLength(120).IsRequired();
+            entity.Property(item => item.Signal).HasMaxLength(20).IsRequired();
+            entity.Property(item => item.DefinitionJson).HasColumnType("jsonb").IsRequired();
+            entity.HasIndex(item => new { item.TenantId, item.Signal, item.Name }).IsUnique();
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<QueryExecutionHistory>(entity =>
+        {
+            entity.ToTable("query_execution_history");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.SqlText).HasColumnType("text").IsRequired();
+            entity.Property(item => item.Outcome).HasMaxLength(20).IsRequired();
+            entity.Property(item => item.ErrorMessage).HasMaxLength(2000);
+            entity.HasIndex(item => new { item.TenantId, item.UserId, item.ExecutedAt });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<UserAccount>().WithMany().HasForeignKey(item => item.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

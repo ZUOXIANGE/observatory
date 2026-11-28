@@ -21,6 +21,7 @@ public static class TraceEndpoints
         string? service,
         string? severity,
         string? traceId,
+        string? search,
         DateTimeOffset? from,
         DateTimeOffset? to,
         int? limit,
@@ -40,7 +41,11 @@ public static class TraceEndpoints
             new TelemetryQueryRequest(
                 "logs.search",
                 tenantId,
-                new QueryVariables(Service: service, Severity: severity, TraceId: traceId),
+                new QueryVariables(
+                    Service: service,
+                    Severity: severity,
+                    TraceId: traceId,
+                    Search: search),
                 new QueryTimeRange(from, to),
                 limit ?? 100),
             cancellationToken);
@@ -51,6 +56,8 @@ public static class TraceEndpoints
         Guid? tenantId,
         string? service,
         string? spanKind,
+        string? spanName,
+        bool? errorOnly,
         long? minDurationMs,
         DateTimeOffset? from,
         DateTimeOffset? to,
@@ -74,7 +81,9 @@ public static class TraceEndpoints
                 new QueryVariables(
                     Service: service,
                     SpanKind: spanKind,
-                    MinDurationMs: minDurationMs),
+                    MinDurationMs: minDurationMs,
+                    SpanName: spanName,
+                    ErrorOnly: errorOnly),
                 new QueryTimeRange(from, to),
                 limit ?? 100),
             cancellationToken);

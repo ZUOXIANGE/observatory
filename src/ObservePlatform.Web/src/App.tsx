@@ -10,14 +10,39 @@ const AlertsPage = lazy(() =>
 const DashboardsPage = lazy(() =>
   import("./pages/DashboardsPage").then((module) => ({ default: module.DashboardsPage }))
 );
+const DashboardEditorPage = lazy(() =>
+  import("./pages/DashboardEditorPage").then((module) => ({
+    default: module.DashboardEditorPage
+  }))
+);
 const LoginPage = lazy(() =>
   import("./pages/LoginPage").then((module) => ({ default: module.LoginPage }))
 );
 const LogsPage = lazy(() =>
   import("./pages/LogsPage").then((module) => ({ default: module.LogsPage }))
 );
+const ExplorePage = lazy(() =>
+  import("./pages/ExplorePage").then((module) => ({ default: module.ExplorePage }))
+);
 const OverviewPage = lazy(() =>
   import("./pages/OverviewPage").then((module) => ({ default: module.OverviewPage }))
+);
+const MetricsPage = lazy(() =>
+  import("./pages/MetricsPage").then((module) => ({ default: module.MetricsPage }))
+);
+const StreamsPage = lazy(() =>
+  import("./pages/StreamsPage").then((module) => ({ default: module.StreamsPage }))
+);
+const ServiceGraphPage = lazy(() =>
+  import("./pages/ServiceGraphPage").then((module) => ({
+    default: module.ServiceGraphPage
+  }))
+);
+const IncidentsPage = lazy(() =>
+  import("./pages/IncidentsPage").then((module) => ({ default: module.IncidentsPage }))
+);
+const AccessPage = lazy(() =>
+  import("./pages/AccessPage").then((module) => ({ default: module.AccessPage }))
 );
 const TraceDetailPage = lazy(() =>
   import("./pages/TraceDetailPage").then((module) => ({
@@ -36,10 +61,17 @@ export function App() {
         <Route element={<ProtectedShell />}>
           <Route path="/" element={<OverviewPage />} />
           <Route path="/logs" element={<LogsPage />} />
+          <Route path="/explore" element={<ExplorePage />} />
+          <Route path="/metrics" element={<MetricsPage />} />
+          <Route path="/streams" element={<StreamsPage />} />
           <Route path="/traces" element={<TraceListPage />} />
+          <Route path="/service-graph" element={<ServiceGraphPage />} />
+          <Route path="/incidents" element={<IncidentsPage />} />
+          <Route path="/access" element={<AccessPage />} />
           <Route path="/traces/:traceId" element={<TraceDetailPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
           <Route path="/dashboards" element={<DashboardsPage />} />
+          <Route path="/dashboards/:dashboardId" element={<DashboardEditorPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

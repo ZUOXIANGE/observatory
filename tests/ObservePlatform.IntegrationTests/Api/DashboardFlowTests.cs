@@ -24,7 +24,7 @@ public sealed class DashboardFlowTests
             new CreateDashboardRequest(
                 tenantId,
                 "Service overview",
-                """{"apiVersion":"perses.dev/v1alpha1","kind":"Dashboard","panels":[]}"""),
+                """{"apiVersion":"perses.dev/v1alpha1","kind":"Dashboard","metadata":{"labels":{"observe.folder":"SRE"}},"spec":{"panels":[]}}"""),
             TestContext.Current.CancellationToken);
         var created = await create.Content.ReadFromJsonAsync<ApiEnvelope<DashboardSummary>>(
             TestContext.Current.CancellationToken);
@@ -39,6 +39,7 @@ public sealed class DashboardFlowTests
         Assert.Equal(BusinessCodes.Ok, listBody!.Code);
         Assert.Single(listBody.Data!);
         Assert.Equal("Service overview", listBody.Data![0].Name);
+        Assert.Equal("SRE", listBody.Data![0].Folder);
     }
 
     private static async Task<Guid> SeedTenantAdminAsync(ApiWebApplicationFactory factory)

@@ -20,11 +20,16 @@ import {
   Bell,
   ChartNoAxesCombined,
   ChevronDown,
+  Database,
   Gauge,
+  KeyRound,
   LogOut,
   Menu,
+  Network,
   PanelTop,
   ScrollText,
+  Siren,
+  SquareTerminal,
   Waypoints
 } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
@@ -33,9 +38,15 @@ import { useAuth } from "../auth/AuthProvider";
 const navigation = [
   { to: "/", label: "总览", icon: Gauge, end: true },
   { to: "/logs", label: "日志检索", icon: ScrollText },
+  { to: "/metrics", label: "指标", icon: ChartNoAxesCombined },
   { to: "/traces", label: "链路", icon: Waypoints },
-  { to: "/alerts", label: "告警规则", icon: Bell },
-  { to: "/dashboards", label: "仪表盘", icon: PanelTop }
+  { to: "/service-graph", label: "服务图", icon: Network },
+  { to: "/streams", label: "数据流", icon: Database },
+  { to: "/explore", label: "SQL 查询", icon: SquareTerminal },
+  { to: "/alerts", label: "告警", icon: Bell },
+  { to: "/incidents", label: "事件", icon: Siren },
+  { to: "/dashboards", label: "仪表盘", icon: PanelTop },
+  { to: "/access", label: "访问控制", icon: KeyRound }
 ];
 
 const drawerWidth = 224;

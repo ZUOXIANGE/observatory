@@ -14,6 +14,7 @@
     </PackageReference>
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Quartz" />
     <PackageReference Include="SqlParserCS" />
   </ItemGroup>
 </Project>

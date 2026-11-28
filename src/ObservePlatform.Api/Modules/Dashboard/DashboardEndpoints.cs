@@ -22,7 +22,8 @@ public sealed record DashboardSummary(
     Guid TenantId,
     string Name,
     int Version,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? Folder);
 
 public sealed record DashboardDetail(
     Guid Id,
@@ -40,6 +41,7 @@ public static class DashboardEndpoints
         group.MapGet("/{dashboardId:guid}", GetAsync).RequireAuthorization();
         group.MapPost("/", CreateAsync).RequireAuthorization();
         group.MapPut("/{dashboardId:guid}", UpdateAsync).RequireAuthorization();
+        group.MapDelete("/{dashboardId:guid}", DeleteAsync).RequireAuthorization();
         return group;
     }
 
@@ -62,17 +64,27 @@ public static class DashboardEndpoints
             return context.Error;
         }
 
-        var dashboards = await db.Dashboards
+        var rows = await db.Dashboards
             .AsNoTracking()
             .Where(item => item.TenantId == context.Tenant!.Tenant.Id)
             .OrderBy(item => item.Name)
-            .Select(item => new DashboardSummary(
+            .Select(item => new
+            {
                 item.Id,
                 item.TenantId,
                 item.Name,
                 item.Version,
-                item.UpdatedAt))
+                item.UpdatedAt,
+                item.DefinitionJson,
+            })
             .ToListAsync(cancellationToken);
+        var dashboards = rows.Select(item => new DashboardSummary(
+            item.Id,
+            item.TenantId,
+            item.Name,
+            item.Version,
+            item.UpdatedAt,
+            ReadFolder(item.DefinitionJson))).ToList();
         return Results.Ok(new ApiEnvelope<IReadOnlyList<DashboardSummary>>(
             BusinessCodes.Ok,
             "ok",
@@ -193,7 +205,8 @@ public static class DashboardEndpoints
                 dashboard.TenantId,
                 dashboard.Name,
                 dashboard.Version,
-                dashboard.UpdatedAt)));
+                dashboard.UpdatedAt,
+                ReadFolder(dashboard.DefinitionJson))));
     }
 
     private static async Task<IResult> UpdateAsync(
@@ -264,7 +277,54 @@ public static class DashboardEndpoints
                 dashboard.TenantId,
                 dashboard.Name,
                 dashboard.Version,
-                dashboard.UpdatedAt)));
+                dashboard.UpdatedAt,
+                ReadFolder(dashboard.DefinitionJson))));
+    }
+
+    private static async Task<IResult> DeleteAsync(
+        Guid dashboardId,
+        Guid tenantId,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TenantAccessService tenantAccess,
+        PlatformDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var context = await ResolveContextAsync(
+            principal,
+            tenantId,
+            currentUsers,
+            tenantAccess,
+            cancellationToken);
+        if (context.Error is not null)
+        {
+            return context.Error;
+        }
+        if (!context.User!.CanWriteTenant(tenantId))
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.Forbidden,
+                "需要租户管理员权限。",
+                null));
+        }
+
+        var dashboard = await db.Dashboards.SingleOrDefaultAsync(
+            item => item.Id == dashboardId && item.TenantId == tenantId,
+            cancellationToken);
+        if (dashboard is null)
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.NotFound,
+                "仪表盘不存在。",
+                null));
+        }
+
+        db.Dashboards.Remove(dashboard);
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.Ok(new ApiEnvelope<object>(
+            BusinessCodes.Ok,
+            "ok",
+            new { dashboardId }));
     }
 
     private static async Task<(AuthenticatedUser? User, TenantAccess? Tenant, IResult? Error)>
@@ -306,5 +366,25 @@ public static class DashboardEndpoints
         {
             return false;
         }
+    }
+
+    private static string? ReadFolder(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.TryGetProperty("metadata", out var metadata) &&
+                metadata.TryGetProperty("labels", out var labels) &&
+                labels.TryGetProperty("observe.folder", out var folder) &&
+                folder.ValueKind == JsonValueKind.String)
+            {
+                var value = folder.GetString()?.Trim();
+                return string.IsNullOrWhiteSpace(value) ? null : value;
+            }
+        }
+        catch (JsonException)
+        {
+        }
+        return null;
     }
 }

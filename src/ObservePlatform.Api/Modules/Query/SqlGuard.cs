@@ -4,9 +4,11 @@ using SqlParser.Dialects;
 
 namespace ObservePlatform.Api.Modules.Query;
 
-public sealed record SqlValidationResult(bool IsAllowed, string Reason)
+public sealed record SqlValidationResult(bool IsAllowed, string Reason, bool IsSelect = false)
 {
-    public static SqlValidationResult Allow() => new(true, string.Empty);
+    public static SqlValidationResult Allow(bool isSelect = false) =>
+        new(true, string.Empty, isSelect);
+
     public static SqlValidationResult Reject(string reason) => new(false, reason);
 }
 
@@ -14,7 +16,10 @@ public sealed class SqlGuard
 {
     private const int MaxSqlLength = 20_000;
 
-    public SqlValidationResult Validate(string sql, IReadOnlySet<string> allowedTables)
+    public SqlValidationResult Validate(
+        string sql,
+        IReadOnlySet<string> allowedTables,
+        IReadOnlySet<string>? allowedTablePrefixes = null)
     {
         if (string.IsNullOrWhiteSpace(sql) || sql.Length > MaxSqlLength)
         {
@@ -42,11 +47,17 @@ public sealed class SqlGuard
             return SqlValidationResult.Reject("只允许 SELECT、SHOW 或 DESCRIBE。");
         }
 
-        var visitor = new QueryGuardVisitor(allowedTables);
+        var visitor = new QueryGuardVisitor(allowedTables, allowedTablePrefixes);
         ((IElement)statement).Visit(visitor);
         return visitor.Reason is null
-            ? SqlValidationResult.Allow()
+            ? SqlValidationResult.Allow(statement is Statement.Select)
             : SqlValidationResult.Reject(visitor.Reason);
+    }
+
+    public static string WrapWithRowLimit(string sql, int rowLimit)
+    {
+        var inner = sql.Trim().TrimEnd(';');
+        return $"SELECT * FROM ({inner}) AS observe_query LIMIT {Math.Max(rowLimit + 1, 2)}";
     }
 
     private static bool IsReadOnlyStatement(Statement statement) =>
@@ -62,7 +73,9 @@ public sealed class SqlGuard
             or Statement.ShowVariables
             or Statement.ExplainTable;
 
-    private sealed class QueryGuardVisitor(IReadOnlySet<string> allowedTables) : Visitor
+    private sealed class QueryGuardVisitor(
+        IReadOnlySet<string> allowedTables,
+        IReadOnlySet<string>? allowedTablePrefixes) : Visitor
     {
         private static readonly HashSet<string> ForbiddenNamespaces =
             new(StringComparer.OrdinalIgnoreCase)
@@ -86,7 +99,7 @@ public sealed class SqlGuard
 
             var table = relation.Values[0].Value;
             if (ForbiddenNamespaces.Contains(table) ||
-                !allowedTables.Contains(table))
+                !IsAllowedTable(table))
             {
                 Reason = $"表 {table} 未在租户白名单中。";
                 return ControlFlow.Break;
@@ -94,6 +107,11 @@ public sealed class SqlGuard
 
             return ControlFlow.Continue;
         }
+
+        private bool IsAllowedTable(string table) =>
+            allowedTables.Contains(table) ||
+            (allowedTablePrefixes?.Any(prefix =>
+                table.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) ?? false);
 
         public override ControlFlow PreVisitExpression(Expression expression)
         {

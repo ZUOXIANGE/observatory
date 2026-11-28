@@ -9,6 +9,8 @@ public sealed record TelemetryQueryRequest(
     QueryTimeRange TimeRange,
     int Limit = 100);
 
+public sealed record TenantSqlRequest(Guid TenantId, string Sql, int Limit = 100);
+
 public sealed record AdminSqlRequest(Guid TenantId, string Sql, int Limit = 100);
 
 public sealed record TelemetryQueryResult(

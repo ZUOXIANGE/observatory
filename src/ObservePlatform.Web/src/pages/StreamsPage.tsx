@@ -1,0 +1,742 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  InputAdornment,
+  MenuItem,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Tooltip,
+  Typography
+} from "@mui/material";
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  Copy,
+  Database,
+  Pencil,
+  RefreshCw,
+  Search,
+  XCircle
+} from "lucide-react";
+import { useAuth } from "../auth/AuthProvider";
+import { PageHeader } from "../components/PageHeader";
+import { EmptyState, ErrorState } from "../components/PageState";
+import type { TelemetryQueryResult } from "../types";
+
+type Stream = {
+  name: string;
+  displayName: string;
+  description: string | null;
+  signal: "logs" | "traces" | "metrics";
+  fieldCount: number;
+  retentionDays: number | null;
+  rowCount: number | null;
+  dataBytes: number | null;
+  fields: StreamField[];
+  updatedAt: string | null;
+};
+
+type StreamField = {
+  name: string;
+  dataType: string;
+  key: string;
+  nullable: boolean;
+  semanticType: string;
+};
+
+type IngestCheckResponse = {
+  tenantId: string;
+  steps: Array<{
+    step: string;
+    passed: boolean;
+    message: string;
+  }>;
+};
+
+export function StreamsPage() {
+  const { activeTenant, request } = useAuth();
+  const [streams, setStreams] = useState<Stream[]>([]);
+  const [filter, setFilter] = useState("");
+  const [selected, setSelected] = useState<Stream | null>(null);
+  const [preview, setPreview] = useState<TelemetryQueryResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [check, setCheck] = useState<IngestCheckResponse | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [draft, setDraft] = useState({
+    displayName: "",
+    description: "",
+    signal: "logs" as Stream["signal"],
+    retentionDays: "30"
+  });
+
+  const selectStream = useCallback(async (stream: Stream) => {
+    if (!activeTenant || !/^[a-z0-9_]+$/i.test(stream.name)) {
+      return;
+    }
+    setSelected(stream);
+    setPreview(null);
+    try {
+      const rows = await request<TelemetryQueryResult>("/api/v1/query/sql", {
+        method: "POST",
+        body: JSON.stringify({
+          tenantId: activeTenant.id,
+          sql: `SELECT * FROM ${stream.name} LIMIT 25`,
+          limit: 25
+        })
+      });
+      setPreview(rows);
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "数据流详情加载失败。");
+    }
+  }, [activeTenant, request]);
+
+  const loadStreams = useCallback(async (preferredName?: string) => {
+    if (!activeTenant) {
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const next = await request<Stream[]>(
+        `/api/v1/streams?tenantId=${encodeURIComponent(activeTenant.id)}`
+      );
+      setStreams(next);
+      if (!next.length) {
+        setSelected(null);
+        setPreview(null);
+        return;
+      }
+
+      const target =
+        next.find((stream) => stream.name === preferredName) ??
+        next[0];
+      await selectStream(target);
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "数据流加载失败。");
+    } finally {
+      setLoading(false);
+    }
+  }, [activeTenant, request, selectStream]);
+
+  useEffect(() => {
+    void loadStreams();
+  }, [loadStreams]);
+
+  const visible = useMemo(
+    () =>
+      streams.filter((stream) =>
+        `${stream.name} ${stream.displayName} ${stream.description ?? ""}`
+          .toLowerCase()
+          .includes(filter.trim().toLowerCase())
+      ),
+    [filter, streams]
+  );
+
+  const endpointBase =
+    typeof window === "undefined"
+      ? ""
+      : `${window.location.protocol}//${window.location.hostname}:4318`;
+
+  const openEditor = () => {
+    if (!selected) {
+      return;
+    }
+    setDraft({
+      displayName: selected.displayName,
+      description: selected.description ?? "",
+      signal: selected.signal,
+      retentionDays: String(selected.retentionDays ?? 30)
+    });
+    setEditing(true);
+  };
+
+  const saveStream = async () => {
+    if (!activeTenant || !selected) {
+      return;
+    }
+    const retentionDays = Number(draft.retentionDays);
+    if (
+      !draft.displayName.trim() ||
+      !Number.isInteger(retentionDays) ||
+      retentionDays < 1 ||
+      retentionDays > 3650
+    ) {
+      setError("显示名称和保留天数无效。");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    try {
+      const updated = await request<Stream>(
+        `/api/v1/streams/${encodeURIComponent(selected.name)}`,
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            tenantId: activeTenant.id,
+            displayName: draft.displayName.trim(),
+            description: draft.description.trim() || null,
+            signal: draft.signal,
+            retentionDays
+          })
+        }
+      );
+      setStreams((current) =>
+        current.map((stream) => (stream.name === updated.name ? updated : stream))
+      );
+      setSelected(updated);
+      setEditing(false);
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "数据流配置保存失败。");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="STREAMS & INGESTION"
+        title="数据流"
+        description={`${activeTenant?.name ?? "未选择租户"} · 表结构、数据预览与 OTLP 接入`}
+        actions={
+          <>
+            <Button
+              variant="outlined"
+              startIcon={<ClipboardCheck size={17} />}
+              disabled={checking || !activeTenant}
+              onClick={() => {
+                if (!activeTenant) {
+                  return;
+                }
+                setChecking(true);
+                void request<IngestCheckResponse>(
+                  `/api/v1/tenants/${activeTenant.id}/ingest-check`
+                )
+                  .then(setCheck)
+                  .catch((exception: unknown) =>
+                    setError(
+                      exception instanceof Error ? exception.message : "接入自检失败。"
+                    )
+                  )
+                  .finally(() => setChecking(false));
+              }}
+            >
+              {checking ? "检查中" : "接入自检"}
+            </Button>
+            <Button
+              variant="outlined"
+              startIcon={<RefreshCw size={17} />}
+              onClick={() => void loadStreams(selected?.name)}
+              disabled={loading}
+            >
+              刷新
+            </Button>
+          </>
+        }
+      />
+
+      {error && (
+        <ErrorState
+          message={error}
+          onRetry={() => void loadStreams(selected?.name)}
+        />
+      )}
+
+      <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }}>
+        <Stack direction={{ xs: "column", md: "row" }} spacing={1.25}>
+          <TextField
+            label="租户标识"
+            value={activeTenant?.id ?? ""}
+            size="small"
+            fullWidth
+            InputProps={{
+              readOnly: true,
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip title="复制租户标识">
+                    <IconButton
+                      edge="end"
+                      size="small"
+                      aria-label="复制租户标识"
+                      onClick={() =>
+                        activeTenant &&
+                        void navigator.clipboard?.writeText(activeTenant.id)
+                      }
+                    >
+                      <Copy size={15} />
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              )
+            }}
+          />
+          <TextField label="OTLP HTTP" value={endpointBase} size="small" fullWidth InputProps={{ readOnly: true }} />
+          <TextField
+            label="本地 OTLP gRPC"
+            value={endpointBase.replace(":4318", ":4317")}
+            size="small"
+            fullWidth
+            InputProps={{ readOnly: true }}
+          />
+        </Stack>
+      </Paper>
+
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", lg: "320px minmax(0, 1fr)" },
+          gap: 2,
+          alignItems: "start"
+        }}
+      >
+        <Paper variant="outlined" sx={{ overflow: "hidden", position: { lg: "sticky" }, top: 76 }}>
+          <Box sx={{ p: 1.5, borderBottom: "1px solid", borderColor: "divider" }}>
+            <TextField
+              size="small"
+              fullWidth
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              placeholder="筛选数据流"
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search size={15} />
+                  </InputAdornment>
+                )
+              }}
+            />
+          </Box>
+          <Stack sx={{ maxHeight: 560, overflowY: "auto", p: 0.75 }}>
+            {visible.map((stream) => (
+              <Box
+                key={stream.name}
+                component="button"
+                onClick={() => void selectStream(stream)}
+                sx={{
+                  width: "100%",
+                  border: 0,
+                  borderRadius: 1,
+                  textAlign: "left",
+                  bgcolor: selected?.name === stream.name ? "#e3eee9" : "transparent",
+                  px: 1.25,
+                  py: 1,
+                  cursor: "pointer",
+                  "&:hover": { bgcolor: "#f2eee5" }
+                }}
+              >
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <Database size={15} color="#2f7565" />
+                  <Typography
+                    variant="body2"
+                    fontWeight={650}
+                    noWrap
+                    sx={{ flex: 1 }}
+                  >
+                    {stream.displayName}
+                  </Typography>
+                  <SignalChip signal={stream.signal} />
+                </Stack>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  noWrap
+                  display="block"
+                  sx={{
+                    mt: 0.25,
+                    pl: 3,
+                    fontFamily: '"Cascadia Code", Consolas, monospace'
+                  }}
+                >
+                  {stream.name}
+                </Typography>
+              </Box>
+            ))}
+            {!visible.length && !loading && (
+              <Typography variant="caption" color="text.secondary" sx={{ p: 1.5 }}>
+                没有匹配的数据流。
+              </Typography>
+            )}
+          </Stack>
+        </Paper>
+
+        <Stack spacing={2} sx={{ minWidth: 0 }}>
+          <Paper variant="outlined" sx={{ p: 2 }}>
+            <Stack
+              direction={{ xs: "column", md: "row" }}
+              justifyContent="space-between"
+              alignItems={{ xs: "flex-start", md: "center" }}
+              spacing={1.5}
+            >
+              <Box sx={{ minWidth: 0 }}>
+                <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+                  <Typography variant="h3" sx={{ wordBreak: "break-all" }}>
+                    {selected?.displayName ?? "选择数据流"}
+                  </Typography>
+                  {selected && <SignalChip signal={selected.signal} />}
+                </Stack>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  display="block"
+                  sx={{
+                    mt: 0.35,
+                    fontFamily: '"Cascadia Code", Consolas, monospace'
+                  }}
+                >
+                  {selected?.name ?? "—"}
+                </Typography>
+                {selected?.description && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    {selected.description}
+                  </Typography>
+                )}
+              </Box>
+              {selected && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  startIcon={<Pencil size={15} />}
+                  onClick={openEditor}
+                >
+                  编辑配置
+                </Button>
+              )}
+            </Stack>
+            {selected && (
+              <Box
+                sx={{
+                  mt: 1.75,
+                  pt: 1.5,
+                  borderTop: "1px solid",
+                  borderColor: "divider",
+                  display: "grid",
+                  gridTemplateColumns: {
+                    xs: "repeat(2, minmax(0, 1fr))",
+                    md: "repeat(4, minmax(0, 1fr))"
+                  },
+                  gap: 1.25
+                }}
+              >
+                <StreamStat label="字段" value={String(selected.fieldCount)} />
+                <StreamStat
+                  label="保留"
+                  value={
+                    selected.retentionDays
+                      ? `${selected.retentionDays} 天`
+                      : "未设置"
+                  }
+                />
+                <StreamStat
+                  label="行数"
+                  value={
+                    selected.rowCount === null
+                      ? "—"
+                      : selected.rowCount.toLocaleString("zh-CN")
+                  }
+                />
+                <StreamStat
+                  label="数据量"
+                  value={formatBytes(selected.dataBytes)}
+                />
+              </Box>
+            )}
+          </Paper>
+
+          <Paper variant="outlined" sx={{ overflow: "hidden" }}>
+            <Stack
+              direction="row"
+              justifyContent="space-between"
+              alignItems="center"
+              sx={{ px: 2, minHeight: 52, borderBottom: "1px solid", borderColor: "divider" }}
+            >
+              <Typography variant="h3">字段结构</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {selected?.fieldCount ?? 0} 个字段
+              </Typography>
+            </Stack>
+            {!selected?.fields.length ? (
+              <Box sx={{ p: 2 }}>
+                <EmptyState title="暂无字段信息" />
+              </Box>
+            ) : (
+              <TableContainer sx={{ maxHeight: 360 }}>
+                <Table stickyHeader size="small" sx={{ minWidth: 680 }}>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>字段</TableCell>
+                      <TableCell>类型</TableCell>
+                      <TableCell>语义</TableCell>
+                      <TableCell>键</TableCell>
+                      <TableCell>可空</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {selected.fields.map((field) => (
+                      <TableRow key={field.name} hover>
+                        <TableCell
+                          sx={{
+                            fontFamily: '"Cascadia Code", Consolas, monospace',
+                            fontSize: 12.5
+                          }}
+                        >
+                          {field.name}
+                        </TableCell>
+                        <TableCell>{field.dataType}</TableCell>
+                        <TableCell>
+                          <Typography variant="caption" color="text.secondary">
+                            {field.semanticType || "—"}
+                          </Typography>
+                        </TableCell>
+                        <TableCell>{field.key || "—"}</TableCell>
+                        <TableCell>{field.nullable ? "是" : "否"}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Paper>
+
+          <Paper variant="outlined" sx={{ overflow: "hidden" }}>
+            <Stack
+              direction="row"
+              justifyContent="space-between"
+              alignItems="center"
+              sx={{ px: 2, minHeight: 52, borderBottom: "1px solid", borderColor: "divider" }}
+            >
+              <Typography variant="h3">数据预览</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {preview?.rows.length ?? 0} 行
+              </Typography>
+            </Stack>
+            {!preview ? (
+              <Box sx={{ p: 2 }}>
+                <EmptyState title="选择数据流以查看预览" />
+              </Box>
+            ) : !preview.rows.length ? (
+              <Box sx={{ p: 2 }}>
+                <EmptyState title="该数据流暂无数据" />
+              </Box>
+            ) : (
+              <StreamPreview result={preview} />
+            )}
+          </Paper>
+        </Stack>
+      </Box>
+
+      <Dialog open={editing} onClose={() => !saving && setEditing(false)} fullWidth maxWidth="sm">
+        <DialogTitle>编辑数据流</DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.5} sx={{ pt: 1 }}>
+            <TextField
+              label="原始名称"
+              value={selected?.name ?? ""}
+              size="small"
+              fullWidth
+              InputProps={{ readOnly: true }}
+            />
+            <TextField
+              label="显示名称"
+              value={draft.displayName}
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, displayName: event.target.value }))
+              }
+              size="small"
+              fullWidth
+              required
+            />
+            <TextField
+              label="描述"
+              value={draft.description}
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, description: event.target.value }))
+              }
+              size="small"
+              fullWidth
+              multiline
+              minRows={2}
+              maxRows={5}
+            />
+            <TextField
+              select
+              label="信号类型"
+              value={draft.signal}
+              onChange={(event) =>
+                setDraft((current) => ({
+                  ...current,
+                  signal: event.target.value as Stream["signal"]
+                }))
+              }
+              size="small"
+              fullWidth
+            >
+              <MenuItem value="logs">日志</MenuItem>
+              <MenuItem value="traces">链路</MenuItem>
+              <MenuItem value="metrics">指标</MenuItem>
+            </TextField>
+            <TextField
+              label="保留天数"
+              value={draft.retentionDays}
+              onChange={(event) =>
+                setDraft((current) => ({
+                  ...current,
+                  retentionDays: event.target.value
+                }))
+              }
+              type="number"
+              size="small"
+              fullWidth
+              inputProps={{ min: 1, max: 3650, step: 1 }}
+              helperText="写入 GreptimeDB 表 TTL；可设置 1–3650 天。"
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setEditing(false)} disabled={saving}>
+            取消
+          </Button>
+          <Button variant="contained" onClick={() => void saveStream()} disabled={saving}>
+            {saving ? "保存中" : "保存"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(check)} onClose={() => setCheck(null)} fullWidth maxWidth="sm">
+        <DialogTitle>接入自检</DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.25} sx={{ pt: 1 }}>
+            {check?.steps.map((step) => (
+              <Stack
+                key={step.step}
+                direction="row"
+                spacing={1.25}
+                alignItems="flex-start"
+                sx={{ p: 1.25, border: "1px solid", borderColor: "divider", borderRadius: 1 }}
+              >
+                {step.passed ? (
+                  <CheckCircle2 size={18} color="#367b5d" />
+                ) : (
+                  <XCircle size={18} color="#ba4b3c" />
+                )}
+                <Box>
+                  <Typography variant="body2" fontWeight={700}>
+                    {step.step}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {step.message}
+                  </Typography>
+                </Box>
+              </Stack>
+            ))}
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setCheck(null)}>关闭</Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}
+
+function StreamPreview({ result }: { result: TelemetryQueryResult }) {
+  const columns = result.columns.length
+    ? result.columns
+    : Object.keys(result.rows[0] ?? {});
+  return (
+    <TableContainer sx={{ maxHeight: 450 }}>
+      <Table stickyHeader size="small" sx={{ minWidth: Math.max(760, columns.length * 150) }}>
+        <TableHead>
+          <TableRow>
+            {columns.map((column) => (
+              <TableCell key={column}>{column}</TableCell>
+            ))}
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {result.rows.map((row, index) => (
+            <TableRow key={index} hover>
+              {columns.map((column) => (
+                <TableCell
+                  key={column}
+                  sx={{
+                    maxWidth: 320,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    fontSize: 12.5
+                  }}
+                >
+                  {formatValue(row[column])}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+}
+
+function SignalChip({ signal }: { signal: Stream["signal"] }) {
+  const labels = { logs: "LOGS", traces: "TRACES", metrics: "METRICS" };
+  const colors = { logs: "success", traces: "info", metrics: "warning" } as const;
+  return <Chip size="small" variant="outlined" color={colors[signal]} label={labels[signal]} />;
+}
+
+function StreamStat({ label, value }: { label: string; value: string }) {
+  return (
+    <Box>
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        sx={{ textTransform: "uppercase", letterSpacing: "0.06em" }}
+      >
+        {label}
+      </Typography>
+      <Typography variant="body2" fontWeight={650} sx={{ mt: 0.25 }}>
+        {value}
+      </Typography>
+    </Box>
+  );
+}
+
+function formatBytes(value: number | null) {
+  if (value === null || value === undefined) {
+    return "—";
+  }
+  if (value < 1024) {
+    return `${value} B`;
+  }
+  if (value < 1024 * 1024) {
+    return `${(value / 1024).toFixed(1)} KB`;
+  }
+  if (value < 1024 * 1024 * 1024) {
+    return `${(value / 1024 / 1024).toFixed(1)} MB`;
+  }
+  return `${(value / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
+function formatValue(value: unknown) {
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}

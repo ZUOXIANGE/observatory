@@ -6,6 +6,8 @@ import {
   IconButton,
   Paper,
   Stack,
+  Tab,
+  Tabs,
   Tooltip,
   Typography
 } from "@mui/material";
@@ -21,6 +23,7 @@ import { toQueryString } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { ErrorState, LoadingState } from "../components/PageState";
 import { TraceWaterfall } from "../components/TraceWaterfall";
+import { TraceFlameGraph } from "../components/TraceFlameGraph";
 import type { TraceResponse } from "../types";
 import { formatDuration, formatTimestamp } from "../utils";
 
@@ -31,6 +34,7 @@ export function TraceDetailPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [traceView, setTraceView] = useState(0);
 
   const load = useCallback(async () => {
     if (!activeTenant || !traceId) {
@@ -163,7 +167,7 @@ export function TraceDetailPage() {
             spacing={1}
             sx={{ mt: 2 }}
           >
-            <Typography variant="h3">Span 瀑布图</Typography>
+            <Typography variant="h3">Trace 分析</Typography>
             <Stack direction="row" spacing={1}>
               <Chip
                 component={Link}
@@ -176,7 +180,18 @@ export function TraceDetailPage() {
               />
             </Stack>
           </Stack>
-          <TraceWaterfall trace={trace} />
+          <Tabs
+            value={traceView}
+            onChange={(_, value: number) => setTraceView(value)}
+            sx={{ mt: 1.5, borderBottom: "1px solid", borderColor: "divider" }}
+          >
+            <Tab label="Waterfall" />
+            <Tab label="Flame Graph" />
+            <Tab label="Gantt" />
+          </Tabs>
+          {traceView === 0 && <TraceWaterfall trace={trace} />}
+          {traceView === 1 && <TraceFlameGraph trace={trace} variant="flame" />}
+          {traceView === 2 && <TraceFlameGraph trace={trace} variant="gantt" />}
         </>
       )}
     </>

@@ -8,11 +8,14 @@ using Microsoft.IdentityModel.Tokens;
 using ObservePlatform.Api.Infrastructure.Persistence;
 using ObservePlatform.Api.Contracts;
 using ObservePlatform.Api.Modules.Audit;
+using ObservePlatform.Api.Modules.Access;
 using ObservePlatform.Api.Modules.Alerting;
 using ObservePlatform.Api.Modules.Dashboard;
 using ObservePlatform.Api.Modules.Identity;
 using ObservePlatform.Api.Modules.Ingestion;
+using ObservePlatform.Api.Modules.Incidents;
 using ObservePlatform.Api.Modules.Query;
+using ObservePlatform.Api.Modules.Streams;
 using ObservePlatform.Api.Modules.Tenancy;
 using ObservePlatform.Api.Modules.TraceView;
 
@@ -56,6 +59,7 @@ if (!builder.Environment.IsEnvironment("Testing"))
         options.UseNpgsql(builder.Configuration.GetConnectionString("Platform")));
 }
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHttpClient("alert-notifications");
 builder.Services.AddSingleton<IOptions<AuthOptions>>(Options.Create(authOptions));
 builder.Services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
 builder.Services.AddSingleton<TelemetryTemplateCatalog>();
@@ -76,21 +80,32 @@ if (string.Equals(telemetryOptions.Driver, "Npgsql", StringComparison.OrdinalIgn
 {
     builder.Services.AddSingleton<TelemetryDataSourcePool>();
     builder.Services.AddSingleton<ITelemetryQueryDriver, NpgsqlTelemetryQueryDriver>();
+    builder.Services
+        .AddHttpClient<IStreamCatalogDriver, GreptimeStreamCatalogDriver>();
 }
 else if (string.Equals(telemetryOptions.Driver, "Demo", StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddSingleton<ITelemetryQueryDriver, DemoTelemetryQueryDriver>();
+    builder.Services.AddSingleton<IStreamCatalogDriver, DemoStreamCatalogDriver>();
 }
 else
 {
     builder.Services
         .AddHttpClient<ITelemetryQueryDriver, GreptimeHttpTelemetryQueryDriver>();
+    builder.Services
+        .AddHttpClient<IStreamCatalogDriver, GreptimeStreamCatalogDriver>();
 }
 
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<CurrentUserService>();
 builder.Services.AddScoped<TenantAccessService>();
 builder.Services.AddScoped<TelemetryQueryService>();
+builder.Services.AddHttpClient<PromqlQueryService>();
+builder.Services.AddScoped<AlertEvaluationService>();
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddHostedService<AlertSchedulerHostedService>();
+}
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -172,10 +187,17 @@ app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
 app.MapGroup("/api/v1/auth").MapAuthenticationEndpoints();
 app.MapGroup("/api/v1/tenants").MapTenantEndpoints();
 app.MapGroup("/api/v1").MapQueryEndpoints();
+app.MapGroup("/api/v1").MapTokenQueryEndpoints();
+app.MapGroup("/api/v1/saved-searches").MapSavedSearchEndpoints();
 app.MapGroup("/api/v1").MapTelemetryEndpoints();
 app.MapGroup("/api/v1/dashboards").MapDashboardEndpoints();
-app.MapGroup("/api/v1/alerts").MapAlertRuleEndpoints();
+var alertEndpoints = app.MapGroup("/api/v1/alerts");
+alertEndpoints.MapAlertRuleEndpoints();
+alertEndpoints.MapAlertOperationsEndpoints();
+app.MapGroup("/api/v1/incidents").MapIncidentEndpoints();
+app.MapGroup("/api/v1/access").MapAccessEndpoints();
 app.MapGroup("/api/v1/ingestion").MapIngestionConfigEndpoints();
+app.MapGroup("/api/v1/streams").MapStreamEndpoints();
 app.MapFallback("/api/{**path}", () => Results.Ok(
     new ApiEnvelope<object>(BusinessCodes.NotFound, "接口不存在。", null)));
 

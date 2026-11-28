@@ -49,6 +49,23 @@ public sealed class TelemetryTemplateCatalogTests
     }
 
     [Fact]
+    public void Log_full_text_search_is_parseable_by_the_query_guard()
+    {
+        var rendered = _catalog.Render(
+            "logs.search",
+            new QueryVariables(Search: "payment timeout"),
+            new QueryTimeRange(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow),
+            100);
+        var validation = new SqlGuard().Validate(
+            rendered.Value!.Sql,
+            rendered.Value.AllowedTables);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        Assert.True(validation.IsAllowed, validation.Reason);
+        Assert.Equal("payment timeout", rendered.Value.Parameters["Search"]);
+    }
+
+    [Fact]
     public void Trace_lookup_requires_trace_id()
     {
         var result = _catalog.Render(
@@ -59,5 +76,27 @@ public sealed class TelemetryTemplateCatalogTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(BusinessCodes.QueryShapeRequired, result.Code);
+    }
+
+    [Fact]
+    public void Trace_search_renders_span_name_and_error_filters()
+    {
+        var rendered = _catalog.Render(
+            "traces.search",
+            new QueryVariables(
+                Service: "checkout",
+                SpanName: "payment",
+                ErrorOnly: true,
+                MinDurationMs: 50),
+            new QueryTimeRange(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow),
+            100);
+        var validation = new SqlGuard().Validate(
+            rendered.Value!.Sql,
+            rendered.Value.AllowedTables);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        Assert.True(validation.IsAllowed, validation.Reason);
+        Assert.Equal("payment", rendered.Value.Parameters["SpanName"]);
+        Assert.Equal(true, rendered.Value.Parameters["ErrorOnly"]);
     }
 }

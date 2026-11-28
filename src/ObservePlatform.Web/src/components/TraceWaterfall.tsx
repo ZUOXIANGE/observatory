@@ -244,7 +244,7 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
   );
 }
 
-function SpanDetail({
+export function SpanDetail({
   span,
   onClose
 }: {

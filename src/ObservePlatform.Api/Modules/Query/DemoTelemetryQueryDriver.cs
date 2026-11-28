@@ -26,6 +26,9 @@ public sealed class DemoTelemetryQueryDriver(TimeProvider clock) : ITelemetryQue
             "traces.by_trace" => Trace(traceId, now, rowLimit),
             "traces.search" => TraceSearch(now, rowLimit, traceId),
             "overview.summary" => Overview(),
+            "tenant.query.sql" => Logs(now, rowLimit, traceId),
+            "alert.evaluate" => AlertMetric(),
+            "token.query.sql" => Logs(now, rowLimit, traceId),
             _ => new TelemetryQueryResult(
                 templateId,
                 ["message"],
@@ -181,5 +184,13 @@ public sealed class DemoTelemetryQueryDriver(TimeProvider clock) : ITelemetryQue
             false,
             "Demo overview data.");
     }
+
+    private static TelemetryQueryResult AlertMetric() =>
+        new(
+            "alert.evaluate",
+            ["value"],
+            [new Dictionary<string, object?> { ["value"] = 2 }],
+            false,
+            "Demo alert metric.");
 }
 
