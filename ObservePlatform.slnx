@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ObservePlatform.Api/ObservePlatform.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ObservePlatform.UnitTests/ObservePlatform.UnitTests.csproj" />
+    <Project Path="tests/ObservePlatform.IntegrationTests/ObservePlatform.IntegrationTests.csproj" />
+  </Folder>
+</Solution>
+

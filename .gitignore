@@ -1,0 +1,16 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/coverage/
+.env
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+TestResults/
+playwright-report/
+test-results/
+.tmp-*/
+
