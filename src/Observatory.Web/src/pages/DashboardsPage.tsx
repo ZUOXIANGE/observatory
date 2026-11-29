@@ -28,6 +28,7 @@ import {
   Copy,
   Download,
   LayoutDashboard,
+  LayoutTemplate,
   Plus,
   RefreshCw,
   Search,
@@ -37,8 +38,16 @@ import {
 import { useNavigate } from "react-router-dom";
 import { toQueryString } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { DashboardTemplateGallery } from "../components/DashboardTemplateGallery";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
+import {
+  buildDashboardTemplateDefinition,
+  dashboardTemplates,
+  getDashboardTemplate,
+  type DashboardTemplate,
+  type DashboardTemplateId
+} from "../dashboardTemplates";
 import { formatTimestamp } from "../utils";
 
 type DashboardSummary = {
@@ -104,7 +113,7 @@ export function DashboardsPage() {
       <PageHeader
         eyebrow="DASHBOARDS"
         title="仪表盘"
-        description={`${activeTenant?.name ?? "未选择租户"} · Perses Dashboard 定义与版本`}
+        description={`${activeTenant?.name ?? "未选择租户"} · ${dashboards.length} 个仪表盘 · ${dashboardTemplates.length - 1} 个内置模板`}
         actions={
           <>
             <Button
@@ -185,7 +194,19 @@ export function DashboardsPage() {
       <Paper variant="outlined" sx={{ borderColor: "divider", overflow: "hidden" }}>
         {visibleDashboards.length === 0 && !loading ? (
           <Box sx={{ p: 2 }}>
-            <EmptyState title="当前租户还没有仪表盘" />
+            <EmptyState
+              title="当前租户还没有仪表盘"
+              description="可从内置模板创建，也可以从空白画布开始。"
+              action={
+                <Button
+                  variant="contained"
+                  startIcon={<LayoutTemplate size={16} />}
+                  onClick={() => setDialogOpen(true)}
+                >
+                  选择模板
+                </Button>
+              }
+            />
           </Box>
         ) : (
           <TableContainer>
@@ -380,8 +401,37 @@ function CreateDashboardDialog({
   const { activeTenant, request } = useAuth();
   const [name, setName] = useState("");
   const [folder, setFolder] = useState("");
+  const [selectedTemplateId, setSelectedTemplateId] =
+    useState<DashboardTemplateId>("blank");
+  const [suggestedName, setSuggestedName] = useState("");
+  const [suggestedFolder, setSuggestedFolder] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const selectedTemplate = getDashboardTemplate(selectedTemplateId);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    setName("");
+    setFolder("");
+    setSelectedTemplateId("blank");
+    setSuggestedName("");
+    setSuggestedFolder("");
+    setError("");
+  }, [open]);
+
+  const selectTemplate = (template: DashboardTemplate) => {
+    setSelectedTemplateId(template.id);
+    if (!name.trim() || name === suggestedName) {
+      setName(template.id === "blank" ? "" : template.name);
+    }
+    if (!folder.trim() || folder === suggestedFolder) {
+      setFolder(template.folder);
+    }
+    setSuggestedName(template.id === "blank" ? "" : template.name);
+    setSuggestedFolder(template.folder);
+  };
 
   const submit = async () => {
     if (!activeTenant) {
@@ -395,15 +445,13 @@ function CreateDashboardDialog({
         body: JSON.stringify({
           tenantId: activeTenant.id,
           name,
-          definitionJson: JSON.stringify({
-            apiVersion: "perses.dev/v1alpha1",
-            kind: "Dashboard",
-            metadata: {
-              name: name.toLowerCase().replace(/\s+/g, "-"),
-              labels: folder.trim() ? { "observatory.folder": folder.trim() } : {}
-            },
-            spec: { panels: [] }
-          })
+          definitionJson: JSON.stringify(
+            buildDashboardTemplateDefinition(
+              selectedTemplateId,
+              name,
+              folder
+            )
+          )
         })
       });
       onCreated(created.id);
@@ -415,26 +463,58 @@ function CreateDashboardDialog({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="lg">
       <DialogTitle>新建仪表盘</DialogTitle>
-      <DialogContent>
+      <DialogContent dividers>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
-          <TextField
-            label="仪表盘名称"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            autoFocus
-            fullWidth
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            alignItems={{ xs: "flex-start", sm: "center" }}
+            justifyContent="space-between"
+            spacing={0.5}
+          >
+            <Box>
+              <Typography variant="h3">选择模板</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {selectedTemplate.name} ·{" "}
+                {selectedTemplate.panels.length
+                  ? `${selectedTemplate.panels.length} 个预置面板`
+                  : "从空白开始"}
+              </Typography>
+            </Box>
+            <Chip
+              size="small"
+              variant="outlined"
+              label={selectedTemplate.category}
+            />
+          </Stack>
+          <DashboardTemplateGallery
+            selectedId={selectedTemplateId}
+            onSelect={selectTemplate}
           />
-          <TextField
-            label="文件夹"
-            value={folder}
-            onChange={(event) => setFolder(event.target.value)}
-            fullWidth
-          />
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", sm: "minmax(0, 2fr) minmax(180px, 1fr)" },
+              gap: 1.5
+            }}
+          >
+            <TextField
+              label="仪表盘名称"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              fullWidth
+            />
+            <TextField
+              label="文件夹"
+              value={folder}
+              onChange={(event) => setFolder(event.target.value)}
+              fullWidth
+            />
+          </Box>
           <Typography variant="caption" color="text.secondary">
-            创建后存储为可版本化的 Perses Dashboard JSON 草稿。
+            模板生成可编辑、可版本化的 Perses Dashboard JSON。
           </Typography>
         </Stack>
       </DialogContent>

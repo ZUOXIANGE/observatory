@@ -101,6 +101,71 @@ export function evaluateMetricFormula(
   }
 }
 
+export function evaluateMetricScalarFormula(
+  formula: string,
+  values: Record<string, number | null | undefined>
+): { value: number | null; error: string | null; references: string[] } {
+  if (!formula.trim()) {
+    return { value: null, error: null, references: [] };
+  }
+  if (formula.length > 200) {
+    return {
+      value: null,
+      error: "公式不能超过 200 个字符。",
+      references: []
+    };
+  }
+
+  try {
+    const tokens = tokenize(formula);
+    const parser = new FormulaParser(tokens);
+    const root = parser.parse();
+    const references = [...new Set(collectReferences(root))].sort();
+    if (!references.length) {
+      return {
+        value: null,
+        error: "公式至少需要引用一个查询（A-D）。",
+        references: []
+      };
+    }
+    const invalid = references.find((reference) => !/^[A-D]$/.test(reference));
+    if (invalid) {
+      return {
+        value: null,
+        error: `不支持查询标识 ${invalid}，请使用 A-D。`,
+        references
+      };
+    }
+    const missing = references.find(
+      (reference) => !Number.isFinite(values[reference])
+    );
+    if (missing) {
+      return {
+        value: null,
+        error: `查询 ${missing} 没有可用于公式的数据。`,
+        references
+      };
+    }
+
+    const maps = new Map<string, Map<number, number>>();
+    for (const reference of references) {
+      maps.set(reference, new Map([[0, Number(values[reference])]]));
+    }
+    const value = evaluate(root, 0, maps);
+    return {
+      value: Number.isFinite(value) ? value : null,
+      error: Number.isFinite(value) ? null : "公式结果无效。",
+      references
+    };
+  } catch (exception) {
+    return {
+      value: null,
+      error: exception instanceof Error ? exception.message : "公式解析失败。",
+      references: []
+    };
+  }
+}
+
 function tokenize(formula: string): Token[] {
   const tokens: Token[] = [];
   let index = 0;

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { evaluateMetricFormula } from "./metricExpression";
+import {
+  evaluateMetricFormula,
+  evaluateMetricScalarFormula
+} from "./metricExpression";
 
 const series = {
   A: {
@@ -58,5 +61,28 @@ describe("evaluateMetricFormula", () => {
 
     expect(evaluation.error).toContain("A-D");
     expect(evaluation.result).toBeNull();
+  });
+});
+
+describe("evaluateMetricScalarFormula", () => {
+  it("computes error-rate percentages from stat query values", () => {
+    const evaluation = evaluateMetricScalarFormula("A / B * 100", {
+      A: 12,
+      B: 80
+    });
+
+    expect(evaluation.error).toBeNull();
+    expect(evaluation.references).toEqual(["A", "B"]);
+    expect(evaluation.value).toBe(15);
+  });
+
+  it("reports missing scalar inputs instead of producing NaN", () => {
+    const evaluation = evaluateMetricScalarFormula("A / B", {
+      A: 12,
+      B: null
+    });
+
+    expect(evaluation.value).toBeNull();
+    expect(evaluation.error).toContain("查询 B");
   });
 });

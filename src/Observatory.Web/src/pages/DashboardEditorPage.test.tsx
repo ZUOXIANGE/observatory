@@ -73,4 +73,67 @@ describe("dashboard definition compatibility", () => {
     expect(definition.apiVersion).toBe("perses.dev/v1alpha1");
     expect(definition.kind).toBe("Dashboard");
   });
+
+  it("round-trips gauge and bar panels with units", () => {
+    const panels: DashboardPanel[] = [
+      {
+        id: "cpu",
+        title: "CPU",
+        type: "gauge",
+        sql: "SELECT AVG(value) AS value FROM metrics",
+        formula: "",
+        unit: "%",
+        queries: [
+          {
+            id: "cpu-a",
+            label: "A",
+            sql: "SELECT AVG(value) AS value FROM metrics"
+          }
+        ],
+        layout: { x: 0, y: 0, w: 3, h: 4 }
+      },
+      {
+        id: "services",
+        title: "Services",
+        type: "bar",
+        sql: "SELECT service_name AS series, COUNT(*) AS value FROM metrics GROUP BY service_name",
+        formula: "",
+        queries: [
+          {
+            id: "services-a",
+            label: "A",
+            sql: "SELECT service_name AS series, COUNT(*) AS value FROM metrics GROUP BY service_name"
+          }
+        ],
+        layout: { x: 3, y: 0, w: 6, h: 4 }
+      }
+    ];
+
+    const parsed = parseDefinition(
+      JSON.stringify(buildDefinition(panels, "", 1, "Runtime"))
+    );
+
+    expect(parsed.panels.map((panel) => panel.type)).toEqual(["gauge", "bar"]);
+    expect(parsed.panels[0].unit).toBe("%");
+  });
+
+  it("falls back to a table for unknown persisted panel types", () => {
+    const parsed = parseDefinition(
+      JSON.stringify({
+        spec: {
+          panels: [
+            {
+              id: "unknown",
+              title: "Unknown",
+              type: "heatmap",
+              sql: "SELECT timestamp, value FROM metrics",
+              layout: { x: 0, y: 0, w: 6, h: 4 }
+            }
+          ]
+        }
+      })
+    );
+
+    expect(parsed.panels[0].type).toBe("table");
+  });
 });

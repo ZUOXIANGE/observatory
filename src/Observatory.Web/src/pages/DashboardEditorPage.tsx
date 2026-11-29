@@ -29,6 +29,8 @@ import {
   TableRow,
   TextField,
   Tabs,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography
 } from "@mui/material";
@@ -49,8 +51,10 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
 import { MultiSeriesChart } from "../components/MultiSeriesChart";
+import { dashboardPanelPresets } from "../dashboardTemplates";
 import {
   evaluateMetricFormula,
+  evaluateMetricScalarFormula,
   type FormulaSeries
 } from "../metricExpression";
 import {
@@ -58,10 +62,26 @@ import {
   buildResultSeries
 } from "../telemetrySeries";
 import type { TelemetryQueryResult } from "../types";
+import { runDashboardPanelQuery } from "../queryConcurrency";
 
-type PanelType = "stat" | "table" | "timeseries";
+export type PanelType = "stat" | "table" | "timeseries" | "bar" | "gauge";
 type QueryLabel = "A" | "B" | "C" | "D";
 const panelQueryLabels = ["A", "B", "C", "D"] as const;
+const panelTypes: PanelType[] = [
+  "timeseries",
+  "stat",
+  "bar",
+  "gauge",
+  "table"
+];
+
+const panelTypeLabels: Record<PanelType, string> = {
+  timeseries: "时序图",
+  stat: "数值",
+  bar: "条形图",
+  gauge: "仪表盘",
+  table: "表格"
+};
 
 type DashboardPanelQuery = {
   id: string;
@@ -76,6 +96,7 @@ export type DashboardPanel = {
   sql: string;
   queries: DashboardPanelQuery[];
   formula: string;
+  unit?: string;
   layout: { x: number; y: number; w: number; h: number };
 };
 
@@ -323,6 +344,7 @@ ORDER BY timestamp`;
         }
       ],
       formula: "",
+      unit: "",
       layout: {
         x: 0,
         y: Math.max(...panels.map((panel) => panel.layout.y + panel.layout.h), 0),
@@ -559,7 +581,11 @@ ORDER BY timestamp`;
                   <Typography variant="body2" fontWeight={700} noWrap sx={{ flex: 1 }}>
                     {panel.title}
                   </Typography>
-                  <Chip size="small" variant="outlined" label={panel.type.toUpperCase()} />
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={panelTypeLabels[panel.type]}
+                  />
                   <IconButton
                     size="small"
                     aria-label="编辑面板"
@@ -797,14 +823,16 @@ function DashboardPanelView({
         panel.queries.map(async (query) => {
           try {
             nextResults[query.label] =
-              await request<TelemetryQueryResult>("/api/v1/query/sql", {
-                method: "POST",
-                body: JSON.stringify({
-                  tenantId: activeTenant.id,
-                  sql: substituteVariables(query.sql, service, hours),
-                  limit: 500
+              await runDashboardPanelQuery(() =>
+                request<TelemetryQueryResult>("/api/v1/query/sql", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    tenantId: activeTenant.id,
+                    sql: substituteVariables(query.sql, service, hours),
+                    limit: 500
+                  })
                 })
-              });
+              );
           } catch (exception) {
             nextErrors[query.label] =
               exception instanceof Error
@@ -849,6 +877,15 @@ function DashboardPanelView({
     ])
   ) as Record<string, FormulaSeries>;
   const formula = evaluateMetricFormula(panel.formula, formulaInputs);
+  const scalarFormula = evaluateMetricScalarFormula(
+    panel.formula,
+    Object.fromEntries(
+      panel.queries.map((query) => [
+        query.label,
+        findFirstNumber(results[query.label])
+      ])
+    )
+  );
   const chartSeries =
     formula.result?.points.length ? [formula.result] : series;
   const errorEntries = Object.entries(errors);
@@ -859,22 +896,35 @@ function DashboardPanelView({
         .join(" · ")}
     </Typography>
   ) : null;
+  const selectedQuery =
+    panel.queries.find((query) => query.id === activeTableQuery) ??
+    panel.queries[0];
+  const selectedResult = selectedQuery
+    ? results[selectedQuery.label]
+    : undefined;
+  const formulaValue =
+    panel.type === "stat" || panel.type === "gauge"
+      ? scalarFormula.value
+      : (formula.result?.points.at(-1)?.value ?? null);
+  const formulaError =
+    panel.type === "stat" || panel.type === "gauge"
+      ? scalarFormula.error
+      : formula.error;
+  const fallbackValue = Object.values(results)
+    .map((result) => findFirstNumber(result))
+    .find((value) => value !== null);
+  const primaryValue = formulaValue ?? fallbackValue ?? null;
 
   if (panel.type === "stat") {
-    const formulaValue = formula.result?.points.at(-1)?.value ?? null;
-    const fallback = Object.values(results)
-      .map((result) => findFirstNumber(result))
-      .find((value) => value !== null);
-    const value = formulaValue ?? fallback ?? null;
     return (
       <Stack justifyContent="center" sx={{ height: "100%", px: 2 }}>
         {errorNotice}
         <Typography sx={{ fontSize: 38, fontWeight: 700, lineHeight: 1 }}>
-          {value === null ? "—" : formatNumber(value)}
+          {formatPanelNumber(primaryValue, panel.unit)}
         </Typography>
-        {formula.error && (
+        {formulaError && (
           <Typography variant="caption" color="error" sx={{ mt: 0.5 }}>
-            {formula.error}
+            {formulaError}
           </Typography>
         )}
       </Stack>
@@ -896,18 +946,99 @@ function DashboardPanelView({
       <Box>
         {errorNotice}
         <MultiSeriesChart
-          title={panel.formula.trim() ? `公式 · ${panel.formula}` : panel.title}
+          title={
+            panel.formula.trim()
+              ? `公式 · ${panel.formula}${panel.unit ? ` (${panel.unit})` : ""}`
+              : `${panel.title}${panel.unit ? ` · ${panel.unit}` : ""}`
+          }
           series={chartSeries}
         />
       </Box>
     );
   }
 
-  const selectedQuery =
-    panel.queries.find((query) => query.id === activeTableQuery) ??
-    panel.queries[0];
-  const result = selectedQuery ? results[selectedQuery.label] : undefined;
-  if (!result || result.rows.length === 0) {
+  if (panel.type === "bar") {
+    const rows = buildBarRows(selectedResult);
+    if (!rows.length) {
+      return (
+        <>
+          {errorNotice}
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", p: 1.5 }}>
+            没有可绘制的排行数据
+          </Typography>
+        </>
+      );
+    }
+    const maximum = Math.max(...rows.map((row) => Math.abs(row.value)), 1);
+    return (
+      <>
+        {errorNotice}
+        {panel.queries.length > 1 && (
+          <PanelQueryTabs
+            panel={panel}
+            activeQueryId={selectedQuery?.id ?? ""}
+            errors={errors}
+            onChange={setActiveTableQuery}
+          />
+        )}
+        <Stack spacing={1} sx={{ p: 1.5, maxHeight: "100%", overflow: "auto" }}>
+          {rows.map((row) => (
+            <Box
+              key={row.label}
+              sx={{
+                display: "grid",
+                gridTemplateColumns: "minmax(86px, 34%) minmax(0, 1fr) auto",
+                gap: 1,
+                alignItems: "center"
+              }}
+            >
+              <Typography variant="caption" noWrap title={row.label}>
+                {row.label}
+              </Typography>
+              <Box
+                sx={{
+                  height: 9,
+                  bgcolor: "action.hover",
+                  borderRadius: 0.5,
+                  overflow: "hidden"
+                }}
+              >
+                <Box
+                  sx={{
+                    width: `${Math.max(2, (Math.abs(row.value) / maximum) * 100)}%`,
+                    height: "100%",
+                    bgcolor: "primary.main"
+                  }}
+                />
+              </Box>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ minWidth: 52, textAlign: "right" }}
+              >
+                {formatPanelNumber(row.value, panel.unit)}
+              </Typography>
+            </Box>
+          ))}
+        </Stack>
+      </>
+    );
+  }
+
+  if (panel.type === "gauge") {
+    return (
+      <>
+        {errorNotice}
+        <GaugePanelView
+          value={primaryValue}
+          unit={panel.unit}
+          formulaError={formulaError}
+        />
+      </>
+    );
+  }
+
+  if (!selectedResult || selectedResult.rows.length === 0) {
     return (
       <>
         {errorNotice}
@@ -918,28 +1049,19 @@ function DashboardPanelView({
     );
   }
 
-  const columns = result.columns.length
-    ? result.columns
-    : Object.keys(result.rows[0] ?? {});
+  const columns = selectedResult.columns.length
+    ? selectedResult.columns
+    : Object.keys(selectedResult.rows[0] ?? {});
   return (
     <>
       {errorNotice}
       {panel.queries.length > 1 && (
-        <Tabs
-          value={selectedQuery?.id ?? ""}
-          onChange={(_, value: string) => setActiveTableQuery(value)}
-          variant="scrollable"
-          sx={{ minHeight: 36, borderBottom: "1px solid", borderColor: "divider" }}
-        >
-          {panel.queries.map((query) => (
-            <Tab
-              key={query.id}
-              value={query.id}
-              label={`${query.label}${errors[query.label] ? " !" : ""}`}
-              sx={{ minHeight: 36, py: 0 }}
-            />
-          ))}
-        </Tabs>
+        <PanelQueryTabs
+          panel={panel}
+          activeQueryId={selectedQuery?.id ?? ""}
+          errors={errors}
+          onChange={setActiveTableQuery}
+        />
       )}
       <TableContainer sx={{ maxHeight: "100%" }}>
         <Table stickyHeader size="small">
@@ -951,7 +1073,7 @@ function DashboardPanelView({
             </TableRow>
           </TableHead>
           <TableBody>
-            {result.rows.slice(0, 20).map((row, index) => (
+            {selectedResult.rows.slice(0, 20).map((row, index) => (
               <TableRow key={index}>
                 {columns.map((column) => (
                   <TableCell
@@ -976,6 +1098,150 @@ function DashboardPanelView({
   );
 }
 
+function PanelQueryTabs({
+  panel,
+  activeQueryId,
+  errors,
+  onChange
+}: {
+  panel: DashboardPanel;
+  activeQueryId: string;
+  errors: Record<string, string>;
+  onChange: (queryId: string) => void;
+}) {
+  return (
+    <Tabs
+      value={activeQueryId}
+      onChange={(_, value: string) => onChange(value)}
+      variant="scrollable"
+      sx={{ minHeight: 36, borderBottom: "1px solid", borderColor: "divider" }}
+    >
+      {panel.queries.map((query) => (
+        <Tab
+          key={query.id}
+          value={query.id}
+          label={`${query.label}${errors[query.label] ? " !" : ""}`}
+          sx={{ minHeight: 36, py: 0 }}
+        />
+      ))}
+    </Tabs>
+  );
+}
+
+function GaugePanelView({
+  value,
+  unit,
+  formulaError
+}: {
+  value: number | null;
+  unit?: string;
+  formulaError?: string | null;
+}) {
+  const normalized = Math.max(0, Math.min(100, value ?? 0));
+  const circumference = 2 * Math.PI * 54;
+  return (
+    <Stack
+      alignItems="center"
+      justifyContent="center"
+      sx={{ height: "100%", minHeight: 150, px: 2 }}
+    >
+      <Box
+        sx={{ position: "relative", width: 150, height: 150, maxWidth: "100%" }}
+        role="img"
+        aria-label={`仪表盘值 ${value ?? "无数据"}${unit ?? ""}`}
+      >
+        <Box
+          component="svg"
+          viewBox="0 0 140 140"
+          sx={{ display: "block", width: "100%", height: "100%" }}
+        >
+          <circle
+            cx="70"
+            cy="70"
+            r="54"
+            fill="none"
+            stroke="#e2ddd2"
+            strokeWidth="11"
+          />
+          <circle
+            cx="70"
+            cy="70"
+            r="54"
+            fill="none"
+            stroke="#2f7565"
+            strokeWidth="11"
+            strokeLinecap="round"
+            strokeDasharray={`${(normalized / 100) * circumference} ${circumference}`}
+            transform="rotate(-90 70 70)"
+          />
+        </Box>
+        <Stack
+          alignItems="center"
+          justifyContent="center"
+          sx={{ position: "absolute", inset: 0 }}
+        >
+          <Typography sx={{ fontSize: 28, fontWeight: 750, lineHeight: 1 }}>
+            {formatPanelNumber(value, unit)}
+          </Typography>
+        </Stack>
+      </Box>
+      {formulaError && (
+        <Typography variant="caption" color="error" sx={{ mt: 0.5 }}>
+          {formulaError}
+        </Typography>
+      )}
+    </Stack>
+  );
+}
+
+function buildBarRows(result: TelemetryQueryResult | undefined) {
+  if (!result?.rows.length) {
+    return [];
+  }
+  const columns = result.columns.length
+    ? result.columns
+    : Object.keys(result.rows[0] ?? {});
+  const valueKey =
+    columns.find((column) => column.toLowerCase() === "value") ??
+    columns.find((column) =>
+      result.rows.some(
+        (row) =>
+          row[column] !== null &&
+          row[column] !== "" &&
+          Number.isFinite(Number(row[column]))
+      )
+    );
+  if (!valueKey) {
+    return [];
+  }
+  const labelKey =
+    columns.find(
+      (column) =>
+        column !== valueKey &&
+        result.rows.some(
+          (row) =>
+            row[column] !== null &&
+            row[column] !== "" &&
+            !Number.isFinite(Number(row[column]))
+        )
+    ) ?? columns.find((column) => column !== valueKey);
+  return result.rows
+    .map((row) => ({
+      label: String(row[labelKey ?? ""] ?? row.series ?? "—"),
+      value: Number(row[valueKey])
+    }))
+    .filter((row) => Number.isFinite(row.value))
+    .sort((left, right) => right.value - left.value)
+    .slice(0, 12);
+}
+
+function formatPanelNumber(value: number | null, unit?: string) {
+  if (value === null || !Number.isFinite(value)) {
+    return "—";
+  }
+  return `${formatNumber(value)}${unit ?? ""}`;
+}
+
 function PanelDialog({
   open,
   panel,
@@ -991,6 +1257,8 @@ function PanelDialog({
   const [type, setType] = useState<PanelType>("timeseries");
   const [queries, setQueries] = useState<DashboardPanelQuery[]>([]);
   const [formula, setFormula] = useState("");
+  const [unit, setUnit] = useState("");
+  const [presetId, setPresetId] = useState("");
   const [activeQueryId, setActiveQueryId] = useState("");
   const [width, setWidth] = useState("6");
   const [height, setHeight] = useState("4");
@@ -1010,6 +1278,8 @@ function PanelDialog({
       setType(panel.type);
       setQueries(normalizedQueries);
       setFormula(panel.formula);
+      setUnit(panel.unit ?? "");
+      setPresetId("");
       setActiveQueryId(normalizedQueries[0].id);
       setWidth(String(panel.layout.w));
       setHeight(String(panel.layout.h));
@@ -1022,6 +1292,31 @@ function PanelDialog({
 
   const activeQuery =
     queries.find((query) => query.id === activeQueryId) ?? queries[0];
+  const activePreset = dashboardPanelPresets.find(
+    (preset) => preset.id === presetId
+  );
+
+  const applyPreset = (nextPresetId: string) => {
+    setPresetId(nextPresetId);
+    const preset = dashboardPanelPresets.find(
+      (candidate) => candidate.id === nextPresetId
+    );
+    if (!preset) {
+      return;
+    }
+    const nextQueries = preset.queries.map((item) => ({
+      ...item,
+      id: crypto.randomUUID()
+    }));
+    setTitle(preset.name);
+    setType(preset.type);
+    setQueries(nextQueries);
+    setFormula(preset.formula);
+    setUnit(preset.unit ?? "");
+    setActiveQueryId(nextQueries[0]?.id ?? "");
+    setWidth(String(preset.width));
+    setHeight(String(preset.height));
+  };
 
   const addQuery = () => {
     if (queries.length >= panelQueryLabels.length) {
@@ -1057,21 +1352,56 @@ function PanelDialog({
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
             <TextField
+              select
+              label="面板预设"
+              value={presetId}
+              onChange={(event) => applyPreset(event.target.value)}
+              fullWidth
+            >
+              <MenuItem value="">自定义面板</MenuItem>
+              {dashboardPanelPresets.map((preset) => (
+                <MenuItem key={preset.id} value={preset.id}>
+                  {preset.label}
+                </MenuItem>
+              ))}
+            </TextField>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ flex: 1, alignSelf: "center" }}
+            >
+              {activePreset?.description ?? "从空白查询开始配置面板。"}
+            </Typography>
+          </Stack>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+            <TextField
               label="标题"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               fullWidth
             />
-            <Select
+            <ToggleButtonGroup
+              exclusive
+              size="small"
               value={type}
-              onChange={(event) => setType(event.target.value as PanelType)}
-              sx={{ minWidth: 170 }}
-              inputProps={{ "aria-label": "面板类型" }}
+              onChange={(_, value: PanelType | null) => {
+                if (value) {
+                  setType(value);
+                }
+              }}
+              aria-label="面板类型"
+              sx={{ flexWrap: "wrap" }}
             >
-              <MenuItem value="timeseries">Time series</MenuItem>
-              <MenuItem value="stat">Stat</MenuItem>
-              <MenuItem value="table">Table</MenuItem>
-            </Select>
+              {panelTypes.map((item) => (
+                <ToggleButton
+                  key={item}
+                  value={item}
+                  sx={{ px: 1.2, py: 0.7 }}
+                >
+                  {panelTypeLabels[item]}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
           </Stack>
           <Stack
             direction="row"
@@ -1143,17 +1473,23 @@ function PanelDialog({
               }
             }}
           />
-          <TextField
-            label="公式（可选）"
-            value={formula}
-            onChange={(event) => setFormula(event.target.value)}
-            fullWidth
-            placeholder="例如 A / B"
-            helperText="支持 A-D、数字、括号与 + - * /，按时间点对齐计算。"
-          />
-          <Stack direction="row" spacing={1.5}>
+          {["timeseries", "stat", "gauge"].includes(type) && (
             <TextField
-              label="宽度（1-12）"
+              label="公式（可选）"
+              value={formula}
+              onChange={(event) => setFormula(event.target.value)}
+              fullWidth
+              placeholder="例如 A / B"
+              helperText={
+                type === "timeseries"
+                  ? "支持 A-D、数字、括号与 + - * /，按时间点对齐计算。"
+                  : "支持 A-D、数字、括号与 + - * /，按查询结果标量计算。"
+              }
+            />
+          )}
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+            <TextField
+              label="宽度（3-12）"
               type="number"
               value={width}
               onChange={(event) => setWidth(event.target.value)}
@@ -1161,11 +1497,19 @@ function PanelDialog({
               fullWidth
             />
             <TextField
-              label="高度（行）"
+              label="高度（2-10 行）"
               type="number"
               value={height}
               onChange={(event) => setHeight(event.target.value)}
               inputProps={{ min: 2, max: 10 }}
+              fullWidth
+            />
+            <TextField
+              label="单位"
+              value={unit}
+              onChange={(event) => setUnit(event.target.value)}
+              placeholder="例如 % / ms / MiB"
+              inputProps={{ maxLength: 16 }}
               fullWidth
             />
           </Stack>
@@ -1195,6 +1539,7 @@ function PanelDialog({
               sql: normalizedQueries[0]?.sql ?? "",
               queries: normalizedQueries,
               formula,
+              unit: unit.trim(),
               layout: {
                 ...panel.layout,
                 w: Math.min(
@@ -1257,10 +1602,11 @@ export function parseDefinition(definitionJson: string): {
         return {
           id,
           title: panel.title || `Panel ${index + 1}`,
-          type: panel.type || "table",
+          type: normalizePanelType(panel.type),
           sql: queries[0].sql,
           queries,
           formula: typeof panel.formula === "string" ? panel.formula : "",
+          unit: typeof panel.unit === "string" ? panel.unit : "",
           layout: {
             x: clamp(Number(panel.layout?.x ?? 0), 0, 11),
             y: Math.max(0, Number(panel.layout?.y ?? index * 4)),
@@ -1319,8 +1665,14 @@ function normalizePanelQueryLabel(value: unknown, fallbackIndex: number): QueryL
     : panelQueryLabels[fallbackIndex % panelQueryLabels.length];
 }
 
-function findFirstNumber(result: TelemetryQueryResult) {
-  for (const row of result.rows) {
+function normalizePanelType(value: unknown): PanelType {
+  return panelTypes.includes(value as PanelType)
+    ? (value as PanelType)
+    : "table";
+}
+
+function findFirstNumber(result: TelemetryQueryResult | null | undefined) {
+  for (const row of result?.rows ?? []) {
     for (const value of Object.values(row)) {
       const number = Number(value);
       if (Number.isFinite(number) && value !== null && value !== "") {
