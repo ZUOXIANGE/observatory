@@ -16,7 +16,6 @@ import {
   useTheme
 } from "@mui/material";
 import {
-  Activity,
   Bell,
   ChartNoAxesCombined,
   ChevronDown,
@@ -226,11 +225,6 @@ export function AppShell() {
               </IconButton>
             )}
             <Stack direction="row" alignItems="center" spacing={1} sx={{ flex: 1 }}>
-              <Activity size={17} color="#2f7565" />
-              <Typography variant="body2" color="text.secondary">
-                生产环境
-              </Typography>
-              <Box sx={{ width: 1, height: 18, bgcolor: "divider" }} />
               <Typography variant="body2" fontWeight={650}>
                 {location.pathname === "/"
                   ? "运行总览"
