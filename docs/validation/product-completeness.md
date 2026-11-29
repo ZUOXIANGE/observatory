@@ -28,7 +28,7 @@ GreptimeDB instance, not the in-memory demo query driver.
 | 16. Alert delivery | Rules are evaluated without the former 500-row cutoff. Evaluation produces durable PostgreSQL outbox deliveries with retry attempts, exponential backoff, dead-letter state, channel rate limiting, and grouping of repeated notifications. Alert instances are merged by labels and append to the existing timeline. | Backend unit and integration suites cover evaluation, delivery persistence, retry state, grouping signatures, and alert/incident transitions. No external production webhook or SMTP destination was contacted. |
 | 17. Alert operations | Existing rules can be edited, a rule can be dry-run against its query, and `ignore`, `notify`, or `resolve` NoData policies are configurable. | The alert editor dry run returned query value `1` and reported that the current condition would fire. |
 | 18. Incident collaboration | Priority, assignee, watchers, member lookup, merge, close reason, and postmortem fields are available in addition to the existing acknowledge, comment, resolve, reopen, and timeline flow. | A live incident detail showed the collaboration and postmortem controls and persisted the selected tenant member data. |
-| 19. Dashboard experience | New dashboards can start blank or from five built-in templates: tenant overview, service RED, logs analysis, trace performance, and runtime/dependencies. The editor supports time series, stat, horizontal bar, gauge, and table panels, reusable panel presets, units, scalar formulas, and a bounded query queue that respects tenant concurrency limits. Dashboard saves still create immutable versions with history, diff, rollback, and Perses JSON import. | A live dashboard was saved from v1 to v2 and the history drawer displayed the field-level difference and rollback action. The runtime template rendered all nine real-data panels without tenant concurrency errors. The error-rate panel computed `0.15%` from two real trace queries. |
+| 19. Dashboard experience | New dashboards can start blank or from nine built-in templates: tenant overview, service RED, logs analysis, trace performance, runtime/dependencies, QPS analysis, endpoint performance, database/messaging, and Collector self-monitoring. The editor supports time series, stat, horizontal bar, gauge, and table panels, service and interface variables, reusable panel presets, units, scalar formulas, and a bounded query queue that respects tenant concurrency limits. Dashboard saves still create immutable versions with history, diff, rollback, and Perses JSON import. | The runtime template rendered all nine real-data panels without tenant concurrency errors, and the error-rate panel computed `0.15%` from two real trace queries. The QPS template reported `10.34 QPS` overall; filtering service `frontend` and route `/api/cart` produced `0.49 QPS` for both service and interface panels with no query errors. |
 
 ## Automated regression
 
@@ -37,7 +37,7 @@ Run on 2026-11-29:
 - Backend build: `0` warnings, `0` errors.
 - Backend unit tests: `74/74` passed.
 - Backend integration tests: `42/42` passed.
-- Frontend tests: `34/34` passed across 11 test files.
+- Frontend tests: `36/36` passed across 11 test files.
 - TypeScript project check and Vite production build: passed.
 - EF Core model snapshot includes the version, notification, incident
   collaboration, and saved-query visibility changes.
@@ -66,6 +66,7 @@ The frontend commands run from `src/Observatory.Web`.
 | Built-in dashboard template gallery | ![Dashboard template gallery](product-completeness/dashboard-template-gallery.png) |
 | Mobile built-in dashboard template gallery without horizontal overflow | ![Mobile dashboard template gallery](product-completeness/dashboard-template-gallery-mobile.png) |
 | Reusable panel presets and five panel visualization types | ![Dashboard panel presets](product-completeness/dashboard-panel-presets.png) |
+| Service and interface QPS analysis with route filtering | ![QPS analysis dashboard](product-completeness/dashboard-qps-analysis.png) |
 | Runtime template with gauges, stats, trends, and a horizontal bar chart | ![Runtime dashboard template](product-completeness/dashboard-runtime-template.png) |
 | Single-log detail and 60-second context | ![Log context](product-completeness/logs-context.png) |
 | Trace aggregation by root span | ![Root spans](product-completeness/trace-root-spans.png) |

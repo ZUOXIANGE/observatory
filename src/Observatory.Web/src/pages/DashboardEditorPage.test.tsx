@@ -136,4 +136,24 @@ describe("dashboard definition compatibility", () => {
 
     expect(parsed.panels[0].type).toBe("table");
   });
+
+  it("round-trips service, interface route, and time range variables", () => {
+    const definition = buildDefinition(
+      [],
+      "checkout",
+      6,
+      "Service",
+      "Checkout QPS",
+      "/api/checkout"
+    );
+    const parsed = parseDefinition(JSON.stringify(definition));
+
+    expect(parsed.service).toBe("checkout");
+    expect(parsed.route).toBe("/api/checkout");
+    expect(parsed.hours).toBe(6);
+    expect(definition.spec.variables).toEqual([
+      { name: "service", value: "checkout" },
+      { name: "route", value: "/api/checkout" }
+    ]);
+  });
 });

@@ -2,6 +2,7 @@ import { Box, Chip, Stack, Typography } from "@mui/material";
 import {
   Activity,
   Cpu,
+  Database,
   FilePlus2,
   Gauge,
   LayoutDashboard,
@@ -29,7 +30,11 @@ const templateIcons = {
   "service-red": Activity,
   "logs-analysis": ScrollText,
   "trace-performance": Waypoints,
-  "runtime-dependencies": Cpu
+  "runtime-dependencies": Cpu,
+  "qps-analysis": Gauge,
+  "endpoint-performance": Waypoints,
+  "database-messaging": Database,
+  "collector-health": Cpu
 } satisfies Record<DashboardTemplateId, typeof Gauge>;
 
 export function DashboardTemplateGallery({

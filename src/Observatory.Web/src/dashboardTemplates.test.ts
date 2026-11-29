@@ -12,15 +12,19 @@ describe("built-in dashboard templates", () => {
       (template) => template.id !== "blank"
     );
 
-    expect(dashboardTemplates).toHaveLength(6);
+    expect(dashboardTemplates).toHaveLength(10);
     expect(builtIns.map((template) => template.name)).toEqual([
       "租户总览",
       "服务 RED",
       "日志分析",
       "链路性能",
-      "运行时与依赖"
+      "运行时与依赖",
+      "QPS 分析",
+      "接口性能",
+      "数据库与消息",
+      "Collector 自监控"
     ]);
-    expect(builtIns.every((template) => template.panels.length >= 7)).toBe(
+    expect(builtIns.every((template) => template.panels.length >= 6)).toBe(
       true
     );
     expect(
@@ -67,6 +71,10 @@ describe("built-in dashboard templates", () => {
     expect(
       parsed.panels.find((panel) => panel.id === "red-error-rate")?.queries
     ).toHaveLength(2);
+    expect(definition.spec.variables).toEqual([
+      { name: "service", value: "" },
+      { name: "route", value: "" }
+    ]);
   });
 
   it("creates a blank dashboard without panels", () => {
@@ -89,11 +97,31 @@ describe("built-in dashboard templates", () => {
 
     expect(definition.metadata.name).toBe("observatory-tenant-overview");
   });
+
+  it("includes service and interface QPS templates", () => {
+    const qps = dashboardTemplates.find(
+      (template) => template.id === "qps-analysis"
+    );
+    const endpoint = dashboardTemplates.find(
+      (template) => template.id === "endpoint-performance"
+    );
+
+    expect(qps?.panels.some((panel) => panel.title === "服务 QPS")).toBe(true);
+    expect(qps?.panels.some((panel) => panel.title === "接口 QPS")).toBe(true);
+    expect(
+      endpoint?.panels.some((panel) =>
+        panel.queries.some((item) => item.sql.includes("${route}"))
+      )
+    ).toBe(true);
+  });
 });
 
 describe("dashboard panel presets", () => {
   it("provides reusable trend, stat, ranking, detail, and latency presets", () => {
     expect(dashboardPanelPresets.map((preset) => preset.type)).toEqual([
+      "stat",
+      "timeseries",
+      "bar",
       "timeseries",
       "stat",
       "stat",

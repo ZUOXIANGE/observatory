@@ -141,6 +141,7 @@ export function DashboardEditorPage() {
   const [folder, setFolder] = useState("");
   const [panels, setPanels] = useState<DashboardPanel[]>([]);
   const [service, setService] = useState("");
+  const [route, setRoute] = useState("");
   const [hours, setHours] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -174,6 +175,9 @@ export function DashboardEditorPage() {
       setName(data.name);
       setFolder(parsed.folder);
       setPanels(parsed.panels);
+      setService(parsed.service);
+      setRoute(parsed.route);
+      setHours(parsed.hours);
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "仪表盘加载失败。");
     } finally {
@@ -233,7 +237,7 @@ export function DashboardEditorPage() {
           tenantId: activeTenant.id,
           name,
           definitionJson: JSON.stringify(
-            buildDefinition(panels, service, hours, folder, name)
+            buildDefinition(panels, service, hours, folder, name, route)
           ),
           expectedVersion: dashboard.version
         })
@@ -304,6 +308,9 @@ export function DashboardEditorPage() {
     setName(updated.name);
     setFolder(parsed.folder);
     setPanels(parsed.panels);
+    setService(parsed.service);
+    setRoute(parsed.route);
+    setHours(parsed.hours);
     setHistoryOpen(false);
     setNotice(`已回滚并保存为 v${updated.version}`);
   };
@@ -317,6 +324,9 @@ export function DashboardEditorPage() {
       setName(document.metadata?.name || name);
       setFolder(parsed.folder);
       setPanels(parsed.panels);
+      setService(parsed.service);
+      setRoute(parsed.route);
+      setHours(parsed.hours);
       setJsonOpen(false);
       setNotice(`已导入 ${parsed.panels.length} 个 Perses 面板，保存后生效。`);
     } catch (exception) {
@@ -412,7 +422,7 @@ ORDER BY timestamp`;
             onClick={() => {
               setJsonText(
                 JSON.stringify(
-                  buildDefinition(panels, service, hours, folder, name),
+                  buildDefinition(panels, service, hours, folder, name, route),
                   null,
                   2
                 )
@@ -449,7 +459,7 @@ ORDER BY timestamp`;
             onClick={() =>
               exportDashboard(
                 name,
-                buildDefinition(panels, service, hours, folder, name)
+                buildDefinition(panels, service, hours, folder, name, route)
               )
             }
           >
@@ -480,6 +490,8 @@ ORDER BY timestamp`;
         direction={{ xs: "column", md: "row" }}
         alignItems={{ xs: "stretch", md: "center" }}
         spacing={1.5}
+        useFlexGap
+        flexWrap="wrap"
         sx={{ mb: 2 }}
       >
         <TextField
@@ -498,11 +510,20 @@ ORDER BY timestamp`;
         />
         <Chip variant="outlined" label={dashboard ? `v${dashboard.version}` : "—"} />
         <TextField
-          label="service"
+          label="服务"
           value={service}
           onChange={(event) => setService(event.target.value)}
           size="small"
-          sx={{ minWidth: 180 }}
+          placeholder="全部服务"
+          sx={{ minWidth: 170 }}
+        />
+        <TextField
+          label="接口路由"
+          value={route}
+          onChange={(event) => setRoute(event.target.value)}
+          size="small"
+          placeholder="/api/orders"
+          sx={{ minWidth: 190 }}
         />
         <Select
           size="small"
@@ -611,6 +632,7 @@ ORDER BY timestamp`;
                   <DashboardPanelView
                     panel={panel}
                     service={service}
+                    route={route}
                     hours={hours}
                     refreshKey={refreshKey}
                   />
@@ -792,11 +814,13 @@ ORDER BY timestamp`;
 function DashboardPanelView({
   panel,
   service,
+  route,
   hours,
   refreshKey
 }: {
   panel: DashboardPanel;
   service: string;
+  route: string;
   hours: number;
   refreshKey: number;
 }) {
@@ -828,7 +852,7 @@ function DashboardPanelView({
                   method: "POST",
                   body: JSON.stringify({
                     tenantId: activeTenant.id,
-                    sql: substituteVariables(query.sql, service, hours),
+                    sql: substituteVariables(query.sql, service, route, hours),
                     limit: 500
                   })
                 })
@@ -851,7 +875,7 @@ function DashboardPanelView({
     return () => {
       cancelled = true;
     };
-  }, [activeTenant, hours, panel.queries, refreshKey, request, service]);
+  }, [activeTenant, hours, panel.queries, refreshKey, request, route, service]);
 
   useEffect(() => {
     if (!panel.queries.some((query) => query.id === activeTableQuery)) {
@@ -1514,7 +1538,7 @@ function PanelDialog({
             />
           </Stack>
           <Typography variant="caption" color="text.secondary">
-            可用变量：{"${service}"}、{"${__hours}"}
+            可用变量：{"${service}"}、{"${route}"}、{"${__hours}"}
           </Typography>
         </Stack>
       </DialogContent>
@@ -1561,17 +1585,33 @@ function PanelDialog({
 export function parseDefinition(definitionJson: string): {
   panels: DashboardPanel[];
   folder: string;
+  service: string;
+  route: string;
+  hours: number;
 } {
   try {
     const definition = JSON.parse(definitionJson) as {
       metadata?: { labels?: Record<string, string> };
-      spec?: { panels?: DashboardPanel[] };
+      spec?: {
+        duration?: string;
+        panels?: DashboardPanel[];
+        variables?: Array<{ name?: string; value?: unknown }>;
+      };
     };
+    const variables = definition.spec?.variables ?? [];
+    const readVariable = (name: string) => {
+      const value = variables.find((item) => item.name === name)?.value;
+      return typeof value === "string" ? value : "";
+    };
+    const durationMatch = definition.spec?.duration?.match(/^(\d+)h$/i);
     return {
       folder:
         definition.metadata?.labels?.["observatory.folder"] ??
         definition.metadata?.labels?.["observe.folder"] ??
         "",
+      service: readVariable("service"),
+      route: readVariable("route"),
+      hours: durationMatch ? Math.max(1, Number(durationMatch[1])) : 1,
       panels: (definition.spec?.panels ?? []).map((panel, index) => {
         const id = panel.id || crypto.randomUUID();
         const legacySql = panel.sql || "SHOW TABLES";
@@ -1617,7 +1657,7 @@ export function parseDefinition(definitionJson: string): {
       })
     };
   } catch {
-    return { panels: [], folder: "" };
+    return { panels: [], folder: "", service: "", route: "", hours: 1 };
   }
 }
 
@@ -1626,7 +1666,8 @@ export function buildDefinition(
   service: string,
   hours: number,
   folder: string,
-  name = "observatory-dashboard"
+  name = "observatory-dashboard",
+  route = ""
 ) {
   const resourceName =
     name
@@ -1646,17 +1687,27 @@ export function buildDefinition(
     },
     spec: {
       duration: `${hours}h`,
-      variables: [{ name: "service", value: service }],
+      variables: [
+        { name: "service", value: service },
+        { name: "route", value: route }
+      ],
       panels
     }
   };
 }
 
-function substituteVariables(sql: string, service: string, hours: number) {
+function substituteVariables(
+  sql: string,
+  service: string,
+  route: string,
+  hours: number
+) {
   const escapedService = service.replaceAll("'", "''");
+  const escapedRoute = route.replaceAll("'", "''");
   return sql
     .replaceAll("${__hours}", String(Math.max(1, Math.floor(hours))))
-    .replaceAll("${service}", escapedService);
+    .replaceAll("${service}", escapedService)
+    .replaceAll("${route}", escapedRoute);
 }
 
 function normalizePanelQueryLabel(value: unknown, fallbackIndex: number): QueryLabel {

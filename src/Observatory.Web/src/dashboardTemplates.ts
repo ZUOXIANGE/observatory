@@ -4,7 +4,11 @@ export type DashboardTemplateId =
   | "service-red"
   | "logs-analysis"
   | "trace-performance"
-  | "runtime-dependencies";
+  | "runtime-dependencies"
+  | "qps-analysis"
+  | "endpoint-performance"
+  | "database-messaging"
+  | "collector-health";
 
 export type DashboardTemplatePanelType =
   | "stat"
@@ -56,6 +60,7 @@ export type DashboardPanelPreset = {
 
 const hoursVariable = "${__hours}";
 const serviceVariable = "${service}";
+const routeVariable = "${route}";
 const bucketExpression =
   "date_bin(INTERVAL '5 minute', timestamp, TIMESTAMP '1970-01-01')";
 const metricBucketExpression =
@@ -66,10 +71,18 @@ const metricWindow = `greptime_timestamp >= now() - INTERVAL '${hoursVariable} h
 const logServiceFilter = `('${serviceVariable}' = '' OR service_name = '${serviceVariable}')`;
 const traceServiceFilter = `('${serviceVariable}' = '' OR service_name = '${serviceVariable}')`;
 const rootSpanFilter = "(parent_span_id IS NULL OR parent_span_id = '')";
+const serverSpanFilter = "span_kind = 'SPAN_KIND_SERVER'";
 const errorSpanFilter =
   "span_status_code IN ('ERROR', 'STATUS_CODE_ERROR')";
 const errorLogFilter = "lower(severity_text) IN ('error', 'fatal')";
 const warningLogFilter = "lower(severity_text) IN ('warn', 'warning')";
+const interfaceExpression =
+  "COALESCE(json_get_string(span_attributes, '$[\"http.route\"]'), " +
+  "json_get_string(span_attributes, '$[\"url.path\"]'), " +
+  "json_get_string(span_attributes, '$[\"http.target\"]'), span_name)";
+const routeFilter =
+  `('${routeVariable}' = '' OR ${interfaceExpression} = '${routeVariable}')`;
+const qpsDenominator = `(${hoursVariable} * 3600.0)`;
 
 const logCountSql = `
 SELECT COUNT(*) AS value
@@ -96,7 +109,7 @@ SELECT ${bucketExpression} AS timestamp, COUNT(*) AS value
 FROM opentelemetry_logs
 WHERE ${logWindow}
   AND ${logServiceFilter}
-GROUP BY timestamp
+GROUP BY ${bucketExpression}
 ORDER BY timestamp`.trim();
 
 const errorLogTrendSql = `
@@ -105,7 +118,7 @@ FROM opentelemetry_logs
 WHERE ${logWindow}
   AND ${logServiceFilter}
   AND ${errorLogFilter}
-GROUP BY timestamp
+GROUP BY ${bucketExpression}
 ORDER BY timestamp`.trim();
 
 const topLogServicesSql = `
@@ -142,6 +155,125 @@ WHERE ${traceWindow}
   AND ${traceServiceFilter}
   AND ${errorSpanFilter}`.trim();
 
+const serverSpanCountSql = `
+SELECT COUNT(*) AS value
+FROM opentelemetry_traces
+WHERE ${traceWindow}
+  AND ${serverSpanFilter}
+  AND ${traceServiceFilter}
+  AND ${routeFilter}`.trim();
+
+const serverErrorSpanCountSql = `
+SELECT COUNT(*) AS value
+FROM opentelemetry_traces
+WHERE ${traceWindow}
+  AND ${serverSpanFilter}
+  AND ${traceServiceFilter}
+  AND ${routeFilter}
+  AND ${errorSpanFilter}`.trim();
+
+const serverAverageLatencySql = `
+SELECT AVG(duration_nano) / 1000000.0 AS value
+FROM opentelemetry_traces
+WHERE ${traceWindow}
+  AND ${serverSpanFilter}
+  AND ${traceServiceFilter}
+  AND ${routeFilter}`.trim();
+
+const qpsSql = `
+SELECT COUNT(*) / ${qpsDenominator} AS value
+FROM opentelemetry_traces
+WHERE ${traceWindow}
+  AND ${serverSpanFilter}
+  AND ${traceServiceFilter}
+  AND ${routeFilter}`.trim();
+
+const qpsTrendSql = `
+SELECT ${bucketExpression} AS timestamp, COUNT(*) / 300.0 AS value
+FROM opentelemetry_traces
+WHERE ${traceWindow}
+  AND ${serverSpanFilter}
+  AND ${traceServiceFilter}
+  AND ${routeFilter}
+GROUP BY ${bucketExpression}
+ORDER BY timestamp`.trim();
+
+const serverSpanTrendSql = `
+SELECT ${bucketExpression} AS timestamp, COUNT(*) AS value
+FROM opentelemetry_traces
+WHERE ${traceWindow}
+  AND ${serverSpanFilter}
+  AND ${traceServiceFilter}
+  AND ${routeFilter}
+GROUP BY ${bucketExpression}
+ORDER BY timestamp`.trim();
+
+const serverErrorSpanTrendSql = `
+SELECT ${bucketExpression} AS timestamp, COUNT(*) AS value
+FROM opentelemetry_traces
+WHERE ${traceWindow}
+  AND ${serverSpanFilter}
+  AND ${traceServiceFilter}
+  AND ${routeFilter}
+  AND ${errorSpanFilter}
+GROUP BY ${bucketExpression}
+ORDER BY timestamp`.trim();
+
+const topServiceQpsSql = `
+SELECT service_name AS series, COUNT(*) / ${qpsDenominator} AS value
+FROM opentelemetry_traces
+WHERE ${traceWindow}
+  AND ${serverSpanFilter}
+  AND ${traceServiceFilter}
+  AND ${routeFilter}
+  AND service_name IS NOT NULL
+  AND service_name <> ''
+GROUP BY service_name
+ORDER BY value DESC
+LIMIT 10`.trim();
+
+const topInterfaceQpsSql = `
+SELECT service_name || ' · ' || ${interfaceExpression} AS series,
+       COUNT(*) / ${qpsDenominator} AS value
+FROM opentelemetry_traces
+WHERE ${traceWindow}
+  AND ${serverSpanFilter}
+  AND ${traceServiceFilter}
+  AND ${routeFilter}
+  AND ${interfaceExpression} IS NOT NULL
+  AND ${interfaceExpression} <> ''
+GROUP BY service_name, ${interfaceExpression}
+ORDER BY value DESC
+LIMIT 10`.trim();
+
+const topInterfaceErrorRateSql = `
+SELECT service_name || ' · ' || ${interfaceExpression} AS series,
+       100.0 * SUM(CASE WHEN ${errorSpanFilter} THEN 1 ELSE 0 END) / COUNT(*) AS value
+FROM opentelemetry_traces
+WHERE ${traceWindow}
+  AND ${serverSpanFilter}
+  AND ${traceServiceFilter}
+  AND ${routeFilter}
+  AND ${interfaceExpression} IS NOT NULL
+  AND ${interfaceExpression} <> ''
+GROUP BY service_name, ${interfaceExpression}
+ORDER BY value DESC
+LIMIT 10`.trim();
+
+const topInterfaceLatencySql = `
+SELECT service_name || ' · ' || ${interfaceExpression} AS series,
+       AVG(duration_nano) / 1000000.0 AS value
+FROM opentelemetry_traces
+WHERE ${traceWindow}
+  AND ${serverSpanFilter}
+  AND ${traceServiceFilter}
+  AND ${routeFilter}
+  AND ${interfaceExpression} IS NOT NULL
+  AND ${interfaceExpression} <> ''
+GROUP BY service_name, ${interfaceExpression}
+ORDER BY value DESC
+LIMIT 10`.trim();
+
 const averageTraceLatencySql = `
 SELECT AVG(duration_nano) / 1000000.0 AS value
 FROM opentelemetry_traces
@@ -155,7 +287,7 @@ FROM opentelemetry_traces
 WHERE ${traceWindow}
   AND ${rootSpanFilter}
   AND ${traceServiceFilter}
-GROUP BY timestamp
+GROUP BY ${bucketExpression}
 ORDER BY timestamp`.trim();
 
 const errorTraceTrendSql = `
@@ -165,7 +297,7 @@ WHERE ${traceWindow}
   AND ${rootSpanFilter}
   AND ${traceServiceFilter}
   AND ${errorSpanFilter}
-GROUP BY timestamp
+GROUP BY ${bucketExpression}
 ORDER BY timestamp`.trim();
 
 const traceLatencyTrendSql = `
@@ -174,15 +306,16 @@ FROM opentelemetry_traces
 WHERE ${traceWindow}
   AND ${rootSpanFilter}
   AND ${traceServiceFilter}
-GROUP BY timestamp
+GROUP BY ${bucketExpression}
 ORDER BY timestamp`.trim();
 
 const slowestServicesSql = `
 SELECT service_name AS series, AVG(duration_nano) / 1000000.0 AS value
 FROM opentelemetry_traces
 WHERE ${traceWindow}
-  AND ${rootSpanFilter}
+  AND ${serverSpanFilter}
   AND ${traceServiceFilter}
+  AND ${routeFilter}
   AND service_name IS NOT NULL
   AND service_name <> ''
 GROUP BY service_name
@@ -190,11 +323,14 @@ ORDER BY value DESC
 LIMIT 10`.trim();
 
 const slowestSpansSql = `
-SELECT timestamp AS time, service_name AS service, span_name AS span,
+SELECT timestamp AS time, service_name AS service,
+       ${interfaceExpression} AS interface_name, span_name AS span,
        duration_nano / 1000000.0 AS duration_ms
 FROM opentelemetry_traces
 WHERE ${traceWindow}
+  AND ${serverSpanFilter}
   AND ${traceServiceFilter}
+  AND ${routeFilter}
 ORDER BY duration_nano DESC
 LIMIT 50`.trim();
 
@@ -245,10 +381,70 @@ SELECT MAX(greptime_value) AS value
 FROM otelcol_exporter_queue_size
 WHERE ${metricWindow}`.trim();
 
+const collectorQueueCapacitySql = `
+SELECT MAX(greptime_value) AS value
+FROM otelcol_exporter_queue_capacity
+WHERE ${metricWindow}`.trim();
+
+const collectorQueueTrendSql = `
+SELECT ${metricBucketExpression} AS timestamp, MAX(greptime_value) AS value
+FROM otelcol_exporter_queue_size
+WHERE ${metricWindow}
+GROUP BY timestamp
+ORDER BY timestamp`.trim();
+
 const collectorMemorySql = `
 SELECT MAX(greptime_value) / 1048576.0 AS value
 FROM otelcol_process_memory_rss_bytes
 WHERE ${metricWindow}`.trim();
+
+const collectorUptimeSql = `
+SELECT MAX(greptime_value) / 3600.0 AS value
+FROM otelcol_process_uptime_seconds_total
+WHERE ${metricWindow}`.trim();
+
+const collectorMemoryTrendSql = `
+SELECT ${metricBucketExpression} AS timestamp, MAX(greptime_value) / 1048576.0 AS value
+FROM otelcol_process_memory_rss_bytes
+WHERE ${metricWindow}
+GROUP BY timestamp
+ORDER BY timestamp`.trim();
+
+const dbConnectionTrendSql = `
+SELECT ${metricBucketExpression} AS timestamp, MAX(greptime_value) AS value
+FROM db_client_connection_count
+WHERE ${metricWindow}
+GROUP BY timestamp
+ORDER BY timestamp`.trim();
+
+const kafkaLagTrendSql = `
+SELECT ${metricBucketExpression} AS timestamp, MAX(greptime_value) AS value
+FROM kafka_consumer_records_lag
+WHERE ${metricWindow}
+GROUP BY timestamp
+ORDER BY timestamp`.trim();
+
+const kafkaBrokersSql = `
+SELECT MAX(greptime_value) AS value
+FROM kafka_brokers
+WHERE ${metricWindow}`.trim();
+
+const topKafkaTopicsSql = `
+SELECT topic AS series, MAX(greptime_value) AS value
+FROM kafka_consumer_records_lag
+WHERE ${metricWindow}
+GROUP BY topic
+ORDER BY value DESC
+LIMIT 10`.trim();
+
+const topDbPoolsSql = `
+SELECT db_client_connection_pool_name AS series,
+       MAX(greptime_value) AS value
+FROM db_client_connection_count
+WHERE ${metricWindow}
+GROUP BY db_client_connection_pool_name
+ORDER BY value DESC
+LIMIT 10`.trim();
 
 function query(
   panelId: string,
@@ -299,12 +495,14 @@ const tenantOverview: DashboardTemplate = {
       w: 3,
       h: 3
     }),
-    singleQueryPanel("tenant-trace-total", "请求链路", "stat", rootTraceCountSql, {
-      x: 6,
-      y: 0,
-      w: 3,
-      h: 3
-    }),
+    singleQueryPanel(
+      "tenant-trace-total",
+      "服务 QPS",
+      "stat",
+      qpsSql,
+      { x: 6, y: 0, w: 3, h: 3 },
+      " QPS"
+    ),
     singleQueryPanel("tenant-trace-errors", "错误链路", "stat", errorTraceCountSql, {
       x: 9,
       y: 0,
@@ -336,19 +534,21 @@ const tenantOverview: DashboardTemplate = {
 const serviceRed: DashboardTemplate = {
   id: "service-red",
   name: "服务 RED",
-  description: "请求量、错误率和平均延迟，适合服务健康巡检。",
+  description: "QPS、错误率和平均延迟，可按服务或接口巡检。",
   folder: "内置模板",
   category: "服务",
   tags: ["RED", "错误率", "延迟"],
   accent: "blue",
   panels: [
-    singleQueryPanel("red-requests", "请求量", "stat", rootTraceCountSql, {
-      x: 0,
-      y: 0,
-      w: 3,
-      h: 3
-    }),
-    singleQueryPanel("red-errors", "错误请求", "stat", errorTraceCountSql, {
+    singleQueryPanel(
+      "red-requests",
+      "服务 QPS",
+      "stat",
+      qpsSql,
+      { x: 0, y: 0, w: 3, h: 3 },
+      " QPS"
+    ),
+    singleQueryPanel("red-errors", "错误请求", "stat", serverErrorSpanCountSql, {
       x: 3,
       y: 0,
       w: 3,
@@ -358,10 +558,10 @@ const serviceRed: DashboardTemplate = {
       id: "red-error-rate",
       title: "错误率",
       type: "stat",
-      sql: errorTraceCountSql,
+      sql: serverErrorSpanCountSql,
       queries: [
-        query("red-error-rate", "A", errorTraceCountSql),
-        query("red-error-rate", "B", rootTraceCountSql)
+        query("red-error-rate", "A", serverErrorSpanCountSql),
+        query("red-error-rate", "B", serverSpanCountSql)
       ],
       formula: "A / B * 100",
       unit: "%",
@@ -371,24 +571,26 @@ const serviceRed: DashboardTemplate = {
       "red-latency",
       "平均延迟",
       "stat",
-      averageTraceLatencySql,
+      serverAverageLatencySql,
       { x: 9, y: 0, w: 3, h: 3 },
       "ms"
     ),
-    singleQueryPanel("red-request-trend", "请求趋势", "timeseries", traceTrendSql, {
-      x: 0,
-      y: 3,
-      w: 6,
-      h: 5
-    }),
+    singleQueryPanel(
+      "red-request-trend",
+      "QPS 趋势",
+      "timeseries",
+      qpsTrendSql,
+      { x: 0, y: 3, w: 6, h: 5 },
+      " QPS"
+    ),
     {
       id: "red-error-rate-trend",
       title: "错误率趋势",
       type: "timeseries",
-      sql: errorTraceTrendSql,
+      sql: serverErrorSpanTrendSql,
       queries: [
-        query("red-error-rate-trend", "A", errorTraceTrendSql),
-        query("red-error-rate-trend", "B", traceTrendSql)
+        query("red-error-rate-trend", "A", serverErrorSpanTrendSql),
+        query("red-error-rate-trend", "B", serverSpanTrendSql)
       ],
       formula: "A / B * 100",
       unit: "%",
@@ -603,6 +805,286 @@ const runtimeDependencies: DashboardTemplate = {
   ]
 };
 
+const qpsAnalysis: DashboardTemplate = {
+  id: "qps-analysis",
+  name: "QPS 分析",
+  description: "按服务或接口查看当前 QPS、趋势、排行与延迟。",
+  folder: "内置模板",
+  category: "流量",
+  tags: ["QPS", "接口", "服务"],
+  accent: "green",
+  panels: [
+    singleQueryPanel(
+      "qps-service",
+      "服务 QPS",
+      "stat",
+      qpsSql,
+      { x: 0, y: 0, w: 3, h: 3 },
+      " QPS"
+    ),
+    singleQueryPanel(
+      "qps-interface",
+      "接口 QPS",
+      "stat",
+      qpsSql,
+      { x: 3, y: 0, w: 3, h: 3 },
+      " QPS"
+    ),
+    singleQueryPanel(
+      "qps-request-count",
+      "请求 Span",
+      "stat",
+      serverSpanCountSql,
+      { x: 6, y: 0, w: 3, h: 3 }
+    ),
+    singleQueryPanel(
+      "qps-latency",
+      "平均延迟",
+      "stat",
+      serverAverageLatencySql,
+      { x: 9, y: 0, w: 3, h: 3 },
+      "ms"
+    ),
+    singleQueryPanel(
+      "qps-trend",
+      "QPS 趋势",
+      "timeseries",
+      qpsTrendSql,
+      { x: 0, y: 3, w: 7, h: 5 },
+      " QPS"
+    ),
+    singleQueryPanel(
+      "qps-top-services",
+      "服务 QPS 排行",
+      "bar",
+      topServiceQpsSql,
+      { x: 7, y: 3, w: 5, h: 5 },
+      " QPS"
+    ),
+    singleQueryPanel(
+      "qps-top-interfaces",
+      "接口 QPS 排行",
+      "bar",
+      topInterfaceQpsSql,
+      { x: 0, y: 8, w: 6, h: 5 },
+      " QPS"
+    ),
+    singleQueryPanel(
+      "qps-slow-interfaces",
+      "接口延迟排行",
+      "bar",
+      topInterfaceLatencySql,
+      { x: 6, y: 8, w: 6, h: 5 },
+      "ms"
+    )
+  ]
+};
+
+const endpointPerformance: DashboardTemplate = {
+  id: "endpoint-performance",
+  name: "接口性能",
+  description: "聚焦指定接口的 QPS、成功率、延迟和错误分布。",
+  folder: "内置模板",
+  category: "接口",
+  tags: ["接口", "QPS", "成功率"],
+  accent: "blue",
+  panels: [
+    singleQueryPanel(
+      "endpoint-qps",
+      "接口 QPS",
+      "stat",
+      qpsSql,
+      { x: 0, y: 0, w: 3, h: 3 },
+      " QPS"
+    ),
+    {
+      id: "endpoint-success-rate",
+      title: "成功率",
+      type: "stat",
+      sql: serverErrorSpanCountSql,
+      queries: [
+        query("endpoint-success-rate", "A", serverErrorSpanCountSql),
+        query("endpoint-success-rate", "B", serverSpanCountSql)
+      ],
+      formula: "(1 - A / B) * 100",
+      unit: "%",
+      layout: { x: 3, y: 0, w: 3, h: 3 }
+    },
+    singleQueryPanel(
+      "endpoint-latency",
+      "平均延迟",
+      "stat",
+      serverAverageLatencySql,
+      { x: 6, y: 0, w: 3, h: 3 },
+      "ms"
+    ),
+    singleQueryPanel(
+      "endpoint-request-count",
+      "请求 Span",
+      "stat",
+      serverSpanCountSql,
+      { x: 9, y: 0, w: 3, h: 3 }
+    ),
+    singleQueryPanel(
+      "endpoint-qps-trend",
+      "QPS 趋势",
+      "timeseries",
+      qpsTrendSql,
+      { x: 0, y: 3, w: 6, h: 5 },
+      " QPS"
+    ),
+    singleQueryPanel(
+      "endpoint-top-qps",
+      "接口 QPS 排行",
+      "bar",
+      topInterfaceQpsSql,
+      { x: 6, y: 3, w: 6, h: 5 },
+      " QPS"
+    ),
+    singleQueryPanel(
+      "endpoint-top-errors",
+      "接口错误率",
+      "bar",
+      topInterfaceErrorRateSql,
+      { x: 0, y: 8, w: 6, h: 5 },
+      "%"
+    ),
+    singleQueryPanel(
+      "endpoint-top-latency",
+      "接口延迟排行",
+      "bar",
+      topInterfaceLatencySql,
+      { x: 6, y: 8, w: 6, h: 5 },
+      "ms"
+    ),
+    singleQueryPanel(
+      "endpoint-slow-spans",
+      "最慢接口请求",
+      "table",
+      slowestSpansSql,
+      { x: 0, y: 13, w: 12, h: 5 }
+    )
+  ]
+};
+
+const databaseMessaging: DashboardTemplate = {
+  id: "database-messaging",
+  name: "数据库与消息",
+  description: "数据库连接池、Kafka 堆积与主要 Topic 健康状态。",
+  folder: "内置模板",
+  category: "依赖",
+  tags: ["数据库", "Kafka", "连接池"],
+  accent: "amber",
+  panels: [
+    singleQueryPanel(
+      "deps-db-connections",
+      "数据库连接峰值",
+      "stat",
+      dbConnectionsSql,
+      { x: 0, y: 0, w: 4, h: 3 }
+    ),
+    singleQueryPanel(
+      "deps-kafka-lag",
+      "Kafka 堆积峰值",
+      "stat",
+      kafkaLagSql,
+      { x: 4, y: 0, w: 4, h: 3 }
+    ),
+    singleQueryPanel(
+      "deps-kafka-brokers",
+      "Kafka Broker",
+      "stat",
+      kafkaBrokersSql,
+      { x: 8, y: 0, w: 4, h: 3 }
+    ),
+    singleQueryPanel(
+      "deps-db-trend",
+      "数据库连接趋势",
+      "timeseries",
+      dbConnectionTrendSql,
+      { x: 0, y: 3, w: 6, h: 5 }
+    ),
+    singleQueryPanel(
+      "deps-kafka-trend",
+      "Kafka 堆积趋势",
+      "timeseries",
+      kafkaLagTrendSql,
+      { x: 6, y: 3, w: 6, h: 5 }
+    ),
+    singleQueryPanel(
+      "deps-kafka-topics",
+      "Topic 堆积排行",
+      "bar",
+      topKafkaTopicsSql,
+      { x: 0, y: 8, w: 6, h: 5 }
+    ),
+    singleQueryPanel(
+      "deps-db-pools",
+      "数据库连接池排行",
+      "bar",
+      topDbPoolsSql,
+      { x: 6, y: 8, w: 6, h: 5 }
+    )
+  ]
+};
+
+const collectorHealth: DashboardTemplate = {
+  id: "collector-health",
+  name: "Collector 自监控",
+  description: "Collector 队列、内存与运行时长，用于发现采集侧积压。",
+  folder: "内置模板",
+  category: "基础设施",
+  tags: ["Collector", "队列", "内存"],
+  accent: "slate",
+  panels: [
+    singleQueryPanel(
+      "collector-queue",
+      "队列大小",
+      "stat",
+      collectorQueueSql,
+      { x: 0, y: 0, w: 3, h: 3 }
+    ),
+    singleQueryPanel(
+      "collector-capacity",
+      "队列容量",
+      "stat",
+      collectorQueueCapacitySql,
+      { x: 3, y: 0, w: 3, h: 3 }
+    ),
+    singleQueryPanel(
+      "collector-memory",
+      "Collector 内存",
+      "stat",
+      collectorMemorySql,
+      { x: 6, y: 0, w: 3, h: 3 },
+      "MiB"
+    ),
+    singleQueryPanel(
+      "collector-uptime",
+      "运行时长",
+      "stat",
+      collectorUptimeSql,
+      { x: 9, y: 0, w: 3, h: 3 },
+      "h"
+    ),
+    singleQueryPanel(
+      "collector-queue-trend",
+      "队列趋势",
+      "timeseries",
+      collectorQueueTrendSql,
+      { x: 0, y: 3, w: 6, h: 5 }
+    ),
+    singleQueryPanel(
+      "collector-memory-trend",
+      "内存趋势",
+      "timeseries",
+      collectorMemoryTrendSql,
+      { x: 6, y: 3, w: 6, h: 5 },
+      "MiB"
+    )
+  ]
+};
+
 export const dashboardTemplates: DashboardTemplate[] = [
   {
     id: "blank",
@@ -618,10 +1100,50 @@ export const dashboardTemplates: DashboardTemplate[] = [
   serviceRed,
   logsAnalysis,
   tracePerformance,
-  runtimeDependencies
+  runtimeDependencies,
+  qpsAnalysis,
+  endpointPerformance,
+  databaseMessaging,
+  collectorHealth
 ];
 
 export const dashboardPanelPresets: DashboardPanelPreset[] = [
+  {
+    id: "service-qps",
+    label: "服务 QPS",
+    description: "按当前服务与接口变量计算所选时间范围内的平均 QPS。",
+    name: "服务 QPS",
+    type: "stat",
+    queries: [query("preset-service-qps", "A", qpsSql)],
+    formula: "",
+    unit: " QPS",
+    width: 3,
+    height: 3
+  },
+  {
+    id: "qps-trend",
+    label: "QPS 趋势",
+    description: "按 5 分钟展示服务或接口 QPS。",
+    name: "QPS 趋势",
+    type: "timeseries",
+    queries: [query("preset-qps-trend", "A", qpsTrendSql)],
+    formula: "",
+    unit: " QPS",
+    width: 6,
+    height: 5
+  },
+  {
+    id: "top-interface-qps",
+    label: "接口 QPS 排行",
+    description: "展示当前范围内 QPS 最高的 10 个服务接口。",
+    name: "接口 QPS 排行",
+    type: "bar",
+    queries: [query("preset-top-interface-qps", "A", topInterfaceQpsSql)],
+    formula: "",
+    unit: " QPS",
+    width: 6,
+    height: 5
+  },
   {
     id: "log-trend",
     label: "日志趋势",
@@ -728,7 +1250,10 @@ export function buildDashboardTemplateDefinition(
     },
     spec: {
       duration: "1h",
-      variables: [{ name: "service", value: "" }],
+      variables: [
+        { name: "service", value: "" },
+        { name: "route", value: "" }
+      ],
       panels: template.panels.map((panel) => ({
         ...panel,
         queries: panel.queries.map((item) => ({ ...item })),
