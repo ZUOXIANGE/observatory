@@ -13,6 +13,9 @@ public sealed record RefreshRequest(string RefreshToken);
 public sealed record SessionUserResponse(
     Guid UserId,
     string UserName,
+    string? DisplayName,
+    string? Email,
     bool IsPlatformAdmin,
+    DateTimeOffset CreatedAt,
     IReadOnlyList<Guid> TenantIds);
 

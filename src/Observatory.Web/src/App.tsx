@@ -30,6 +30,9 @@ const OverviewPage = lazy(() =>
 const MetricsPage = lazy(() =>
   import("./pages/MetricsPage").then((module) => ({ default: module.MetricsPage }))
 );
+const ProfilePage = lazy(() =>
+  import("./pages/ProfilePage").then((module) => ({ default: module.ProfilePage }))
+);
 const StreamsPage = lazy(() =>
   import("./pages/StreamsPage").then((module) => ({ default: module.StreamsPage }))
 );
@@ -68,6 +71,7 @@ export function App() {
           <Route path="/service-graph" element={<ServiceGraphPage />} />
           <Route path="/incidents" element={<IncidentsPage />} />
           <Route path="/access" element={<AccessPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
           <Route path="/traces/:traceId" element={<TraceDetailPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
           <Route path="/dashboards" element={<DashboardsPage />} />

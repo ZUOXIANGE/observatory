@@ -48,7 +48,7 @@ Measured at `2026-11-28T15:44:42Z`:
   hour.
 - The “Demo load generator errors” alert evaluated to `6 > 0`, created a firing
   alert instance, and automatically created an open incident.
-- Full backend suite: `76/76` passing.
+- Full backend suite: `78/78` passing.
 - Frontend suite: `19/19` passing.
 - TypeScript and Vite production build: successful.
 
@@ -102,6 +102,10 @@ The structured evidence is in [data-summary.json](data-summary.json).
     Span IDs, parsed log attributes, collapsible raw fields, JSON copy, and a
     direct link to the associated trace. It also offers one-click filtering to
     all logs sharing the selected Trace ID.
+19. Added a self-service profile page from the account card in the sidebar.
+    Users can view their role, status, creation time and tenant memberships,
+    update display name and email, and change their password. Password changes
+    retain the current session and revoke other refresh sessions.
 
 ## Screenshots
 
@@ -137,6 +141,8 @@ The structured evidence is in [data-summary.json](data-summary.json).
 | Incident active filters and reset action | [28-incidents-filter-reset.png](images/28-incidents-filter-reset.png) |
 | Single-log detail drawer | [29-log-detail-drawer.png](images/29-log-detail-drawer.png) |
 | Mobile single-log detail | [30-mobile-log-detail.png](images/30-mobile-log-detail.png) |
+| Personal profile and account settings | [31-profile.png](images/31-profile.png) |
+| Mobile personal profile | [32-profile-mobile.png](images/32-profile-mobile.png) |
 
 ## Notes
 

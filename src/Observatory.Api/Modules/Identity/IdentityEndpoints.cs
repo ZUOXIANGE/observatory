@@ -75,7 +75,10 @@ public static class IdentityEndpoints
         var response = new SessionUserResponse(
             user.UserId,
             account.UserName,
+            account.DisplayName,
+            account.Email,
             user.IsPlatformAdmin,
+            account.CreatedAt,
             user.TenantIds.OrderBy(item => item).ToArray());
 
         return Results.Ok(new ApiEnvelope<SessionUserResponse>(BusinessCodes.Ok, "ok", response));

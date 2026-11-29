@@ -30,6 +30,7 @@ import {
   ScrollText,
   Siren,
   SquareTerminal,
+  UserRound,
   Waypoints
 } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
@@ -134,13 +135,30 @@ export function AppShell() {
       <Box sx={{ p: 1.5 }}>
         <Box sx={{ p: 1.25, border: "1px solid #2d4941", borderRadius: 1 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Box sx={{ minWidth: 0 }}>
-              <Typography variant="body2" fontWeight={650} noWrap>
-                {user?.userName}
-              </Typography>
-              <Typography variant="caption" sx={{ color: "#90a79f" }} noWrap>
-                {user?.isPlatformAdmin ? "平台管理员" : "租户用户"}
-              </Typography>
+            <Box
+              component={NavLink}
+              to="/profile"
+              onClick={() => setMobileOpen(false)}
+              aria-label="个人资料"
+              sx={{
+                minWidth: 0,
+                flex: 1,
+                color: "inherit",
+                textDecoration: "none",
+                "&:hover": { color: "#ffffff" }
+              }}
+            >
+              <Stack direction="row" spacing={1} alignItems="center">
+                <UserRound size={17} />
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="body2" fontWeight={650} noWrap>
+                    {user?.displayName || user?.userName}
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: "#90a79f" }} noWrap>
+                    {user?.userName} · {user?.isPlatformAdmin ? "平台管理员" : "租户用户"}
+                  </Typography>
+                </Box>
+              </Stack>
             </Box>
             <Tooltip title="退出登录">
               <IconButton
@@ -216,6 +234,8 @@ export function AppShell() {
               <Typography variant="body2" fontWeight={650}>
                 {location.pathname === "/"
                   ? "运行总览"
+                  : location.pathname === "/profile"
+                    ? "个人资料"
                   : navigation.find((item) =>
                         location.pathname.startsWith(item.to) && item.to !== "/"
                       )?.label ?? "控制台"}

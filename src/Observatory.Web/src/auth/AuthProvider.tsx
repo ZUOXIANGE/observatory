@@ -44,6 +44,7 @@ type AuthContextValue = {
   setActiveTenantId: (tenantId: string) => void;
   login: (userName: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  refreshIdentity: () => Promise<void>;
   request: <T>(path: string, init?: RequestInit) => Promise<T>;
 };
 
@@ -227,6 +228,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(TENANT_KEY, tenantId);
   }, []);
 
+  const refreshIdentity = useCallback(async () => {
+    const accessToken = accessRef.current;
+    if (accessToken) {
+      await loadIdentity(accessToken);
+    }
+  }, [loadIdentity]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -238,6 +246,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setActiveTenantId,
       login,
       logout,
+      refreshIdentity,
       request
     }),
     [
@@ -246,6 +255,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       request,
+      refreshIdentity,
       setActiveTenantId,
       tenants,
       user

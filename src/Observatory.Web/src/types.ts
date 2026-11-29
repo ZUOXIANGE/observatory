@@ -7,7 +7,10 @@ export type ApiEnvelope<T> = {
 export type SessionUser = {
   userId: string;
   userName: string;
+  displayName?: string | null;
+  email?: string | null;
   isPlatformAdmin: boolean;
+  createdAt: string;
   tenantIds: string[];
 };
 

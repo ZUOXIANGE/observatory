@@ -47,8 +47,11 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.Property(item => item.Id).ValueGeneratedNever();
             entity.Property(item => item.UserName).HasMaxLength(100).IsRequired();
             entity.Property(item => item.NormalizedUserName).HasMaxLength(100).IsRequired();
+            entity.Property(item => item.DisplayName).HasMaxLength(100);
+            entity.Property(item => item.Email).HasMaxLength(254);
             entity.Property(item => item.PasswordHash).HasMaxLength(512).IsRequired();
             entity.HasIndex(item => item.NormalizedUserName).IsUnique();
+            entity.HasIndex(item => item.Email).IsUnique();
         });
 
         modelBuilder.Entity<RoleBinding>(entity =>

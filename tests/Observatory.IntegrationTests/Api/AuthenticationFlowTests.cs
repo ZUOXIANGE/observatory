@@ -61,6 +61,103 @@ public sealed class AuthenticationFlowTests
         Assert.True(body.Data!.IsPlatformAdmin);
     }
 
+    [Fact]
+    public async Task User_can_read_and_update_their_profile()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await SeedAdminAsync(factory);
+        var session = await LoginAsync(client, ApiWebApplicationFactory.AdminPassword);
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", session.AccessToken);
+
+        var before = await client.GetFromJsonAsync<ApiEnvelope<UserProfileResponse>>(
+            "/api/v1/profile",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(BusinessCodes.Ok, before!.Code);
+        Assert.Equal("admin", before.Data!.UserName);
+        Assert.Null(before.Data.DisplayName);
+
+        using var update = new HttpRequestMessage(HttpMethod.Patch, "/api/v1/profile")
+        {
+            Content = JsonContent.Create(new UpdateProfileRequest(
+                "Observatory Admin",
+                "admin@example.com"))
+        };
+        var updateResponse = await client.SendAsync(
+            update,
+            TestContext.Current.CancellationToken);
+        var updated = await updateResponse.Content
+            .ReadFromJsonAsync<ApiEnvelope<UserProfileResponse>>(
+                TestContext.Current.CancellationToken);
+
+        Assert.Equal(BusinessCodes.Ok, updated!.Code);
+        Assert.Equal("Observatory Admin", updated.Data!.DisplayName);
+        Assert.Equal("admin@example.com", updated.Data.Email);
+
+        var me = await client.GetFromJsonAsync<ApiEnvelope<SessionUserResponse>>(
+            "/api/v1/auth/me",
+            TestContext.Current.CancellationToken);
+        Assert.Equal("Observatory Admin", me!.Data!.DisplayName);
+        Assert.Equal("admin@example.com", me.Data.Email);
+    }
+
+    [Fact]
+    public async Task Password_change_revokes_other_sessions_and_updates_login()
+    {
+        const string newPassword = "New-Admin-Password!123";
+        await using var factory = new ApiWebApplicationFactory();
+        using var first = factory.CreateClient();
+        using var second = factory.CreateClient();
+        await SeedAdminAsync(factory);
+        var firstSession = await LoginAsync(first, ApiWebApplicationFactory.AdminPassword);
+        var secondSession = await LoginAsync(second, ApiWebApplicationFactory.AdminPassword);
+        first.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", firstSession.AccessToken);
+
+        var change = await first.PostAsJsonAsync(
+            "/api/v1/profile/password",
+            new ChangePasswordRequest(
+                ApiWebApplicationFactory.AdminPassword,
+                newPassword),
+            TestContext.Current.CancellationToken);
+        var changed = await change.Content.ReadFromJsonAsync<ApiEnvelope<ChangePasswordResponse>>(
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(BusinessCodes.Ok, changed!.Code);
+        Assert.Equal(1, changed.Data!.RevokedSessions);
+
+        var refresh = await second.PostAsJsonAsync(
+            "/api/v1/auth/refresh",
+            new RefreshRequest(secondSession.RefreshToken),
+            TestContext.Current.CancellationToken);
+        var refreshed = await refresh.Content.ReadFromJsonAsync<ApiEnvelope<AuthSession>>(
+            TestContext.Current.CancellationToken);
+        Assert.Equal(BusinessCodes.Unauthorized, refreshed!.Code);
+
+        var oldLogin = await first.PostAsJsonAsync(
+            "/api/v1/auth/login",
+            new LoginRequest("admin", ApiWebApplicationFactory.AdminPassword),
+            TestContext.Current.CancellationToken);
+        var oldLoginBody = await oldLogin.Content.ReadFromJsonAsync<ApiEnvelope<AuthSession>>(
+            TestContext.Current.CancellationToken);
+        Assert.Equal(BusinessCodes.Unauthorized, oldLoginBody!.Code);
+
+        var newSession = await LoginAsync(first, newPassword);
+        Assert.NotEmpty(newSession.AccessToken);
+    }
+
+    private static async Task<AuthSession> LoginAsync(HttpClient client, string password)
+    {
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/auth/login",
+            new LoginRequest("admin", password),
+            TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<ApiEnvelope<AuthSession>>(
+            TestContext.Current.CancellationToken);
+        return body!.Data!;
+    }
+
     private static async Task SeedAdminAsync(ApiWebApplicationFactory factory)
     {
         using var scope = factory.Services.CreateScope();

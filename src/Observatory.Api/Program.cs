@@ -185,6 +185,7 @@ app.UseAuthorization();
 
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
 app.MapGroup("/api/v1/auth").MapAuthenticationEndpoints();
+app.MapGroup("/api/v1/profile").MapProfileEndpoints();
 app.MapGroup("/api/v1/tenants").MapTenantEndpoints();
 app.MapGroup("/api/v1").MapQueryEndpoints();
 app.MapGroup("/api/v1").MapTokenQueryEndpoints();
