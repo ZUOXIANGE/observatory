@@ -82,6 +82,15 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.controlPlane.existingSecrets.authSigningKey }}
                   key: signingKey
+            {{- if .Values.controlPlane.seed.enabled }}
+            - name: Seed__Enabled
+              value: "true"
+            - name: Seed__AdminPassword
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.controlPlane.seed.existingSecret }}
+                  key: {{ .Values.controlPlane.seed.passwordKey }}
+            {{- end }}
             - name: Telemetry__Endpoint
               valueFrom:
                 secretKeyRef:

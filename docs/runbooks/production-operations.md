@@ -94,25 +94,41 @@ IDs before switching traffic.
 ## Telemetry backup
 
 GreptimeDB data is stored in object storage. Enable bucket versioning or
-provider snapshots and retain metadata snapshots according to the GreptimeDB
-Operator procedure for the pinned release.
+provider snapshots. Data objects are not sufficient by themselves:
+
+- A clustered deployment must snapshot the configured metadata service
+  (`metasrv` or external etcd) according to the pinned Operator and GreptimeDB
+  release.
+- A standalone deployment with the file KV backend keeps catalog and table
+  metadata under its persistent data directory, outside the data bucket. Back
+  up that metadata as a separate object and keep it paired with the data-bucket
+  snapshot.
+
+Freeze application writes or use a storage snapshot that makes the data,
+metadata, and WAL boundary consistent. Flush active tables before taking the
+copy. A data-bucket copy without the matching metadata snapshot can start a new
+GreptimeDB instance but will not expose the original databases.
 
 Restore drill:
 
-1. Restore the object-store copy into a separate bucket.
-2. Start a non-production GreptimeDB cluster against that bucket.
-3. Query one recent log, one error trace, and one metric series per signal.
-4. Compare row counts in a bounded time window.
-5. Record achieved RPO and RTO.
+1. Restore the data objects into a separate bucket.
+2. Restore the matching metadata snapshot into a fresh persistent volume.
+3. Start a non-production GreptimeDB cluster against that bucket and metadata.
+4. Query `SHOW DATABASES` before querying tenant tables.
+5. Query one recent log, one error trace, and one metric series per signal.
+6. Compare row counts in a bounded time window.
+7. Record achieved RPO, RTO, and any metadata or data mismatch.
 
 The production target is RTO within 2 hours. A drill is not complete until a
 tenant can query all three signal types and alert evaluation succeeds against
 the restored data.
 
-The repository contains the deployment and runbook assets, but a real cluster
-restore must still be executed in the target environment. Record the measured
-RPO, RTO, restored tenant IDs, and query evidence. Do not treat a successful
-`helm lint` or `helm template` as a disaster-recovery drill.
+The repository includes a repeatable local drill in
+`deploy/testing/kubernetes`. The kind result validates the procedure and its
+metadata dependency, but it does not replace a target-environment restore.
+Record the measured RPO, RTO, restored tenant IDs, and query evidence. Do not
+treat a successful `helm lint`, `helm template`, or bucket-only startup as a
+disaster-recovery drill.
 
 ## Failure drills
 

@@ -19,6 +19,10 @@ controlPlane:
   audit:
     storageClassName: ""
     size: 5Gi
+  seed:
+    enabled: false
+    existingSecret: observatory-seed
+    passwordKey: adminPassword
   existingSecrets:
     platformDatabase: observatory-platform-db
     authSigningKey: observatory-auth

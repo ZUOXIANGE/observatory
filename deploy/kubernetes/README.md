@@ -28,6 +28,10 @@ observatory-ingestion           pullToken
 observatory-backup-postgres     PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD
 ```
 
+For the first installation, create `observatory-seed` with an `adminPassword`
+and set `controlPlane.seed.enabled=true`. The seed creates the initial platform
+administrator. Turn seeding off after bootstrap and rotate the password.
+
 The query account should be read-only. `adminUsername` and `adminPassword` are
 used only for database/table provisioning, usage sampling, and TTL management.
 The Helm chart starts with `Telemetry__RequireDedicatedQueryAccount=true`, so
@@ -73,7 +77,8 @@ helm upgrade --install tenant-a-agent \
 Applications in `tenant-a` send OTLP to
 `observatory-tenant-agent.tenant-a.svc:4317` or port `4318`. The agent forces
 the configured tenant ID into the resource and ignores any client-supplied
-value.
+value. The chart uses the Collector `0.166.0` exporter names `otlp_grpc` and
+`load_balancing`; older names are deprecated.
 
 ## Build images
 
@@ -97,4 +102,6 @@ depends on GreptimeDB object storage versioning plus its Operator recovery
 procedures. Test both paths at least quarterly.
 
 See `docs/runbooks/production-operations.md` for restore checks, failure
-drills, quota behavior, and capacity validation.
+drills, quota behavior, and capacity validation. The kind install and
+object-store recovery procedure are in
+`deploy/testing/kubernetes/README.md`.
