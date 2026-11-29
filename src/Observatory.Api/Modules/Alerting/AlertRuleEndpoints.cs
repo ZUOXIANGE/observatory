@@ -136,6 +136,7 @@ public static class AlertRuleEndpoints
         TenantAccessService tenantAccess,
         PlatformDbContext db,
         SqlGuard sqlGuard,
+        TenantTableCatalogCache tableCatalog,
         CancellationToken cancellationToken)
     {
         var context = await ResolveContextAsync(
@@ -183,14 +184,20 @@ public static class AlertRuleEndpoints
         }
         if (!string.IsNullOrWhiteSpace(request.QuerySql))
         {
+            var tables = await tableCatalog.GetTablesAsync(
+                context.Tenant!.Tenant.StorageDatabase,
+                cancellationToken);
+            if (!tables.IsSuccess)
+            {
+                return Results.Ok(new ApiEnvelope<object>(
+                    tables.Code,
+                    tables.Message,
+                    null));
+            }
             var validation = sqlGuard.Validate(
                 request.QuerySql,
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    "opentelemetry_logs",
-                    "opentelemetry_traces",
-                },
-                SqlGuard.TenantReadOnlyTablePrefixes);
+                tables.Value!,
+                requireTimeConstraint: true);
             if (!validation.IsAllowed)
             {
                 return Results.Ok(new ApiEnvelope<object>(

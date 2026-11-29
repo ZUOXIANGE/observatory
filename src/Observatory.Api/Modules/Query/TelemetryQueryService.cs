@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Audit;
@@ -11,20 +12,16 @@ namespace Observatory.Api.Modules.Query;
 public sealed class TelemetryQueryService(
     TenantAccessService tenantAccess,
     TelemetryTemplateCatalog templates,
+    TenantTableCatalogCache tableCatalog,
     ITelemetryQueryDriver driver,
     SqlGuard sqlGuard,
+    TenantQueryGate queryGate,
     AuditBuffer audit,
+    PlatformMetrics metrics,
     PlatformDbContext db,
     TimeProvider clock,
     ILogger<TelemetryQueryService> logger)
 {
-    private static readonly HashSet<string> TenantQueryTables =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            "opentelemetry_logs",
-            "opentelemetry_traces",
-        };
-
     public async Task<OperationResult<TelemetryQueryResult>> ExecuteTemplateAsync(
         AuthenticatedUser user,
         TelemetryQueryRequest request,
@@ -62,6 +59,20 @@ public sealed class TelemetryQueryService(
                 validation.Reason);
         }
 
+        var queryDecision = await queryGate.TryAcquireAsync(
+            tenant.Value!.Tenant.Id,
+            tenant.Value.Tenant.MaxConcurrentQueries,
+            tenant.Value.Tenant.QueryRequestsPerSecond);
+        if (queryDecision.Lease is null)
+        {
+            metrics.QueryCompleted("template", "rate_limited", 0);
+            return OperationResult<TelemetryQueryResult>.Failure(
+                BusinessCodes.RateLimited,
+                queryDecision.Message!);
+        }
+        using var lease = queryDecision.Lease;
+
+        var started = clock.GetTimestamp();
         var result = await driver.ExecuteAsync(
             tenant.Value!.Tenant.StorageDatabase,
             rendered.Value.TemplateId,
@@ -69,6 +80,10 @@ public sealed class TelemetryQueryService(
             rendered.Value.Parameters,
             NormalizeLimit(request.Limit, 100, 2000),
             cancellationToken);
+        metrics.QueryCompleted(
+            "template",
+            result.IsSuccess ? "succeeded" : "failed",
+            clock.GetElapsedTime(started).TotalMilliseconds);
         audit.Record(user.UserId, request.TenantId, "query.template", "telemetry",
             result.IsSuccess ? "allowed" : "rejected", request.TemplateId);
         return result;
@@ -88,10 +103,20 @@ public sealed class TelemetryQueryService(
             return OperationResult<TelemetryQueryResult>.Failure(tenant.Code, tenant.Message);
         }
 
+        var tables = await tableCatalog.GetTablesAsync(
+            tenant.Value!.Tenant.StorageDatabase,
+            cancellationToken);
+        if (!tables.IsSuccess)
+        {
+            return OperationResult<TelemetryQueryResult>.Failure(
+                tables.Code,
+                tables.Message);
+        }
+
         var validation = sqlGuard.Validate(
             request.Sql,
-            TenantQueryTables,
-            SqlGuard.TenantReadOnlyTablePrefixes);
+            tables.Value!,
+            requireTimeConstraint: true);
         if (!validation.IsAllowed)
         {
             await RecordHistoryAsync(
@@ -113,6 +138,19 @@ public sealed class TelemetryQueryService(
         var executableSql = validation.IsSelect
             ? SqlGuard.WrapWithRowLimit(request.Sql, rowLimit)
             : request.Sql;
+        var queryDecision = await queryGate.TryAcquireAsync(
+            tenant.Value!.Tenant.Id,
+            tenant.Value.Tenant.MaxConcurrentQueries,
+            tenant.Value.Tenant.QueryRequestsPerSecond);
+        if (queryDecision.Lease is null)
+        {
+            metrics.QueryCompleted("tenant.sql", "rate_limited", 0);
+            return OperationResult<TelemetryQueryResult>.Failure(
+                BusinessCodes.RateLimited,
+                queryDecision.Message!);
+        }
+        using var lease = queryDecision.Lease;
+
         var result = await driver.ExecuteAsync(
             tenant.Value!.Tenant.StorageDatabase,
             "tenant.query.sql",
@@ -120,6 +158,10 @@ public sealed class TelemetryQueryService(
             new Dictionary<string, object?>(),
             rowLimit,
             cancellationToken);
+        metrics.QueryCompleted(
+            "tenant.sql",
+            result.IsSuccess ? "succeeded" : "failed",
+            clock.GetElapsedTime(started).TotalMilliseconds);
         await RecordHistoryAsync(
             request,
             user,
@@ -152,15 +194,20 @@ public sealed class TelemetryQueryService(
             return OperationResult<TelemetryQueryResult>.Failure(tenant.Code, tenant.Message);
         }
 
-        var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        var catalogTables = await tableCatalog.GetTablesAsync(
+            tenant.Value!.Tenant.StorageDatabase,
+            cancellationToken);
+        if (!catalogTables.IsSuccess)
         {
-            "opentelemetry_logs",
-            "opentelemetry_traces",
-        };
+            return OperationResult<TelemetryQueryResult>.Failure(
+                catalogTables.Code,
+                catalogTables.Message);
+        }
+
         var validation = sqlGuard.Validate(
             request.Sql,
-            tables,
-            SqlGuard.TenantReadOnlyTablePrefixes);
+            catalogTables.Value!,
+            requireTimeConstraint: true);
         if (!validation.IsAllowed)
         {
             audit.Record(user.UserId, request.TenantId, "admin.query.sql", "telemetry", "rejected",
@@ -174,6 +221,20 @@ public sealed class TelemetryQueryService(
         var executableSql = validation.IsSelect
             ? SqlGuard.WrapWithRowLimit(request.Sql, rowLimit)
             : request.Sql;
+        var started = clock.GetTimestamp();
+        var queryDecision = await queryGate.TryAcquireAsync(
+            tenant.Value!.Tenant.Id,
+            tenant.Value.Tenant.MaxConcurrentQueries,
+            tenant.Value.Tenant.QueryRequestsPerSecond);
+        if (queryDecision.Lease is null)
+        {
+            metrics.QueryCompleted("admin.sql", "rate_limited", 0);
+            return OperationResult<TelemetryQueryResult>.Failure(
+                BusinessCodes.RateLimited,
+                queryDecision.Message!);
+        }
+        using var lease = queryDecision.Lease;
+
         var result = await driver.ExecuteAsync(
             tenant.Value!.Tenant.StorageDatabase,
             "admin.query",
@@ -181,6 +242,10 @@ public sealed class TelemetryQueryService(
             new Dictionary<string, object?>(),
             rowLimit,
             cancellationToken);
+        metrics.QueryCompleted(
+            "admin.sql",
+            result.IsSuccess ? "succeeded" : "failed",
+            clock.GetElapsedTime(started).TotalMilliseconds);
         audit.Record(user.UserId, request.TenantId, "admin.query.sql", "telemetry",
             result.IsSuccess ? "allowed" : "rejected", request.Sql[..Math.Min(request.Sql.Length, 200)]);
         return result;

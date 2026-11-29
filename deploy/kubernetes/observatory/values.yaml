@@ -1,0 +1,81 @@
+nameOverride: ""
+fullnameOverride: ""
+
+controlPlane:
+  replicaCount: 2
+  image:
+    repository: observatory
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  service:
+    port: 80
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  audit:
+    storageClassName: ""
+    size: 5Gi
+  existingSecrets:
+    platformDatabase: observatory-platform-db
+    authSigningKey: observatory-auth
+    telemetry: observatory-telemetry
+    ingestion: observatory-ingestion
+  podDisruptionBudget:
+    minAvailable: 1
+
+collector:
+  replicaCount: 2
+  image:
+    repository: observatory-collector
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  service:
+    grpcPort: 4317
+    httpPort: 4318
+    metricsPort: 8888
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "4"
+      memory: 4Gi
+  queue:
+    storageClassName: ""
+    size: 50Gi
+  configPullIntervalSeconds: 15
+  configPullUrl: ""
+  podDisruptionBudget:
+    minAvailable: 1
+
+networkPolicy:
+  enabled: true
+  ingressNamespaceSelector:
+    kubernetes.io/metadata.name: ingress-nginx
+  agentNamespaceSelector:
+    observatory.io/ingestion-client: "true"
+
+monitoring:
+  enabled: true
+  scrapeInterval: 30s
+  prometheusNamespace: monitoring
+
+backup:
+  enabled: true
+  schedule: "0 2 * * *"
+  retentionDays: 14
+  image: postgres:17.12
+  storageClassName: ""
+  size: 100Gi
+  existingSecrets:
+    postgres: observatory-backup-postgres
+
+ingress:
+  enabled: false
+  className: nginx
+  host: observatory.example.internal
+  tlsSecretName: ""

@@ -1,0 +1,7 @@
+apiVersion: v2
+name: observatory
+description: Observatory multi-tenant observability control plane and data plane
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"

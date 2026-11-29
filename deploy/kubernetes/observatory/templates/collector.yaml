@@ -1,0 +1,229 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "observatory.fullname" . }}-collector-runtime
+  labels:
+    {{- include "observatory.labels" . | nindent 4 }}
+data:
+  entrypoint.sh: |
+    #!/bin/sh
+    set -eu
+    CONFIG=/etc/otelcol/dynamic/config.yaml
+    while true; do
+      checksum=$(cksum "$CONFIG")
+      /otelcol-contrib --config="$CONFIG" &
+      collector_pid=$!
+      reload=0
+      while kill -0 "$collector_pid" 2>/dev/null; do
+        sleep 2
+        current=$(cksum "$CONFIG")
+        if [ "$current" != "$checksum" ]; then
+          reload=1
+          kill -TERM "$collector_pid" 2>/dev/null || true
+          break
+        fi
+      done
+      wait "$collector_pid" || exit_code=$?
+      exit_code=${exit_code:-0}
+      if [ "$reload" -eq 1 ]; then
+        continue
+      fi
+      echo "Collector exited with status $exit_code; restarting in 5 seconds."
+      sleep 5
+    done
+  sync.py: |
+    import json
+    import os
+    import sys
+    import time
+    import urllib.request
+
+    target = "/etc/otelcol/dynamic/config.yaml"
+    url = os.environ["CONFIG_PULL_URL"]
+    token = os.environ["CONFIG_PULL_TOKEN"]
+    once = "--once" in sys.argv
+
+    def fetch():
+        request = urllib.request.Request(
+            url,
+            headers={"X-Observatory-Config-Token": token},
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            payload = json.load(response)
+        if payload.get("code") != "OK" or not payload.get("data"):
+            raise RuntimeError(payload.get("msg", "active config unavailable"))
+        content = payload["data"]["config"]
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        temporary = target + ".tmp"
+        with open(temporary, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(content)
+        os.replace(temporary, target)
+
+    while True:
+        try:
+            fetch()
+            if once:
+                break
+            time.sleep(int(os.environ["CONFIG_PULL_INTERVAL_SECONDS"]))
+        except Exception as exception:
+            print(f"config sync failed: {exception}", flush=True)
+            if once:
+                raise
+            time.sleep(5)
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "observatory.fullname" . }}-collector
+  labels:
+    {{- include "observatory.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/component: collector
+    {{- include "observatory.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: otlp-grpc
+      port: {{ .Values.collector.service.grpcPort }}
+      targetPort: otlp-grpc
+    - name: otlp-http
+      port: {{ .Values.collector.service.httpPort }}
+      targetPort: otlp-http
+    - name: metrics
+      port: {{ .Values.collector.service.metricsPort }}
+      targetPort: metrics
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "observatory.fullname" . }}-collector
+  labels:
+    {{- include "observatory.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "observatory.fullname" . }}-collector
+  replicas: {{ .Values.collector.replicaCount }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: collector
+      {{- include "observatory.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: collector
+        {{- include "observatory.selectorLabels" . | nindent 8 }}
+    spec:
+      terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: collector
+              {{- include "observatory.selectorLabels" . | nindent 14 }}
+      initContainers:
+        - name: config-init
+          image: python:3.13-slim
+          command: ["python", "/scripts/sync.py", "--once"]
+          env:
+            - name: CONFIG_PULL_URL
+              value: {{ default (printf "http://%s-control-plane-api/api/v1/ingestion/active-config" (include "observatory.fullname" .)) .Values.collector.configPullUrl | quote }}
+            - name: CONFIG_PULL_INTERVAL_SECONDS
+              value: {{ .Values.collector.configPullIntervalSeconds | quote }}
+            - name: CONFIG_PULL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.controlPlane.existingSecrets.ingestion }}
+                  key: pullToken
+          volumeMounts:
+            - name: runtime-scripts
+              mountPath: /scripts
+            - name: dynamic-config
+              mountPath: /etc/otelcol/dynamic
+      containers:
+        - name: config-sync
+          image: python:3.13-slim
+          command: ["python", "/scripts/sync.py"]
+          env:
+            - name: CONFIG_PULL_URL
+              value: {{ default (printf "http://%s-control-plane-api/api/v1/ingestion/active-config" (include "observatory.fullname" .)) .Values.collector.configPullUrl | quote }}
+            - name: CONFIG_PULL_INTERVAL_SECONDS
+              value: {{ .Values.collector.configPullIntervalSeconds | quote }}
+            - name: CONFIG_PULL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.controlPlane.existingSecrets.ingestion }}
+                  key: pullToken
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: runtime-scripts
+              mountPath: /scripts
+            - name: dynamic-config
+              mountPath: /etc/otelcol/dynamic
+        - name: collector
+          image: "{{ .Values.collector.image.repository }}:{{ .Values.collector.image.tag }}"
+          imagePullPolicy: {{ .Values.collector.image.pullPolicy }}
+          command: ["/bin/sh", "/scripts/entrypoint.sh"]
+          ports:
+            - name: otlp-grpc
+              containerPort: 4317
+            - name: otlp-http
+              containerPort: 4318
+            - name: metrics
+              containerPort: 8888
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 13133
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 13133
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.collector.resources | nindent 12 }}
+          volumeMounts:
+            - name: runtime-scripts
+              mountPath: /scripts
+            - name: dynamic-config
+              mountPath: /etc/otelcol/dynamic
+            - name: collector-data
+              mountPath: /var/lib/otelcol
+      volumes:
+        - name: runtime-scripts
+          configMap:
+            name: {{ include "observatory.fullname" . }}-collector-runtime
+            defaultMode: 0555
+        - name: dynamic-config
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: collector-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.collector.queue.storageClassName }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.collector.queue.size }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "observatory.fullname" . }}-collector
+spec:
+  minAvailable: {{ .Values.collector.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: collector
+      {{- include "observatory.selectorLabels" . | nindent 6 }}

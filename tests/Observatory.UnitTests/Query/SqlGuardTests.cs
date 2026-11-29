@@ -18,12 +18,42 @@ public sealed class SqlGuardTests
     [InlineData("SELECT * FROM unknown_table")]
     [InlineData("SELECT * FROM logs; DROP TABLE logs")]
     [InlineData("SELECT * FROM logs WHERE message LIKE '%secret%'")]
+    [InlineData("SHOW DATABASES")]
     public void Rejects_unsafe_sql(string sql)
     {
         var result = _guard.Validate(sql, AllowedTables);
 
         Assert.False(result.IsAllowed);
         Assert.False(string.IsNullOrWhiteSpace(result.Reason));
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM logs")]
+    [InlineData("SELECT * FROM logs WHERE service_name = 'checkout'")]
+    [InlineData("SELECT * FROM logs WHERE ts >= now() - INTERVAL '1 hour' OR true")]
+    public void Requires_time_constraint_for_tenant_queries(string sql)
+    {
+        var result = _guard.Validate(
+            sql,
+            AllowedTables,
+            requireTimeConstraint: true);
+
+        Assert.False(result.IsAllowed);
+        Assert.Contains("时间", result.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM logs WHERE ts >= now() - INTERVAL '1 hour'")]
+    [InlineData("SELECT * FROM logs WHERE timestamp >= $1 AND timestamp < $2")]
+    [InlineData("SELECT * FROM traces WHERE greptime_timestamp > now() - INTERVAL '15 minute'")]
+    public void Allows_tenant_queries_with_a_safe_time_constraint(string sql)
+    {
+        var result = _guard.Validate(
+            sql,
+            AllowedTables,
+            requireTimeConstraint: true);
+
+        Assert.True(result.IsAllowed, result.Reason);
     }
 
     [Theory]
@@ -38,23 +68,32 @@ public sealed class SqlGuardTests
         Assert.Equal(sql.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase), result.IsSelect);
     }
 
-    [Theory]
-    [InlineData("SELECT greptime_value FROM traces_span_metrics_calls_total LIMIT 10")]
-    [InlineData("SELECT greptime_value FROM demo_business_orders_total LIMIT 10")]
-    public void Allows_metric_tables_when_wildcard_prefix_is_enabled(string sql)
+    [Fact]
+    public void Allows_metric_tables_only_when_present_in_the_catalog()
     {
-        var result = _guard.Validate(sql, AllowedTables, new HashSet<string> { "*" });
+        var result = _guard.Validate(
+            "SELECT greptime_value FROM traces_span_metrics_calls_total LIMIT 10",
+            new HashSet<string>
+            {
+                "opentelemetry_logs",
+                "opentelemetry_traces",
+                "traces_span_metrics_calls_total",
+            });
 
         Assert.True(result.IsAllowed, result.Reason);
     }
 
     [Fact]
-    public void Rejects_internal_greptime_tables_even_with_wildcard_prefix()
+    public void Rejects_internal_greptime_tables_even_when_present_in_the_catalog()
     {
         var result = _guard.Validate(
             "SELECT * FROM greptime_physical_table",
-            AllowedTables,
-            new HashSet<string> { "*" });
+            new HashSet<string>
+            {
+                "opentelemetry_logs",
+                "opentelemetry_traces",
+                "greptime_physical_table",
+            });
 
         Assert.False(result.IsAllowed);
         Assert.Contains("greptime_physical_table", result.Reason, StringComparison.Ordinal);

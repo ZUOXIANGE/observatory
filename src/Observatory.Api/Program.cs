@@ -1,11 +1,13 @@
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Observatory.Api.Infrastructure.Persistence;
+using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Contracts;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Access;
@@ -59,15 +61,26 @@ if (!builder.Environment.IsEnvironment("Testing"))
         options.UseNpgsql(builder.Configuration.GetConnectionString("Platform")));
 }
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<PlatformMetrics>();
 builder.Services.AddHttpClient("alert-notifications");
+builder.Services.AddHttpClient("platform-readiness");
+builder.Services.AddScoped<PlatformReadinessService>();
 builder.Services.AddSingleton<IOptions<AuthOptions>>(Options.Create(authOptions));
 builder.Services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
 builder.Services.AddSingleton<TelemetryTemplateCatalog>();
 builder.Services.AddSingleton<SqlGuard>();
 builder.Services.AddSingleton<TraceAssembler>();
 builder.Services.AddSingleton<CollectorConfigRenderer>();
+builder.Services.Configure<AuditOptions>(
+    builder.Configuration.GetSection(AuditOptions.SectionName));
+builder.Services.Configure<IngestionOptions>(
+    builder.Configuration.GetSection(IngestionOptions.SectionName));
+builder.Services.AddSingleton(serviceProvider =>
+    serviceProvider.GetRequiredService<IOptions<AuditOptions>>().Value);
+builder.Services.AddSingleton<AuditSpool>();
 builder.Services.AddSingleton<AuditBuffer>();
 builder.Services.AddHostedService<AuditFlushService>();
+builder.Services.AddScoped<CollectorConfigVersionService>();
 
 var telemetryOptions = new TelemetryOptions();
 builder.Configuration.GetSection(TelemetryOptions.SectionName).Bind(telemetryOptions);
@@ -75,6 +88,7 @@ if (builder.Environment.IsEnvironment("Testing"))
 {
     telemetryOptions.Driver = "Demo";
 }
+telemetryOptions.ValidateAccountSeparation();
 builder.Services.AddSingleton(telemetryOptions);
 if (string.Equals(telemetryOptions.Driver, "Npgsql", StringComparison.OrdinalIgnoreCase))
 {
@@ -99,12 +113,40 @@ else
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<CurrentUserService>();
 builder.Services.AddScoped<TenantAccessService>();
+builder.Services.AddScoped<TenantQuotaService>();
 builder.Services.AddScoped<TelemetryQueryService>();
+builder.Services.AddSingleton<TenantQueryGate>();
+builder.Services.AddSingleton<TenantTableCatalogCache>();
 builder.Services.AddHttpClient<PromqlQueryService>();
 builder.Services.AddScoped<AlertEvaluationService>();
 if (!builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddHostedService<AlertSchedulerHostedService>();
+}
+if (builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddSingleton<ITelemetryDataPlaneProvisioner, AcceptingDataPlaneProvisioner>();
+    builder.Services.AddSingleton<ITenantUsageProbe, ZeroTenantUsageProbe>();
+}
+else
+{
+    builder.Services.AddHttpClient<GreptimeDataPlaneProvisioner>();
+    builder.Services.AddSingleton<ITelemetryDataPlaneProvisioner>(
+        serviceProvider => serviceProvider.GetRequiredService<GreptimeDataPlaneProvisioner>());
+    if (string.Equals(
+            telemetryOptions.Driver,
+            "Demo",
+            StringComparison.OrdinalIgnoreCase))
+    {
+        builder.Services.AddSingleton<ITenantUsageProbe, ZeroTenantUsageProbe>();
+    }
+    else
+    {
+        builder.Services.AddHttpClient<GreptimeTenantUsageProbe>();
+        builder.Services.AddSingleton<ITenantUsageProbe>(
+            serviceProvider => serviceProvider.GetRequiredService<GreptimeTenantUsageProbe>());
+        builder.Services.AddHostedService<TenantQuotaReconcilerHostedService>();
+    }
 }
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -150,6 +192,54 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options =>
+{
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(
+        context =>
+        {
+            var partition =
+                context.User.FindFirst("sid")?.Value ??
+                context.Connection.RemoteIpAddress?.ToString() ??
+                "anonymous";
+            return RateLimitPartition.GetFixedWindowLimiter(
+                partition,
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 600,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true,
+                });
+        });
+    options.AddPolicy(
+        "auth",
+        context =>
+        {
+            var partition =
+                context.Connection.RemoteIpAddress?.ToString() ??
+                "anonymous";
+            return RateLimitPartition.GetFixedWindowLimiter(
+                partition,
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 10,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true,
+                });
+        });
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status200OK;
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new ApiEnvelope<object>(
+                BusinessCodes.RateLimited,
+                "请求过于频繁，请稍后重试。",
+                null),
+            cancellationToken);
+    };
+});
 
 var app = builder.Build();
 
@@ -180,10 +270,35 @@ app.UseExceptionHandler(errorApp =>
 });
 
 app.UseCors("local-spa");
+app.Use(async (context, next) =>
+{
+    await next();
+    context.RequestServices
+        .GetRequiredService<PlatformMetrics>()
+        .HttpRequestCompleted(context.Response.StatusCode);
+});
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/health/ready", async (
+    PlatformReadinessService readiness,
+    CancellationToken cancellationToken) =>
+{
+    var report = await readiness.CheckAsync(cancellationToken);
+    return Results.Json(
+        report,
+        statusCode: report.Ready
+            ? StatusCodes.Status200OK
+            : StatusCodes.Status503ServiceUnavailable);
+}).AllowAnonymous();
+app.MapGet("/metrics", (PlatformMetrics metrics) =>
+{
+    return Results.Text(
+        metrics.RenderPrometheus(),
+        "text/plain; version=0.0.4; charset=utf-8");
+}).AllowAnonymous();
 app.MapGroup("/api/v1/auth").MapAuthenticationEndpoints();
 app.MapGroup("/api/v1/profile").MapProfileEndpoints();
 app.MapGroup("/api/v1/tenants").MapTenantEndpoints();

@@ -1,0 +1,10 @@
+Observatory control plane:
+  http://{{ include "observatory.fullname" . }}-control-plane-api.{{ .Release.Namespace }}.svc
+
+Collector gateway:
+  {{ include "observatory.fullname" . }}-collector.{{ .Release.Namespace }}.svc:4317
+  {{ include "observatory.fullname" . }}-collector.{{ .Release.Namespace }}.svc:4318
+
+Tenant applications must send OTLP to an Observatory tenant-agent in their own
+namespace. The gateway NetworkPolicy accepts only namespaces labelled
+observatory.io/ingestion-client=true.

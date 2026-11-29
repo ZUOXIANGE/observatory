@@ -23,6 +23,9 @@ public sealed record OperationResult<T>(bool IsSuccess, string Code, string Mess
 
     public static OperationResult<T> Failure(string code, string message) =>
         new(false, code, message, default);
+
+    public static OperationResult<T> Failure(string code, string message, T value) =>
+        new(false, code, message, value);
 }
 
 public sealed record ApiEnvelope<T>(string Code, string Msg, T? Data)

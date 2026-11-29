@@ -62,6 +62,8 @@ public sealed class TelemetryTemplateCatalogTests
 
         Assert.True(rendered.IsSuccess, rendered.Message);
         Assert.True(validation.IsAllowed, validation.Reason);
+        Assert.Contains("body @@ @Search", rendered.Value.Sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("lower(body) LIKE", rendered.Value.Sql, StringComparison.Ordinal);
         Assert.Equal("payment timeout", rendered.Value.Parameters["Search"]);
     }
 

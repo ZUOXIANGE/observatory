@@ -27,6 +27,22 @@ export type Tenant = {
   slug: string;
   isActive: boolean;
   traceSamplePercent: number;
+  provisioningStatus: "provisioning" | "ready" | "failed";
+  provisioningError: string | null;
+  queryRequestsPerSecond: number;
+  maxConcurrentQueries: number;
+  ingestRowsPerSecondLimit: number;
+  dailyIngestRowsLimit: number;
+  storageBytesLimit: number;
+  metricSeriesLimit: number;
+  quotaEnforcementEnabled: boolean;
+  quotaStatus: "normal" | "warning" | "exceeded" | "disabled" | "unknown";
+  quotaMessage: string | null;
+  usageUpdatedAt: string | null;
+  observedIngestRowsPerSecond: number;
+  observedDailyIngestRows: number;
+  observedStorageBytes: number;
+  observedMetricSeries: number;
 };
 
 export type TelemetryRow = Record<string, unknown>;

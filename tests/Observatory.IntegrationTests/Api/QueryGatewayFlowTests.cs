@@ -73,7 +73,12 @@ public sealed class QueryGatewayFlowTests
             "/api/v1/query/sql",
             new TenantSqlRequest(
                 seeded.TenantA,
-                "SELECT service_name, severity FROM opentelemetry_logs LIMIT 10",
+                """
+                SELECT service_name, severity
+                FROM opentelemetry_logs
+                WHERE timestamp >= now() - INTERVAL '1 hour'
+                LIMIT 10
+                """,
                 10),
             TestContext.Current.CancellationToken);
         var body = await response.Content.ReadFromJsonAsync<ApiEnvelope<TelemetryQueryResult>>(
@@ -121,7 +126,12 @@ public sealed class QueryGatewayFlowTests
             "/api/v1/query/sql",
             new TenantSqlRequest(
                 seeded.TenantB,
-                "SELECT service_name FROM opentelemetry_logs LIMIT 10",
+                """
+                SELECT service_name
+                FROM opentelemetry_logs
+                WHERE timestamp >= now() - INTERVAL '1 hour'
+                LIMIT 10
+                """,
                 10),
             TestContext.Current.CancellationToken);
         var crossTenantBody = await crossTenant.Content
@@ -151,7 +161,12 @@ public sealed class QueryGatewayFlowTests
         var seeded = await SeedTenantsAndUsersAsync(factory);
         await AuthenticateAsync(client, "tenant-user");
 
-        var sql = "SELECT service_name FROM opentelemetry_logs LIMIT 5";
+        var sql = """
+            SELECT service_name
+            FROM opentelemetry_logs
+            WHERE timestamp >= now() - INTERVAL '1 hour'
+            LIMIT 5
+            """;
         var execute = await client.PostAsJsonAsync(
             "/api/v1/query/sql",
             new TenantSqlRequest(seeded.TenantA, sql, 5),

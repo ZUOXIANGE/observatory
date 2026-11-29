@@ -17,6 +17,13 @@
 - SQL 执行工作台记录个人查询历史、耗时、行数和成功/失败摘要，支持历史回填与清空
 - Trace 按 `span_id` 去重、孤儿 Span 标记、2000 Span 截断
 - 数据流目录、字段 Schema、行数/容量、显示名称/描述、信号类型和 GreptimeDB TTL 保留策略管理
+- 租户创建时自动开通 GreptimeDB 数据库、日志/Trace 表、全文与倒排索引，并提供可重试的真实接入自检
+- Collector 配置版本、发布、激活与历史回滚，运行中的 Collector 自动拉取并热重载
+- Collector 持久发送队列、失败重试、手动内存保护，以及按租户配置的错误/慢链路/概率 tail sampling
+- 租户 SQL 动态表白名单、强制时间范围、只读查询并发/QPS 闸门、写入流量/存储/series 配额与超限隔离路由
+- 控制面 `/health/ready`、`/metrics` 与 Collector Prometheus 指标，以及外部自监控告警规则
+- Kubernetes Helm Chart、租户 OTLP Agent、NetworkPolicy、PDB、PostgreSQL 备份 CronJob 与生产运维 Runbook
+- 持久化审计 spool，数据库暂时不可用时保留事件并在恢复后幂等写入
 - 指标浏览器、PromQL、SQL 指标公式与多序列图表
 - 日志全文检索、直方图、CSV 导出和服务端共享保存查询
 - 服务图、Trace 瀑布图、Flame Graph、Gantt 与 Span 详情
@@ -25,7 +32,7 @@
 - 告警通知失败重试、超时控制、钉钉/飞书签名和通用 Webhook HMAC
 - 事件创建、确认、评论、解决和时间线
 - 用户、用户组、角色继承、审计日志和只读 API Token
-- 异步审计缓冲
+- 持久化审计 spool，进程重启或 PostgreSQL 短时不可用时不丢事件
 - Collector 配置代码化渲染、快照约束和 `otelcol validate` 兼容
 - React 18 + MUI SPA：登录、租户切换、总览、日志、指标、Trace、数据流、SQL 查询、告警、事件、仪表盘和 Access
 - Docker Compose 本地数据面与三类 OTLP 信号造数工具
@@ -105,6 +112,8 @@ docker run --rm `
 
 验证范围、数据证据和场景截图见
 [OpenTelemetry Demo 验证报告](docs/validation/opentelemetry-demo/README.md)。
+配额治理、故障队列与恢复演练证据见
+[生产加固 1-10 验证记录](docs/validation/production-hardening.md)。
 
 ## 工程结构
 
@@ -125,8 +134,11 @@ docs/                           产品、架构、交付、运维与验证文档
 - A9 可视化 Pipeline 与 VRL 编辑器
 - RUM、Session Replay、LLM 可观测性和 AI Assistant
 - SLO、合成监控、数据库监控、Kubernetes 监控、安全/SIEM、On-call 和状态页
-- K8s Operator、Helm/Kustomize、NetworkPolicy、HA 与备份恢复演练
-- 写入侧租户身份鉴别
+- 目标生产集群上的完整容量压测，以及 GreptimeDB 对象存储恢复与 RTO/RPO 演练；本地 PostgreSQL 恢复和 Collector 队列故障演练已完成
+- 面向完全不可信客户端的写入身份方案；生产网络应使用租户 Agent 和 NetworkPolicy
+
+Kubernetes 部署入口见 [Kubernetes 部署说明](deploy/kubernetes/README.md)，
+生产运维与恢复流程见 [生产运维 Runbook](docs/runbooks/production-operations.md)。
 
 详细说明见 [MVP 架构与边界](docs/architecture/mvp.md) 和 [本地开发 Runbook](docs/runbooks/local-development.md)。
 

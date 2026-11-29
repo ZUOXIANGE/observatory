@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Modules.Audit;
 
@@ -11,13 +12,6 @@ public sealed record TokenSqlRequest(string Sql, int Limit = 100);
 
 public static class TokenQueryEndpoints
 {
-    private static readonly HashSet<string> AllowedTables =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            "opentelemetry_logs",
-            "opentelemetry_traces",
-        };
-
     public static RouteGroupBuilder MapTokenQueryEndpoints(this RouteGroupBuilder group)
     {
         group.MapPost("/query/token", ExecuteAsync).AllowAnonymous();
@@ -29,8 +23,11 @@ public static class TokenQueryEndpoints
         HttpRequest httpRequest,
         PlatformDbContext db,
         SqlGuard sqlGuard,
+        TenantTableCatalogCache tableCatalog,
+        TenantQueryGate queryGate,
         ITelemetryQueryDriver driver,
         AuditBuffer audit,
+        PlatformMetrics metrics,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
@@ -66,10 +63,21 @@ public static class TokenQueryEndpoints
             return Unauthorized();
         }
 
+        var tables = await tableCatalog.GetTablesAsync(
+            tenant.StorageDatabase,
+            cancellationToken);
+        if (!tables.IsSuccess)
+        {
+            return Results.Ok(new ApiEnvelope<TelemetryQueryResult>(
+                tables.Code,
+                tables.Message,
+                null));
+        }
+
         var validation = sqlGuard.Validate(
             request.Sql,
-            AllowedTables,
-            SqlGuard.TenantReadOnlyTablePrefixes);
+            tables.Value!,
+            requireTimeConstraint: true);
         if (!validation.IsAllowed)
         {
             audit.Record(token.CreatedByUserId, token.TenantId, "token.query.sql", "telemetry",
@@ -82,10 +90,25 @@ public static class TokenQueryEndpoints
 
         token.LastUsedAt = now;
         await db.SaveChangesAsync(cancellationToken);
+        var queryDecision = await queryGate.TryAcquireAsync(
+            token.TenantId,
+            tenant.MaxConcurrentQueries,
+            tenant.QueryRequestsPerSecond);
+        if (queryDecision.Lease is null)
+        {
+            metrics.QueryCompleted("token.sql", "rate_limited", 0);
+            return Results.Ok(new ApiEnvelope<TelemetryQueryResult>(
+                BusinessCodes.RateLimited,
+                queryDecision.Message!,
+                null));
+        }
+        using var lease = queryDecision.Lease;
+
         var rowLimit = request.Limit <= 0 ? 100 : Math.Min(request.Limit, 1000);
         var executableSql = validation.IsSelect
             ? SqlGuard.WrapWithRowLimit(request.Sql, rowLimit)
             : request.Sql;
+        var started = clock.GetTimestamp();
         var result = await driver.ExecuteAsync(
             tenant.StorageDatabase,
             "token.query.sql",
@@ -93,6 +116,10 @@ public static class TokenQueryEndpoints
             new Dictionary<string, object?>(),
             rowLimit,
             cancellationToken);
+        metrics.QueryCompleted(
+            "token.sql",
+            result.IsSuccess ? "succeeded" : "failed",
+            clock.GetElapsedTime(started).TotalMilliseconds);
         audit.Record(token.CreatedByUserId, token.TenantId, "token.query.sql", "telemetry",
             result.IsSuccess ? "allowed" : "rejected", token.Id.ToString());
         return Results.Ok(ApiEnvelope<TelemetryQueryResult>.From(result));

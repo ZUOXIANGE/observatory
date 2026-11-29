@@ -147,6 +147,27 @@ public sealed class AuthenticationFlowTests
         Assert.NotEmpty(newSession.AccessToken);
     }
 
+    [Fact]
+    public async Task Login_attempts_are_rate_limited_per_client()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        await SeedAdminAsync(factory);
+
+        ApiEnvelope<object>? last = null;
+        for (var attempt = 0; attempt < 11; attempt++)
+        {
+            var response = await client.PostAsJsonAsync(
+                "/api/v1/auth/login",
+                new LoginRequest("admin", "wrong-password"),
+                TestContext.Current.CancellationToken);
+            last = await response.Content.ReadFromJsonAsync<ApiEnvelope<object>>(
+                TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(BusinessCodes.RateLimited, last!.Code);
+    }
+
     private static async Task<AuthSession> LoginAsync(HttpClient client, string password)
     {
         var response = await client.PostAsJsonAsync(

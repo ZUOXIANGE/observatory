@@ -1,8 +1,7 @@
-using System.Threading.Channels;
-
 namespace Observatory.Api.Modules.Audit;
 
 public sealed record AuditEntry(
+    Guid EventId,
     Guid? UserId,
     Guid? TenantId,
     string Action,
@@ -11,18 +10,8 @@ public sealed record AuditEntry(
     string? Detail,
     DateTimeOffset CreatedAt);
 
-public sealed class AuditBuffer(TimeProvider clock)
+public sealed class AuditBuffer(AuditSpool spool, TimeProvider clock)
 {
-    private readonly Channel<AuditEntry> _channel = Channel.CreateBounded<AuditEntry>(
-        new BoundedChannelOptions(10_000)
-        {
-            FullMode = BoundedChannelFullMode.DropWrite,
-            SingleReader = true,
-            SingleWriter = false,
-        });
-
-    public ChannelReader<AuditEntry> Reader => _channel.Reader;
-
     public void Record(
         Guid userId,
         Guid? tenantId,
@@ -30,7 +19,8 @@ public sealed class AuditBuffer(TimeProvider clock)
         string resourceType,
         string outcome,
         string? detail) =>
-        _channel.Writer.TryWrite(new AuditEntry(
+        spool.Append(new AuditEntry(
+            Guid.NewGuid(),
             userId,
             tenantId,
             action,
@@ -38,5 +28,11 @@ public sealed class AuditBuffer(TimeProvider clock)
             outcome,
             detail,
             clock.GetUtcNow()));
+
+    public IReadOnlyList<AuditSpoolItem> ReadBatch(int maximum) =>
+        spool.ReadBatch(maximum);
+
+    public void Acknowledge(IReadOnlyList<AuditSpoolItem> items) =>
+        spool.Delete(items);
 }
 

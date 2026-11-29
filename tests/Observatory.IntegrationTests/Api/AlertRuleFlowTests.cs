@@ -62,7 +62,12 @@ public sealed class AlertRuleFlowTests
                 "{}",
                 "warning",
                 60,
-                "SELECT 1 AS value",
+                """
+                SELECT 2 AS value
+                FROM opentelemetry_traces
+                WHERE timestamp >= now() - INTERVAL '10 minute'
+                LIMIT 1
+                """,
                 "gt",
                 0,
                 0),

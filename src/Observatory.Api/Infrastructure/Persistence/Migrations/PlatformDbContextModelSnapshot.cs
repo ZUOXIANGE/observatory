@@ -312,6 +312,9 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                     b.Property<string>("DetailJson")
                         .HasColumnType("jsonb");
 
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Outcome")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -339,6 +342,9 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("EventId")
+                        .IsUnique();
 
                     b.HasIndex("TenantId", "CreatedAt");
 
@@ -506,6 +512,8 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Status");
 
                     b.HasIndex("Version")
                         .IsUnique();
@@ -787,18 +795,69 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("DailyIngestRowsLimit")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("IngestRowsPerSecondLimit")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("MaxConcurrentQueries")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("MetricSeriesLimit")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<long>("ObservedDailyIngestRows")
+                        .HasColumnType("bigint");
+
+                    b.Property<double>("ObservedIngestRowsPerSecond")
+                        .HasColumnType("double precision");
+
+                    b.Property<long>("ObservedMetricSeries")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ObservedStorageBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProvisioningError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("ProvisioningStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<int>("QueryRequestsPerSecond")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("QuotaEnforcementEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("QuotaMessage")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("QuotaStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
+
+                    b.Property<long>("StorageBytesLimit")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("StorageDatabase")
                         .IsRequired()
@@ -808,7 +867,12 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                     b.Property<int>("TraceSamplePercent")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("UsageUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("QuotaStatus");
 
                     b.HasIndex("Slug")
                         .IsUnique();

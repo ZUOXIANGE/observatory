@@ -1,0 +1,19 @@
+tenantId: ""
+replicaCount: 2
+image:
+  repository: otel/opentelemetry-collector-contrib
+  tag: "0.166.0"
+  pullPolicy: IfNotPresent
+collectorNamespace: observability
+collectorService: observatory-observatory-collector
+collectorGrpcPort: 4317
+service:
+  grpcPort: 4317
+  httpPort: 4318
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

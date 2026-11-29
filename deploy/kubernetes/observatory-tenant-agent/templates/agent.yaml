@@ -1,0 +1,181 @@
+{{- $tenantId := required "tenantId is required" .Values.tenantId -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: observatory-tenant-agent
+  labels:
+    app.kubernetes.io/name: observatory-tenant-agent
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_percentage: 75
+        spike_limit_percentage: 20
+      transform/tenant_identity:
+        error_mode: ignore
+        trace_statements:
+          - context: resource
+            statements:
+              - set(attributes["tenant_id"], "${env:TENANT_ID}")
+        log_statements:
+          - context: resource
+            statements:
+              - set(attributes["tenant_id"], "${env:TENANT_ID}")
+        metric_statements:
+          - context: resource
+            statements:
+              - set(attributes["tenant_id"], "${env:TENANT_ID}")
+    exporters:
+      loadbalancing/traces:
+        routing_key: traceID
+        protocol:
+          otlp:
+            tls:
+              insecure: true
+        resolver:
+          dns:
+            hostname: {{ .Values.collectorService }}.{{ .Values.collectorNamespace }}.svc.cluster.local
+            port: {{ .Values.collectorGrpcPort }}
+      otlp/logs:
+        endpoint: {{ .Values.collectorService }}.{{ .Values.collectorNamespace }}.svc.cluster.local:{{ .Values.collectorGrpcPort }}
+        tls:
+          insecure: true
+      otlp/metrics:
+        endpoint: {{ .Values.collectorService }}.{{ .Values.collectorNamespace }}.svc.cluster.local:{{ .Values.collectorGrpcPort }}
+        tls:
+          insecure: true
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+    service:
+      extensions: [health_check]
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, transform/tenant_identity]
+          exporters: [loadbalancing/traces]
+        logs:
+          receivers: [otlp]
+          processors: [memory_limiter, transform/tenant_identity]
+          exporters: [otlp/logs]
+        metrics:
+          receivers: [otlp]
+          processors: [memory_limiter, transform/tenant_identity]
+          exporters: [otlp/metrics]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: observatory-tenant-agent
+spec:
+  selector:
+    app.kubernetes.io/name: observatory-tenant-agent
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: otlp-grpc
+      port: {{ .Values.service.grpcPort }}
+      targetPort: otlp-grpc
+    - name: otlp-http
+      port: {{ .Values.service.httpPort }}
+      targetPort: otlp-http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: observatory-tenant-agent
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: observatory-tenant-agent
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: observatory-tenant-agent
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: tenant-agent
+        observatory.io/ingestion-client: "true"
+    spec:
+      containers:
+        - name: agent
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["--config=/etc/otelcol/config.yaml"]
+          env:
+            - name: TENANT_ID
+              value: {{ $tenantId | quote }}
+          ports:
+            - name: otlp-grpc
+              containerPort: 4317
+            - name: otlp-http
+              containerPort: 4318
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 13133
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 13133
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/otelcol
+      volumes:
+        - name: config
+          configMap:
+            name: observatory-tenant-agent
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: observatory-tenant-agent
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: observatory-tenant-agent
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.collectorNamespace }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: collector
+      ports:
+        - protocol: TCP
+          port: {{ .Values.collectorGrpcPort }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

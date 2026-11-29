@@ -1,0 +1,52 @@
+{{- if .Values.backup.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "observatory.fullname" . }}-platform-backup
+  labels:
+    {{- include "observatory.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: pg-dump
+              image: {{ .Values.backup.image }}
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  mkdir -p /backups
+                  file="/backups/observatory-$(date -u +%Y%m%dT%H%M%SZ).dump"
+                  pg_dump --format=custom --compress=9 --file="$file"
+                  find /backups -type f -name 'observatory-*.dump' -mtime +{{ .Values.backup.retentionDays }} -delete
+              envFrom:
+                - secretRef:
+                    name: {{ .Values.backup.existingSecrets.postgres }}
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: {{ include "observatory.fullname" . }}-platform-backup
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "observatory.fullname" . }}-platform-backup
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.backup.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backup.size }}
+{{- end }}

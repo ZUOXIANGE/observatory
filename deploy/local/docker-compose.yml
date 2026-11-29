@@ -54,9 +54,11 @@ services:
         done
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.166.0
+    image: observatory-local-otel-collector:0.166.0
     platform: linux/amd64
-    command: ["--config=/etc/otelcol/config.yaml"]
+    build:
+      context: .
+      dockerfile: Dockerfile.collector
     depends_on:
       greptime-init:
         condition: service_completed_successfully
@@ -64,8 +66,10 @@ services:
       - "127.0.0.1:4317:4317"
       - "127.0.0.1:4318:4318"
       - "127.0.0.1:13133:13133"
+      - "127.0.0.1:18888:8888"
     volumes:
-      - ./otel-collector.generated.yaml:/etc/otelcol/config.yaml:ro
+      - ./otel-collector.generated.yaml:/etc/otelcol/bootstrap.yaml:ro
+      - observatory-collector-config:/etc/otelcol/dynamic
       - observatory-quarantine:/var/lib/otelcol
 
   control-plane:
@@ -83,6 +87,14 @@ services:
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-ChangeMe!12345}
       Telemetry__Driver: ${TELEMETRY_DRIVER:-GreptimeHttp}
       Telemetry__Endpoint: http://greptimedb:4000
+      Telemetry__AdminEndpoint: http://greptimedb:4000
+      Telemetry__Username: ${GREPTIME_QUERY_USERNAME:-}
+      Telemetry__Password: ${GREPTIME_QUERY_PASSWORD:-}
+      Telemetry__AdminUsername: ${GREPTIME_ADMIN_USERNAME:-}
+      Telemetry__AdminPassword: ${GREPTIME_ADMIN_PASSWORD:-}
+      Ingestion__PublishedConfigPath: /var/lib/observatory/collector/config.yaml
+      Ingestion__PullToken: ${CONFIG_PULL_TOKEN:-local-config-pull-token-change-me}
+      Audit__SpoolDirectory: /var/lib/observatory/audit
     depends_on:
       postgres:
         condition: service_healthy
@@ -92,10 +104,15 @@ services:
         condition: service_started
     ports:
       - "127.0.0.1:5080:8080"
+    volumes:
+      - observatory-collector-config:/var/lib/observatory/collector
+      - observatory-audit:/var/lib/observatory/audit
     restart: unless-stopped
 
 volumes:
   observatory-postgres:
   observatory-greptime:
   observatory-quarantine:
+  observatory-collector-config:
+  observatory-audit:
 

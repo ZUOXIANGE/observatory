@@ -12,7 +12,12 @@ public sealed record TenantRecord(
     string Name,
     string Slug,
     string StorageDatabase,
-    bool IsActive);
+    bool IsActive,
+    int QueryRequestsPerSecond,
+    int MaxConcurrentQueries,
+    bool QuotaEnforcementEnabled,
+    string QuotaStatus,
+    string? QuotaMessage);
 
 public sealed class TenantAccessService(PlatformDbContext db)
 {
@@ -66,7 +71,12 @@ public sealed class TenantAccessService(PlatformDbContext db)
                 tenant.Name,
                 tenant.Slug,
                 tenant.StorageDatabase,
-                tenant.IsActive)));
+                tenant.IsActive,
+                tenant.QueryRequestsPerSecond,
+                tenant.MaxConcurrentQueries,
+                tenant.QuotaEnforcementEnabled,
+                tenant.QuotaStatus,
+                tenant.QuotaMessage)));
     }
 }
 

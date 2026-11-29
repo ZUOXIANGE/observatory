@@ -8,11 +8,13 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   IconButton,
   MenuItem,
   Paper,
   Select,
   Stack,
+  Switch,
   Tab,
   Table,
   TableBody,
@@ -27,7 +29,9 @@ import {
 } from "@mui/material";
 import {
   FileClock,
+  Gauge,
   KeyRound,
+  Pencil,
   Plus,
   Building2,
   RefreshCw,
@@ -108,7 +112,14 @@ const roles = [
 ];
 
 export function AccessPage() {
-  const { user, tenants, activeTenant, setActiveTenantId, request } = useAuth();
+  const {
+    user,
+    tenants,
+    activeTenant,
+    setActiveTenantId,
+    refreshIdentity,
+    request
+  } = useAuth();
   const [tab, setTab] = useState(0);
   const [users, setUsers] = useState<AccessUser[]>([]);
   const [groups, setGroups] = useState<AccessGroup[]>([]);
@@ -121,6 +132,7 @@ export function AccessPage() {
   const [memberGroup, setMemberGroup] = useState<AccessGroup | null>(null);
   const [tokenDialog, setTokenDialog] = useState(false);
   const [organizationDialog, setOrganizationDialog] = useState(false);
+  const [quotaTenant, setQuotaTenant] = useState<Tenant | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const load = useCallback(async () => {
@@ -227,6 +239,34 @@ export function AccessPage() {
     }
   };
 
+  const retryProvision = async (tenant: Tenant) => {
+    try {
+      await request<Tenant>(`/api/v1/tenants/${tenant.id}/provision`, {
+        method: "POST"
+      });
+      await refreshIdentity();
+      setRefreshKey((value) => value + 1);
+    } catch (exception) {
+      setError(
+        exception instanceof Error ? exception.message : "租户开通重试失败。"
+      );
+    }
+  };
+
+  const refreshUsage = async (tenant: Tenant) => {
+    try {
+      await request<Tenant>(`/api/v1/tenants/${tenant.id}/usage/refresh`, {
+        method: "POST"
+      });
+      await refreshIdentity();
+      setRefreshKey((value) => value + 1);
+    } catch (exception) {
+      setError(
+        exception instanceof Error ? exception.message : "租户用量刷新失败。"
+      );
+    }
+  };
+
   if (!activeTenant) {
     return <EmptyState title="当前账号没有可管理的租户" />;
   }
@@ -313,6 +353,9 @@ export function AccessPage() {
             activeTenantId={activeTenant.id}
             canCreate={Boolean(user?.isPlatformAdmin)}
             onCreate={() => setOrganizationDialog(true)}
+            onProvision={(tenant) => void retryProvision(tenant)}
+            onQuota={setQuotaTenant}
+            onRefreshUsage={(tenant) => void refreshUsage(tenant)}
             onSelect={(tenantId) => {
               setActiveTenantId(tenantId);
               window.location.reload();
@@ -362,6 +405,15 @@ export function AccessPage() {
         onCreated={() => {
           setOrganizationDialog(false);
           window.location.reload();
+        }}
+      />
+      <TenantQuotaDialog
+        tenant={quotaTenant}
+        onClose={() => setQuotaTenant(null)}
+        onSaved={async () => {
+          setQuotaTenant(null);
+          await refreshIdentity();
+          setRefreshKey((value) => value + 1);
         }}
       />
     </>
@@ -720,12 +772,18 @@ function OrganizationsWorkspace({
   activeTenantId,
   canCreate,
   onCreate,
+  onProvision,
+  onQuota,
+  onRefreshUsage,
   onSelect
 }: {
   organizations: Tenant[];
   activeTenantId: string;
   canCreate: boolean;
   onCreate: () => void;
+  onProvision: (tenant: Tenant) => void;
+  onQuota: (tenant: Tenant) => void;
+  onRefreshUsage: (tenant: Tenant) => void;
   onSelect: (tenantId: string) => void;
 }) {
   return (
@@ -741,13 +799,17 @@ function OrganizationsWorkspace({
         )}
       </Stack>
       <TableContainer>
-        <Table size="small" sx={{ minWidth: 760 }}>
+        <Table size="small" sx={{ minWidth: 1120 }}>
           <TableHead>
             <TableRow>
               <TableCell>组织</TableCell>
               <TableCell>标识</TableCell>
               <TableCell>Trace 采样</TableCell>
-              <TableCell>状态</TableCell>
+              <TableCell>查询预算</TableCell>
+              <TableCell>写入与存储</TableCell>
+              <TableCell>指标 series</TableCell>
+              <TableCell>配额治理</TableCell>
+              <TableCell>开通状态</TableCell>
               <TableCell align="right">操作</TableCell>
             </TableRow>
           </TableHead>
@@ -761,18 +823,107 @@ function OrganizationsWorkspace({
                   <Typography variant="caption" color="text.secondary" sx={{ fontFamily: "monospace" }}>
                     {organization.id}
                   </Typography>
+                  {organization.provisioningError && (
+                    <Typography variant="caption" color="error" display="block">
+                      {organization.provisioningError}
+                    </Typography>
+                  )}
                 </TableCell>
                 <TableCell>{organization.slug}</TableCell>
                 <TableCell>{organization.traceSamplePercent}%</TableCell>
                 <TableCell>
+                  <Typography variant="body2">
+                    {organization.queryRequestsPerSecond} QPS
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    并发 {organization.maxConcurrentQueries}
+                  </Typography>
+                </TableCell>
+                <TableCell>
+                  <Typography variant="body2">
+                    {formatCompactNumber(organization.observedDailyIngestRows)} /{" "}
+                    {formatCompactNumber(organization.dailyIngestRowsLimit)}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {formatBytes(organization.observedStorageBytes)} /{" "}
+                    {formatBytes(organization.storageBytesLimit)}
+                  </Typography>
+                </TableCell>
+                <TableCell>
+                  <Typography variant="body2">
+                    {formatCompactNumber(organization.observedMetricSeries)} /{" "}
+                    {formatCompactNumber(organization.metricSeriesLimit)}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {organization.usageUpdatedAt
+                      ? formatTimestamp(organization.usageUpdatedAt)
+                      : "尚未采样"}
+                  </Typography>
+                </TableCell>
+                <TableCell sx={{ maxWidth: 250 }}>
+                  <QuotaStatusChip status={organization.quotaStatus} />
+                  {organization.quotaMessage && (
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      display="block"
+                      sx={{ mt: 0.5 }}
+                    >
+                      {organization.quotaMessage}
+                    </Typography>
+                  )}
+                </TableCell>
+                <TableCell>
                   <Chip
                     size="small"
-                    color={organization.isActive ? "success" : "default"}
-                    label={organization.isActive ? "ACTIVE" : "INACTIVE"}
+                    color={
+                      !organization.isActive
+                        ? "default"
+                        : organization.provisioningStatus === "ready"
+                          ? "success"
+                          : organization.provisioningStatus === "failed"
+                            ? "error"
+                            : "warning"
+                    }
+                    label={
+                      !organization.isActive
+                        ? "INACTIVE"
+                        : organization.provisioningStatus.toUpperCase()
+                    }
                   />
                 </TableCell>
                 <TableCell align="right">
-                  {organization.id === activeTenantId ? (
+                  {canCreate && (
+                    <>
+                      <Tooltip title="刷新用量">
+                        <IconButton
+                          size="small"
+                          onClick={() => onRefreshUsage(organization)}
+                          aria-label={`刷新 ${organization.name} 用量`}
+                        >
+                          <Gauge size={16} />
+                        </IconButton>
+                      </Tooltip>
+                      <Tooltip title="修改配额">
+                        <IconButton
+                          size="small"
+                          onClick={() => onQuota(organization)}
+                          aria-label={`修改 ${organization.name} 配额`}
+                        >
+                          <Pencil size={16} />
+                        </IconButton>
+                      </Tooltip>
+                    </>
+                  )}
+                  {organization.provisioningStatus !== "ready" && canCreate ? (
+                    <Button
+                      size="small"
+                      color="warning"
+                      onClick={() => onProvision(organization)}
+                    >
+                      重试开通
+                    </Button>
+                  ) : organization.id === activeTenantId ? (
                     <Chip size="small" variant="outlined" label="当前组织" />
                   ) : (
                     <Button size="small" onClick={() => onSelect(organization.id)}>
@@ -786,6 +937,181 @@ function OrganizationsWorkspace({
         </Table>
       </TableContainer>
     </>
+  );
+}
+
+function QuotaStatusChip({ status }: { status: Tenant["quotaStatus"] }) {
+  const color =
+    status === "normal"
+      ? "success"
+      : status === "warning" || status === "unknown"
+        ? "warning"
+        : status === "exceeded"
+          ? "error"
+          : "default";
+  return <Chip size="small" color={color} label={status.toUpperCase()} />;
+}
+
+const compactNumber = new Intl.NumberFormat("zh-CN", {
+  notation: "compact",
+  maximumFractionDigits: 1
+});
+
+function formatCompactNumber(value: number) {
+  return compactNumber.format(Number.isFinite(value) ? value : 0);
+}
+
+function formatBytes(value: number) {
+  if (value < 1024 ** 2) {
+    return `${Math.round(value / 1024)} KiB`;
+  }
+  if (value < 1024 ** 3) {
+    return `${(value / 1024 ** 2).toFixed(1)} MiB`;
+  }
+  if (value < 1024 ** 4) {
+    return `${(value / 1024 ** 3).toFixed(1)} GiB`;
+  }
+  return `${(value / 1024 ** 4).toFixed(1)} TiB`;
+}
+
+function TenantQuotaDialog({
+  tenant,
+  onClose,
+  onSaved
+}: {
+  tenant: Tenant | null;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const { request } = useAuth();
+  const [qps, setQps] = useState("20");
+  const [concurrency, setConcurrency] = useState("4");
+  const [ingestRate, setIngestRate] = useState("10000");
+  const [dailyRows, setDailyRows] = useState("50000000");
+  const [storageGiB, setStorageGiB] = useState("100");
+  const [series, setSeries] = useState("2000000");
+  const [enabled, setEnabled] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!tenant) {
+      return;
+    }
+    setQps(String(tenant.queryRequestsPerSecond));
+    setConcurrency(String(tenant.maxConcurrentQueries));
+    setIngestRate(String(tenant.ingestRowsPerSecondLimit));
+    setDailyRows(String(tenant.dailyIngestRowsLimit));
+    setStorageGiB(String(Math.round(tenant.storageBytesLimit / 1024 ** 3)));
+    setSeries(String(tenant.metricSeriesLimit));
+    setEnabled(tenant.quotaEnforcementEnabled);
+    setError("");
+  }, [tenant]);
+
+  const submit = async () => {
+    if (!tenant) {
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await request<Tenant>(`/api/v1/tenants/${tenant.id}/quota`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          queryRequestsPerSecond: Number(qps),
+          maxConcurrentQueries: Number(concurrency),
+          ingestRowsPerSecondLimit: Number(ingestRate),
+          dailyIngestRowsLimit: Number(dailyRows),
+          storageBytesLimit: Math.round(Number(storageGiB) * 1024 ** 3),
+          metricSeriesLimit: Number(series),
+          quotaEnforcementEnabled: enabled
+        })
+      });
+      await onSaved();
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "配额保存失败。");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={Boolean(tenant)} onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>配额治理</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          {error && <Alert severity="error">{error}</Alert>}
+          <Typography variant="body2" color="text.secondary">
+            {tenant?.name}
+          </Typography>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+              gap: 2
+            }}
+          >
+            <TextField
+              label="每租户 QPS"
+              type="number"
+              value={qps}
+              onChange={(event) => setQps(event.target.value)}
+              inputProps={{ min: 1, max: 10000 }}
+            />
+            <TextField
+              label="查询并发"
+              type="number"
+              value={concurrency}
+              onChange={(event) => setConcurrency(event.target.value)}
+              inputProps={{ min: 1, max: 256 }}
+            />
+            <TextField
+              label="写入速率上限 (行/秒)"
+              type="number"
+              value={ingestRate}
+              onChange={(event) => setIngestRate(event.target.value)}
+              inputProps={{ min: 1 }}
+            />
+            <TextField
+              label="24 小时写入上限 (行)"
+              type="number"
+              value={dailyRows}
+              onChange={(event) => setDailyRows(event.target.value)}
+              inputProps={{ min: 1 }}
+            />
+            <TextField
+              label="存储上限 (GiB)"
+              type="number"
+              value={storageGiB}
+              onChange={(event) => setStorageGiB(event.target.value)}
+              inputProps={{ min: 1 }}
+            />
+            <TextField
+              label="指标 series 上限"
+              type="number"
+              value={series}
+              onChange={(event) => setSeries(event.target.value)}
+              inputProps={{ min: 1 }}
+            />
+          </Box>
+          <FormControlLabel
+            control={
+              <Switch
+                checked={enabled}
+                onChange={(event) => setEnabled(event.target.checked)}
+              />
+            }
+            label="启用自动治理"
+          />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>取消</Button>
+        <Button variant="contained" onClick={() => void submit()} disabled={saving}>
+          {saving ? "正在保存" : "保存"}
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 

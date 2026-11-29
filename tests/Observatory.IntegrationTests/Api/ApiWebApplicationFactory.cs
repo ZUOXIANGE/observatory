@@ -25,6 +25,8 @@ public sealed class ApiWebApplicationFactory : WebApplicationFactory<Program>
                 ["Auth:Audience"] = "observatory-tests",
                 ["Auth:SigningKey"] = "integration-test-signing-key-at-least-thirty-two-bytes",
                 ["ConnectionStrings:Platform"] = "Host=localhost;Database=unused",
+                ["Audit:SpoolDirectory"] =
+                    Path.Combine(Path.GetTempPath(), "observatory-tests", _databaseName),
             });
         });
         builder.ConfigureServices(services =>

@@ -36,8 +36,17 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.Property(item => item.Name).HasMaxLength(200).IsRequired();
             entity.Property(item => item.Slug).HasMaxLength(80).IsRequired();
             entity.Property(item => item.StorageDatabase).HasMaxLength(80).IsRequired();
+            entity.Property(item => item.ProvisioningStatus)
+                .HasMaxLength(30)
+                .IsRequired();
+            entity.Property(item => item.ProvisioningError).HasMaxLength(2000);
+            entity.Property(item => item.QuotaStatus)
+                .HasMaxLength(30)
+                .IsRequired();
+            entity.Property(item => item.QuotaMessage).HasMaxLength(2000);
             entity.HasIndex(item => item.Slug).IsUnique();
             entity.HasIndex(item => item.StorageDatabase).IsUnique();
+            entity.HasIndex(item => item.QuotaStatus);
         });
 
         modelBuilder.Entity<UserAccount>(entity =>
@@ -234,6 +243,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.ToTable("audit_logs");
             entity.HasKey(item => item.Id);
             entity.Property(item => item.Id).ValueGeneratedOnAdd();
+            entity.Property(item => item.EventId).IsRequired();
+            entity.HasIndex(item => item.EventId).IsUnique();
             entity.Property(item => item.Action).HasMaxLength(100).IsRequired();
             entity.Property(item => item.ResourceType).HasMaxLength(100).IsRequired();
             entity.Property(item => item.ResourceId).HasMaxLength(200);
@@ -253,6 +264,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.Property(item => item.Checksum).HasMaxLength(128).IsRequired();
             entity.Property(item => item.Status).HasMaxLength(30).IsRequired();
             entity.HasIndex(item => item.Version).IsUnique();
+            entity.HasIndex(item => item.Status);
         });
 
         modelBuilder.Entity<StreamDefinition>(entity =>

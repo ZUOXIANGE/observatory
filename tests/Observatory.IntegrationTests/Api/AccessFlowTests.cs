@@ -113,7 +113,12 @@ public sealed class AccessFlowTests
         var query = await tokenClient.PostAsJsonAsync(
             "/api/v1/query/token",
             new TokenSqlRequest(
-                "SELECT service_name FROM opentelemetry_logs LIMIT 10",
+                """
+                SELECT service_name
+                FROM opentelemetry_logs
+                WHERE timestamp >= now() - INTERVAL '1 hour'
+                LIMIT 10
+                """,
                 10),
             TestContext.Current.CancellationToken);
         var queryBody = await query.Content.ReadFromJsonAsync<ApiEnvelope<TelemetryQueryResult>>(
@@ -130,7 +135,12 @@ public sealed class AccessFlowTests
         var rejected = await tokenClient.PostAsJsonAsync(
             "/api/v1/query/token",
             new TokenSqlRequest(
-                "SELECT service_name FROM opentelemetry_logs LIMIT 10",
+                """
+                SELECT service_name
+                FROM opentelemetry_logs
+                WHERE timestamp >= now() - INTERVAL '1 hour'
+                LIMIT 10
+                """,
                 10),
             TestContext.Current.CancellationToken);
         var rejectedBody = await rejected.Content.ReadFromJsonAsync<ApiEnvelope<object>>(

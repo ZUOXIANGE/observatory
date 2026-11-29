@@ -30,12 +30,14 @@ import {
   Pencil,
   RefreshCw,
   Search,
+  Settings2,
   XCircle
 } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState } from "../components/PageState";
 import type { TelemetryQueryResult } from "../types";
+import { formatTimestamp } from "../utils";
 
 type Stream = {
   name: string;
@@ -67,8 +69,21 @@ type IngestCheckResponse = {
   }>;
 };
 
+type CollectorConfigVersion = {
+  id: string;
+  version: number;
+  checksum: string;
+  status: string;
+  createdAt: string;
+};
+
+type CollectorConfigPreview = {
+  config: string;
+  sha256: string;
+};
+
 export function StreamsPage() {
-  const { activeTenant, request } = useAuth();
+  const { activeTenant, user, request } = useAuth();
   const [streams, setStreams] = useState<Stream[]>([]);
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<Stream | null>(null);
@@ -78,6 +93,13 @@ export function StreamsPage() {
   const [check, setCheck] = useState<IngestCheckResponse | null>(null);
   const [checking, setChecking] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
+  const [configLoading, setConfigLoading] = useState(false);
+  const [configSaving, setConfigSaving] = useState(false);
+  const [configPreview, setConfigPreview] =
+    useState<CollectorConfigPreview | null>(null);
+  const [configVersions, setConfigVersions] =
+    useState<CollectorConfigVersion[]>([]);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState({
     displayName: "",
@@ -93,11 +115,21 @@ export function StreamsPage() {
     setSelected(stream);
     setPreview(null);
     try {
+      const timeField = stream.fields.find((field) =>
+        /^(timestamp|time|ts|greptime_timestamp)$/i.test(field.name)
+      );
+      if (!timeField) {
+        setError("该数据流没有可识别的时间字段，无法执行受控预览。");
+        return;
+      }
+      const safeTimeField = timeField.name.replace(/[^a-z0-9_]/gi, "");
       const rows = await request<TelemetryQueryResult>("/api/v1/query/sql", {
         method: "POST",
         body: JSON.stringify({
           tenantId: activeTenant.id,
-          sql: `SELECT * FROM ${stream.name} LIMIT 25`,
+          sql: `SELECT * FROM ${stream.name}
+WHERE ${safeTimeField} >= now() - INTERVAL '1 hour'
+LIMIT 25`,
           limit: 25
         })
       });
@@ -210,6 +242,62 @@ export function StreamsPage() {
     }
   };
 
+  const loadCollectorConfig = async () => {
+    setConfigLoading(true);
+    setError("");
+    try {
+      const [preview, versions] = await Promise.all([
+        request<CollectorConfigPreview>("/api/v1/ingestion/config-preview"),
+        request<CollectorConfigVersion[]>(
+          "/api/v1/ingestion/config-versions?limit=50"
+        )
+      ]);
+      setConfigPreview(preview);
+      setConfigVersions(versions);
+    } catch (exception) {
+      setError(
+        exception instanceof Error ? exception.message : "Collector 配置加载失败。"
+      );
+    } finally {
+      setConfigLoading(false);
+    }
+  };
+
+  const publishCollectorConfig = async () => {
+    setConfigSaving(true);
+    setError("");
+    try {
+      await request<CollectorConfigVersion>("/api/v1/ingestion/config-versions", {
+        method: "POST"
+      });
+      await loadCollectorConfig();
+    } catch (exception) {
+      setError(
+        exception instanceof Error ? exception.message : "Collector 配置发布失败。"
+      );
+    } finally {
+      setConfigSaving(false);
+    }
+  };
+
+  const activateCollectorConfig = async (version: CollectorConfigVersion) => {
+    setConfigSaving(true);
+    setError("");
+    try {
+      await request<CollectorConfigVersion>(
+        `/api/v1/ingestion/config-versions/${version.id}/activate`,
+        { method: "POST" }
+      );
+      await loadCollectorConfig();
+    } catch (exception) {
+      setError(
+        exception instanceof Error ? exception.message : "Collector 配置激活失败。"
+      );
+    } finally {
+      setConfigSaving(false);
+    }
+  };
+
   return (
     <>
       <PageHeader
@@ -218,6 +306,18 @@ export function StreamsPage() {
         description={`${activeTenant?.name ?? "未选择租户"} · 表结构、数据预览与 OTLP 接入`}
         actions={
           <>
+            {user?.isPlatformAdmin && (
+              <Button
+                variant="outlined"
+                startIcon={<Settings2 size={17} />}
+                onClick={() => {
+                  setConfigOpen(true);
+                  void loadCollectorConfig();
+                }}
+              >
+                Collector 配置
+              </Button>
+            )}
             <Button
               variant="outlined"
               startIcon={<ClipboardCheck size={17} />}
@@ -650,6 +750,123 @@ export function StreamsPage() {
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setCheck(null)}>关闭</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={configOpen}
+        onClose={() => !configSaving && setConfigOpen(false)}
+        fullWidth
+        maxWidth="lg"
+      >
+        <DialogTitle>Collector 配置版本</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={1}
+              alignItems={{ xs: "stretch", sm: "center" }}
+            >
+              <Chip
+                size="small"
+                color="success"
+                label={`ACTIVE v${
+                  configVersions.find((version) => version.status === "active")
+                    ?.version ?? "—"
+                }`}
+              />
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ fontFamily: "monospace", wordBreak: "break-all", flex: 1 }}
+              >
+                {configPreview?.sha256 ?? "正在加载校验值"}
+              </Typography>
+              <Button
+                variant="contained"
+                onClick={() => void publishCollectorConfig()}
+                disabled={configSaving || configLoading}
+              >
+                {configSaving ? "处理中" : "发布当前配置"}
+              </Button>
+            </Stack>
+
+            <TextField
+              value={configPreview?.config ?? ""}
+              multiline
+              minRows={10}
+              maxRows={18}
+              fullWidth
+              InputProps={{ readOnly: true }}
+              inputProps={{
+                style: {
+                  fontFamily: '"Cascadia Code", Consolas, monospace',
+                  fontSize: 12
+                }
+              }}
+            />
+
+            <TableContainer
+              sx={{
+                maxHeight: 280,
+                border: "1px solid",
+                borderColor: "divider"
+              }}
+            >
+              <Table stickyHeader size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>版本</TableCell>
+                    <TableCell>状态</TableCell>
+                    <TableCell>校验值</TableCell>
+                    <TableCell>创建时间</TableCell>
+                    <TableCell align="right">操作</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {configVersions.map((version) => (
+                    <TableRow key={version.id} hover>
+                      <TableCell>v{version.version}</TableCell>
+                      <TableCell>
+                        <Chip
+                          size="small"
+                          color={version.status === "active" ? "success" : "default"}
+                          label={version.status.toUpperCase()}
+                        />
+                      </TableCell>
+                      <TableCell
+                        sx={{
+                          maxWidth: 220,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                          fontFamily: "monospace",
+                          fontSize: 12
+                        }}
+                      >
+                        {version.checksum}
+                      </TableCell>
+                      <TableCell>{formatTimestamp(version.createdAt)}</TableCell>
+                      <TableCell align="right">
+                        <Button
+                          size="small"
+                          disabled={configSaving || version.status === "active"}
+                          onClick={() => void activateCollectorConfig(version)}
+                        >
+                          激活
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setConfigOpen(false)} disabled={configSaving}>
+            关闭
+          </Button>
         </DialogActions>
       </Dialog>
     </>

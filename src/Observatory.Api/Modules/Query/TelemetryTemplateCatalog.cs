@@ -93,7 +93,7 @@ public sealed class TelemetryTemplateCatalog
               AND (@Service IS NULL OR service_name = @Service)
               AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
               AND (@TraceId IS NULL OR trace_id = @TraceId)
-              AND (@Search IS NULL OR lower(body) LIKE '%' || lower(@Search) || '%')
+              AND (@Search IS NULL OR body @@ @Search)
             ORDER BY timestamp DESC
             LIMIT @Limit
             """;
@@ -190,7 +190,7 @@ public sealed class TelemetryTemplateCatalog
               AND (@Service IS NULL OR service_name = @Service)
               AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
               AND (@TraceId IS NULL OR trace_id = @TraceId)
-              AND (@Search IS NULL OR lower(body) LIKE '%' || lower(@Search) || '%')
+              AND (@Search IS NULL OR body @@ @Search)
             GROUP BY bucket
             ORDER BY bucket
             LIMIT @Limit

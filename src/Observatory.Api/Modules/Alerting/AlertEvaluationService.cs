@@ -23,25 +23,13 @@ public sealed record AlertEvaluationResult(
 public sealed class AlertEvaluationService(
     PlatformDbContext db,
     SqlGuard sqlGuard,
+    TenantTableCatalogCache tableCatalog,
+    TenantQueryGate queryGate,
     ITelemetryQueryDriver driver,
     IHttpClientFactory httpClientFactory,
     TimeProvider clock,
     ILogger<AlertEvaluationService> logger)
 {
-    private static readonly HashSet<string> AllowedTables =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            "opentelemetry_logs",
-            "opentelemetry_traces",
-        };
-
-    private static readonly HashSet<string> AllowedTablePrefixes =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            "opentelemetry_",
-            "http_",
-        };
-
     public async Task<OperationResult<AlertEvaluationResult>> EvaluateRuleAsync(
         Guid ruleId,
         Guid tenantId,
@@ -139,7 +127,22 @@ public sealed class AlertEvaluationService(
         }
 
         var query = BuildQuery(rule);
-        var validation = sqlGuard.Validate(query.Sql, AllowedTables, AllowedTablePrefixes);
+        var tables = await tableCatalog.GetTablesAsync(
+            tenant.StorageDatabase,
+            cancellationToken);
+        if (!tables.IsSuccess)
+        {
+            return await RecordEvaluationFailureAsync(
+                rule,
+                now,
+                tables.Message,
+                cancellationToken);
+        }
+
+        var validation = sqlGuard.Validate(
+            query.Sql,
+            tables.Value!,
+            requireTimeConstraint: true);
         if (!validation.IsAllowed)
         {
             return await RecordEvaluationFailureAsync(
@@ -148,6 +151,20 @@ public sealed class AlertEvaluationService(
                 validation.Reason,
                 cancellationToken);
         }
+
+        var queryDecision = await queryGate.TryAcquireAsync(
+            tenant.Id,
+            tenant.MaxConcurrentQueries,
+            tenant.QueryRequestsPerSecond);
+        if (queryDecision.Lease is null)
+        {
+            return await RecordEvaluationFailureAsync(
+                rule,
+                now,
+                queryDecision.Message ?? "当前租户查询已受限。",
+                cancellationToken);
+        }
+        using var lease = queryDecision.Lease;
 
         var queryResult = await driver.ExecuteAsync(
             tenant.StorageDatabase,

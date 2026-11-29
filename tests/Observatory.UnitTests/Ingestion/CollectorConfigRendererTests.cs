@@ -15,9 +15,9 @@ public sealed class CollectorConfigRendererTests
             new CollectorTenant("22222222-2222-2222-2222-222222222222", "t_tenant_b", 30),
         ]);
 
-        Assert.Equal(2, CountOccurrences(yaml, "  otlphttp/metrics/"));
-        Assert.Equal(2, CountOccurrences(yaml, "  otlphttp/logs/"));
-        Assert.Equal(2, CountOccurrences(yaml, "  otlphttp/traces/"));
+        Assert.Equal(2, CountOccurrences(yaml, "  otlp_http/metrics/"));
+        Assert.Equal(2, CountOccurrences(yaml, "  otlp_http/logs/"));
+        Assert.Equal(2, CountOccurrences(yaml, "  otlp_http/traces/"));
         Assert.Contains("routing/metrics", yaml, StringComparison.Ordinal);
         Assert.Contains("routing/logs", yaml, StringComparison.Ordinal);
         Assert.Contains("routing/traces", yaml, StringComparison.Ordinal);
@@ -26,6 +26,14 @@ public sealed class CollectorConfigRendererTests
         Assert.Contains("x-greptime-pipeline-name: greptime_trace_v2", yaml, StringComparison.Ordinal);
         Assert.Contains("default_pipelines: [metrics/quarantine]", yaml, StringComparison.Ordinal);
         Assert.DoesNotContain("${env:TENANT_DB}", yaml, StringComparison.Ordinal);
+        Assert.Contains("file_storage:", yaml, StringComparison.Ordinal);
+        Assert.Contains("sending_queue:", yaml, StringComparison.Ordinal);
+        Assert.Contains("retry_on_failure:", yaml, StringComparison.Ordinal);
+        Assert.Contains("tail_sampling/t_tenant_a:", yaml, StringComparison.Ordinal);
+        Assert.Contains("tail_sampling/t_tenant_b:", yaml, StringComparison.Ordinal);
+        Assert.Contains("sampling_percentage: 15", yaml, StringComparison.Ordinal);
+        Assert.Contains("sampling_percentage: 30", yaml, StringComparison.Ordinal);
+        Assert.Contains("processors: [tail_sampling/t_tenant_a]", yaml, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -39,6 +47,44 @@ public sealed class CollectorConfigRendererTests
                     "t_bad;drop",
                     15),
             ]));
+    }
+
+    [Fact]
+    public void Routes_an_exceeded_tenant_to_the_quarantine_pipeline()
+    {
+        var yaml = _renderer.Render(
+        [
+            new CollectorTenant(
+                "11111111-1111-1111-1111-111111111111",
+                "t_tenant_a",
+                15,
+                QuotaExceeded: true),
+        ]);
+
+        Assert.Contains(
+            "pipelines: [metrics/quarantine]",
+            yaml,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "pipelines: [logs/quarantine]",
+            yaml,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "pipelines: [traces/quarantine]",
+            yaml,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "    metrics/t_tenant_a:",
+            yaml,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "    logs/t_tenant_a:",
+            yaml,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "    traces/t_tenant_a:",
+            yaml,
+            StringComparison.Ordinal);
     }
 
     private static int CountOccurrences(string text, string value)

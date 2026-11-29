@@ -1,0 +1,100 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "observatory.fullname" . }}-prometheus-rules
+  namespace: {{ .Values.monitoring.prometheusNamespace }}
+  labels:
+    {{- include "observatory.labels" . | nindent 4 }}
+data:
+  observatory.scrape.yaml: |
+    scrape_configs:
+      - job_name: observatory-control-plane
+        scrape_interval: {{ .Values.monitoring.scrapeInterval }}
+        metrics_path: /metrics
+        static_configs:
+          - targets:
+              - {{ include "observatory.fullname" . }}-control-plane-api.{{ .Release.Namespace }}.svc:{{ .Values.controlPlane.service.port }}
+      - job_name: observatory-collector
+        scrape_interval: {{ .Values.monitoring.scrapeInterval }}
+        static_configs:
+          - targets:
+              - {{ include "observatory.fullname" . }}-collector.{{ .Release.Namespace }}.svc:{{ .Values.collector.service.metricsPort }}
+  observatory.rules.yaml: |
+    groups:
+      - name: observatory-platform
+        rules:
+          - alert: ObservatoryControlPlaneDown
+            expr: up{job="observatory-control-plane"} == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: Observatory control plane is unavailable
+          - alert: ObservatoryReadinessFailing
+            expr: probe_success{job="observatory-readiness"} == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: Observatory readiness probe is failing
+          - alert: ObservatoryHighQueryFailureRate
+            expr: |
+              sum(rate(observatory_query_total{outcome="failed"}[5m]))
+              /
+              clamp_min(sum(rate(observatory_query_total[5m])), 0.001)
+              > 0.05
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: More than 5 percent of Observatory queries are failing
+          - alert: ObservatoryQueryRateLimited
+            expr: sum(rate(observatory_query_total{outcome="rate_limited"}[5m])) > 1
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: Observatory tenants are continuously hitting query concurrency limits
+          - alert: ObservatoryAuditFlushFailures
+            expr: increase(observatory_audit_flush_failures_total[10m]) > 0
+            labels:
+              severity: critical
+            annotations:
+              summary: Durable audit entries cannot be written to PostgreSQL
+          - alert: ObservatoryTenantQuotaExceeded
+            expr: increase(observatory_tenant_quota_evaluation_total{outcome="exceeded"}[10m]) > 0
+            labels:
+              severity: warning
+            annotations:
+              summary: A tenant exceeded its ingestion or cardinality quota
+          - alert: ObservatoryTenantQuotaProbeFailing
+            expr: increase(observatory_tenant_quota_evaluation_total{outcome="unknown"}[30m]) > 0
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: Tenant quota usage cannot be sampled from GreptimeDB
+      - name: observatory-collector
+        rules:
+          - alert: ObservatoryCollectorDown
+            expr: up{job="observatory-collector"} == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: Observatory Collector is unavailable
+          - alert: ObservatoryCollectorQueueNearCapacity
+            expr: max(otelcol_exporter_queue_size) > 1500
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: Collector persistent delivery queue is above 75 percent capacity
+          - alert: ObservatoryCollectorSendFailures
+            expr: increase(otelcol_exporter_send_failed_log_records_total[5m]) > 0
+            labels:
+              severity: critical
+            annotations:
+              summary: Collector failed to export telemetry
+{{- end }}

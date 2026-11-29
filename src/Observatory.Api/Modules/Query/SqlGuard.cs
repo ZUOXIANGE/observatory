@@ -15,15 +15,20 @@ public sealed record SqlValidationResult(bool IsAllowed, string Reason, bool IsS
 public sealed class SqlGuard
 {
     private const int MaxSqlLength = 20_000;
-    private const string AnyTablePrefix = "*";
-
-    public static readonly IReadOnlySet<string> TenantReadOnlyTablePrefixes =
-        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { AnyTablePrefix };
+    private static readonly HashSet<string> TimeColumnNames =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            "timestamp",
+            "ts",
+            "time",
+            "greptime_timestamp",
+        };
 
     public SqlValidationResult Validate(
         string sql,
         IReadOnlySet<string> allowedTables,
-        IReadOnlySet<string>? allowedTablePrefixes = null)
+        IReadOnlySet<string>? allowedTablePrefixes = null,
+        bool requireTimeConstraint = false)
     {
         if (string.IsNullOrWhiteSpace(sql) || sql.Length > MaxSqlLength)
         {
@@ -51,6 +56,14 @@ public sealed class SqlGuard
             return SqlValidationResult.Reject("只允许 SELECT、SHOW 或 DESCRIBE。");
         }
 
+        if (requireTimeConstraint &&
+            statement is Statement.Select &&
+            !HasTimeConstraint(statement))
+        {
+            return SqlValidationResult.Reject(
+                "查询必须包含 timestamp、ts、time 或 greptime_timestamp 时间范围条件。");
+        }
+
         var visitor = new QueryGuardVisitor(allowedTables, allowedTablePrefixes);
         ((IElement)statement).Visit(visitor);
         return visitor.Reason is null
@@ -64,12 +77,57 @@ public sealed class SqlGuard
         return $"SELECT * FROM ({inner}) AS observatory_query LIMIT {Math.Max(rowLimit + 1, 2)}";
     }
 
+    private static bool HasTimeConstraint(Statement statement) =>
+        statement is Statement.Select select &&
+        HasTimeConstraint(select.Query.Body);
+
+    private static bool HasTimeConstraint(SetExpression expression) =>
+        expression switch
+        {
+            SetExpression.SelectExpression select =>
+                HasTimeConstraint(select.Select.Selection),
+            SetExpression.QueryExpression query =>
+                HasTimeConstraint(query.Query.Body),
+            SetExpression.SetOperation set =>
+                HasTimeConstraint(set.Left) && HasTimeConstraint(set.Right),
+            _ => false,
+        };
+
+    private static bool HasTimeConstraint(Expression? expression) =>
+        expression switch
+        {
+            null => false,
+            Expression.BinaryOp { Op: BinaryOperator.And } binary =>
+                HasTimeConstraint(binary.Left) || HasTimeConstraint(binary.Right),
+            Expression.BinaryOp
+            {
+                Op: BinaryOperator.Gt
+                    or BinaryOperator.GtEq
+                    or BinaryOperator.Lt
+                    or BinaryOperator.LtEq
+                    or BinaryOperator.Eq
+                    or BinaryOperator.NotEq,
+            } binary =>
+                IsTimeIdentifier(binary.Left) || IsTimeIdentifier(binary.Right),
+            _ => false,
+        };
+
+    private static bool IsTimeIdentifier(Expression expression) =>
+        expression switch
+        {
+            Expression.Identifier identifier =>
+                TimeColumnNames.Contains(identifier.Ident.Value),
+            Expression.CompoundIdentifier identifier =>
+                identifier.Idents.Count > 0 &&
+                TimeColumnNames.Contains(identifier.Idents.Last().Value),
+            _ => false,
+        };
+
     private static bool IsReadOnlyStatement(Statement statement) =>
         statement is Statement.Select
             or Statement.ShowTables
             or Statement.ShowColumns
             or Statement.ShowCreate
-            or Statement.ShowDatabases
             or Statement.ShowFunctions
             or Statement.ShowSchemas
             or Statement.ShowStatus
@@ -115,7 +173,6 @@ public sealed class SqlGuard
 
         private bool IsAllowedTable(string table) =>
             allowedTables.Contains(table) ||
-            (allowedTablePrefixes?.Contains(AnyTablePrefix) ?? false) ||
             (allowedTablePrefixes?.Any(prefix =>
                 table.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) ?? false);
 

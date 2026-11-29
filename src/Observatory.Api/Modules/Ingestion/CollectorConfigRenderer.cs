@@ -6,7 +6,8 @@ namespace Observatory.Api.Modules.Ingestion;
 public sealed record CollectorTenant(
     string TenantId,
     string StorageDatabase,
-    int TraceSamplePercent);
+    int TraceSamplePercent,
+    bool QuotaExceeded = false);
 
 public sealed partial class CollectorConfigRenderer
 {
@@ -52,6 +53,10 @@ public sealed partial class CollectorConfigRenderer
         yaml.AppendLine("    check_interval: 1s");
         yaml.AppendLine("    limit_mib: 1024");
         yaml.AppendLine("    spike_limit_mib: 256");
+        foreach (var tenant in tenants)
+        {
+            RenderTailSamplingProcessor(yaml, tenant);
+        }
         yaml.AppendLine();
         yaml.AppendLine("connectors:");
         RenderRoutingConnector(yaml, "metrics", tenants);
@@ -68,32 +73,51 @@ public sealed partial class CollectorConfigRenderer
         foreach (var tenant in tenants)
         {
             var suffix = Suffix(tenant.StorageDatabase);
-            yaml.AppendLine($"  otlphttp/metrics/{suffix}:");
+            yaml.AppendLine($"  otlp_http/metrics/{suffix}:");
             yaml.AppendLine("    endpoint: http://greptimedb:4000/v1/otlp");
             yaml.AppendLine("    headers:");
             yaml.AppendLine($"      x-greptime-db-name: {tenant.StorageDatabase}");
             yaml.AppendLine("      x-greptime-hints: ttl=2160h");
-            yaml.AppendLine($"  otlphttp/logs/{suffix}:");
+            RenderDeliveryPolicy(yaml);
+            yaml.AppendLine($"  otlp_http/logs/{suffix}:");
             yaml.AppendLine("    endpoint: http://greptimedb:4000/v1/otlp");
             yaml.AppendLine("    headers:");
             yaml.AppendLine($"      x-greptime-db-name: {tenant.StorageDatabase}");
             yaml.AppendLine("      x-greptime-hints: ttl=720h");
-            yaml.AppendLine($"  otlphttp/traces/{suffix}:");
+            RenderDeliveryPolicy(yaml);
+            yaml.AppendLine($"  otlp_http/traces/{suffix}:");
             yaml.AppendLine("    endpoint: http://greptimedb:4000/v1/otlp");
             yaml.AppendLine("    headers:");
             yaml.AppendLine($"      x-greptime-db-name: {tenant.StorageDatabase}");
             yaml.AppendLine("      x-greptime-trace-table-name: opentelemetry_traces");
             yaml.AppendLine("      x-greptime-pipeline-name: greptime_trace_v2");
             yaml.AppendLine("      x-greptime-hints: ttl=168h");
+            RenderDeliveryPolicy(yaml);
         }
 
         yaml.AppendLine();
         yaml.AppendLine("extensions:");
         yaml.AppendLine("  health_check:");
         yaml.AppendLine("    endpoint: 0.0.0.0:13133");
+        yaml.AppendLine("  file_storage:");
+        yaml.AppendLine("    directory: /var/lib/otelcol/queue");
+        yaml.AppendLine("    create_directory: true");
+        yaml.AppendLine("    timeout: 10s");
+        yaml.AppendLine("    compaction:");
+        yaml.AppendLine("      on_rebound: true");
         yaml.AppendLine();
         yaml.AppendLine("service:");
-        yaml.AppendLine("  extensions: [health_check]");
+        yaml.AppendLine("  extensions: [health_check, file_storage]");
+        yaml.AppendLine("  telemetry:");
+        yaml.AppendLine("    resource:");
+        yaml.AppendLine("      service.name: observatory-collector");
+        yaml.AppendLine("    metrics:");
+        yaml.AppendLine("      readers:");
+        yaml.AppendLine("        - pull:");
+        yaml.AppendLine("            exporter:");
+        yaml.AppendLine("              prometheus:");
+        yaml.AppendLine("                host: 0.0.0.0");
+        yaml.AppendLine("                port: 8888");
         yaml.AppendLine("  pipelines:");
         RenderIngressPipeline(yaml, "metrics", "routing/metrics");
         RenderIngressPipeline(yaml, "logs", "routing/logs");
@@ -105,9 +129,12 @@ public sealed partial class CollectorConfigRenderer
         foreach (var tenant in tenants)
         {
             var suffix = Suffix(tenant.StorageDatabase);
-            RenderTenantPipeline(yaml, "metrics", suffix);
-            RenderTenantPipeline(yaml, "logs", suffix);
-            RenderTenantPipeline(yaml, "traces", suffix);
+            if (!tenant.QuotaExceeded)
+            {
+                RenderTenantPipeline(yaml, "metrics", suffix);
+                RenderTenantPipeline(yaml, "logs", suffix);
+                RenderTenantPipeline(yaml, "traces", suffix, $"tail_sampling/{suffix}");
+            }
         }
 
         return yaml.ToString();
@@ -126,7 +153,10 @@ public sealed partial class CollectorConfigRenderer
             yaml.AppendLine("      - context: resource");
             yaml.AppendLine(
                 $"        condition: resource.attributes[\"tenant_id\"] == \"{tenant.TenantId}\"");
-            yaml.AppendLine($"        pipelines: [{signal}/{Suffix(tenant.StorageDatabase)}]");
+            var target = tenant.QuotaExceeded
+                ? $"{signal}/quarantine"
+                : $"{signal}/{Suffix(tenant.StorageDatabase)}";
+            yaml.AppendLine($"        pipelines: [{target}]");
         }
     }
 
@@ -145,11 +175,56 @@ public sealed partial class CollectorConfigRenderer
         yaml.AppendLine("      exporters: [file/quarantine]");
     }
 
-    private static void RenderTenantPipeline(StringBuilder yaml, string signal, string suffix)
+    private static void RenderTenantPipeline(
+        StringBuilder yaml,
+        string signal,
+        string suffix,
+        string? processor = null)
     {
         yaml.AppendLine($"    {signal}/{suffix}:");
         yaml.AppendLine($"      receivers: [routing/{signal}]");
-        yaml.AppendLine($"      exporters: [otlphttp/{signal}/{suffix}]");
+        if (processor is not null)
+        {
+            yaml.AppendLine($"      processors: [{processor}]");
+        }
+        yaml.AppendLine($"      exporters: [otlp_http/{signal}/{suffix}]");
+    }
+
+    private static void RenderTailSamplingProcessor(
+        StringBuilder yaml,
+        CollectorTenant tenant)
+    {
+        var suffix = Suffix(tenant.StorageDatabase);
+        yaml.AppendLine($"  tail_sampling/{suffix}:");
+        yaml.AppendLine("    decision_wait: 30s");
+        yaml.AppendLine("    num_traces: 50000");
+        yaml.AppendLine("    expected_new_traces_per_sec: 100");
+        yaml.AppendLine("    policies:");
+        yaml.AppendLine("      - name: errors");
+        yaml.AppendLine("        type: status_code");
+        yaml.AppendLine("        status_code:");
+        yaml.AppendLine("          status_codes: [ERROR]");
+        yaml.AppendLine("      - name: slow");
+        yaml.AppendLine("        type: latency");
+        yaml.AppendLine("        latency:");
+        yaml.AppendLine("          threshold_ms: 800");
+        yaml.AppendLine("      - name: baseline");
+        yaml.AppendLine("        type: probabilistic");
+        yaml.AppendLine("        probabilistic:");
+        yaml.AppendLine($"          sampling_percentage: {tenant.TraceSamplePercent}");
+    }
+
+    private static void RenderDeliveryPolicy(StringBuilder yaml)
+    {
+        yaml.AppendLine("    sending_queue:");
+        yaml.AppendLine("      enabled: true");
+        yaml.AppendLine("      storage: file_storage");
+        yaml.AppendLine("      queue_size: 2000");
+        yaml.AppendLine("    retry_on_failure:");
+        yaml.AppendLine("      enabled: true");
+        yaml.AppendLine("      initial_interval: 5s");
+        yaml.AppendLine("      max_interval: 30s");
+        yaml.AppendLine("      max_elapsed_time: 300s");
     }
 
     private static string Suffix(string storageDatabase) =>

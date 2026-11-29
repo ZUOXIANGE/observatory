@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Identity;
@@ -21,7 +22,10 @@ public sealed class PromqlQueryService(
     HttpClient client,
     TelemetryOptions options,
     TenantAccessService tenantAccess,
+    TenantQueryGate queryGate,
     AuditBuffer audit,
+    PlatformMetrics metrics,
+    TimeProvider clock,
     ILogger<PromqlQueryService> logger)
 {
     public async Task<OperationResult<TelemetryQueryResult>> ExecuteAsync(
@@ -47,12 +51,30 @@ public sealed class PromqlQueryService(
                 validation.Message);
         }
 
+        var queryDecision = await queryGate.TryAcquireAsync(
+            tenant.Value!.Tenant.Id,
+            tenant.Value.Tenant.MaxConcurrentQueries,
+            tenant.Value.Tenant.QueryRequestsPerSecond);
+        if (queryDecision.Lease is null)
+        {
+            metrics.QueryCompleted("promql", "rate_limited", 0);
+            return OperationResult<TelemetryQueryResult>.Failure(
+                BusinessCodes.RateLimited,
+                queryDecision.Message!);
+        }
+        using var lease = queryDecision.Lease;
+
+        var started = clock.GetTimestamp();
         var result = string.Equals(options.Driver, "Demo", StringComparison.OrdinalIgnoreCase)
             ? OperationResult<TelemetryQueryResult>.Success(DemoResult(request.Limit))
             : await QueryGreptimeAsync(
                 tenant.Value!.Tenant.StorageDatabase,
                 request,
                 cancellationToken);
+        metrics.QueryCompleted(
+            "promql",
+            result.IsSuccess ? "succeeded" : "failed",
+            clock.GetElapsedTime(started).TotalMilliseconds);
         audit.Record(user.UserId, request.TenantId, "query.promql", "telemetry",
             result.IsSuccess ? "allowed" : "rejected", Truncate(request.Query));
         return result;
