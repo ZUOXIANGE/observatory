@@ -859,7 +859,11 @@ export function LogsPage() {
               <MenuItem value={5}>5 秒</MenuItem>
               <MenuItem value={10}>10 秒</MenuItem>
               <MenuItem value={30}>30 秒</MenuItem>
-              <MenuItem value={60}>60 秒</MenuItem>
+              <MenuItem value={60}>1 分钟</MenuItem>
+              <MenuItem value={300}>5 分钟</MenuItem>
+              <MenuItem value={600}>10 分钟</MenuItem>
+              <MenuItem value={900}>15 分钟</MenuItem>
+              <MenuItem value={1800}>30 分钟</MenuItem>
             </Select>
             <Button
               variant="outlined"
