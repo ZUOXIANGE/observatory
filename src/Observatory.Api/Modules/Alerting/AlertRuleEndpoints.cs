@@ -24,7 +24,8 @@ public sealed record CreateAlertRuleRequest(
     string? NotificationChannelsJson = null,
     string? LabelsJson = null,
     int RepeatIntervalSeconds = 300,
-    bool NotifyOnResolve = true);
+    bool NotifyOnResolve = true,
+    string NoDataPolicy = "notify");
 
 public sealed record AlertRuleSummary(
     Guid Id,
@@ -48,7 +49,8 @@ public sealed record AlertRuleSummary(
     int RepeatIntervalSeconds,
     bool NotifyOnResolve,
     string NotificationChannelsJson,
-    string LabelsJson);
+    string LabelsJson,
+    string NoDataPolicy);
 
 public static class AlertRuleEndpoints
 {
@@ -58,7 +60,6 @@ public static class AlertRuleEndpoints
             "custom.sql",
             "logs.search",
             "traces.search",
-            "overview.summary",
         };
 
     private static readonly HashSet<string> AllowedSeverities =
@@ -67,10 +68,16 @@ public static class AlertRuleEndpoints
     private static readonly HashSet<string> AllowedComparisons =
         new(StringComparer.OrdinalIgnoreCase) { "gt", "gte", "lt", "lte", "eq", "neq" };
 
+    private static readonly HashSet<string> NoDataPolicies =
+        new(StringComparer.OrdinalIgnoreCase) { "ignore", "notify", "resolve" };
+
     public static RouteGroupBuilder MapAlertRuleEndpoints(this RouteGroupBuilder group)
     {
         group.MapGet("/rules", ListAsync).RequireAuthorization();
         group.MapPost("/rules", CreateAsync).RequireAuthorization();
+        group.MapPut("/rules/{ruleId:guid}", UpdateAsync).RequireAuthorization();
+        group.MapPost("/rules/{ruleId:guid}/dry-run", DryRunSavedAsync).RequireAuthorization();
+        group.MapPost("/rules/dry-run", DryRunAsync).RequireAuthorization();
         group.MapPatch("/rules/{ruleId:guid}/enabled", SetEnabledAsync).RequireAuthorization();
         group.MapDelete("/rules/{ruleId:guid}", DeleteAsync).RequireAuthorization();
         return group;
@@ -121,7 +128,8 @@ public static class AlertRuleEndpoints
                 item.RepeatIntervalSeconds,
                 item.NotifyOnResolve,
                 item.NotificationChannelsJson,
-                item.LabelsJson))
+                item.LabelsJson,
+                item.NoDataPolicy))
             .ToListAsync(cancellationToken);
         return Results.Ok(new ApiEnvelope<IReadOnlyList<AlertRuleSummary>>(
             BusinessCodes.Ok,
@@ -166,12 +174,14 @@ public static class AlertRuleEndpoints
         var labelsJson = string.IsNullOrWhiteSpace(request.LabelsJson)
             ? "{}"
             : request.LabelsJson;
+        var noDataPolicy = NormalizeNoDataPolicy(request.NoDataPolicy);
         if (name.Length is < 2 or > 200 ||
             !AllowedTemplates.Contains(request.QueryTemplateId) ||
             !AllowedSeverities.Contains(request.Severity) ||
             request.PeriodSeconds is < 15 or > 86_400 ||
             request.ForSeconds is < 0 or > 86_400 ||
             request.RepeatIntervalSeconds is < 60 or > 86_400 ||
+            !NoDataPolicies.Contains(noDataPolicy) ||
             !AllowedComparisons.Contains(comparison) ||
             !IsJsonObject(request.VariablesJson) ||
             !IsJsonArray(notificationChannelsJson) ||
@@ -234,6 +244,7 @@ public static class AlertRuleEndpoints
             ForSeconds = request.ForSeconds,
             RepeatIntervalSeconds = request.RepeatIntervalSeconds,
             NotifyOnResolve = request.NotifyOnResolve,
+            NoDataPolicy = noDataPolicy,
             State = "ok",
             NotificationChannelsJson = notificationChannelsJson,
             LabelsJson = labelsJson,
@@ -246,6 +257,181 @@ public static class AlertRuleEndpoints
             BusinessCodes.Ok,
             "ok",
             ToSummary(rule)));
+    }
+
+    private static async Task<IResult> UpdateAsync(
+        Guid ruleId,
+        CreateAlertRuleRequest request,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TenantAccessService tenantAccess,
+        PlatformDbContext db,
+        SqlGuard sqlGuard,
+        TenantTableCatalogCache tableCatalog,
+        CancellationToken cancellationToken)
+    {
+        var context = await ResolveContextAsync(
+            principal,
+            request.TenantId,
+            currentUsers,
+            tenantAccess,
+            cancellationToken);
+        if (context.Error is not null)
+        {
+            return context.Error;
+        }
+        if (!context.User!.CanWriteTenant(request.TenantId))
+        {
+            return Forbidden();
+        }
+
+        var validated = await ValidateRequestAsync(
+            request,
+            context.Tenant!.Tenant.StorageDatabase,
+            sqlGuard,
+            tableCatalog,
+            cancellationToken);
+        if (validated.Error is not null)
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                validated.Code,
+                validated.Error,
+                null));
+        }
+        var rule = await db.AlertRules.SingleOrDefaultAsync(
+            item => item.Id == ruleId && item.TenantId == request.TenantId,
+            cancellationToken);
+        if (rule is null)
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.NotFound,
+                "告警规则不存在。",
+                null));
+        }
+        if (await db.AlertRules.AnyAsync(
+                item =>
+                    item.Id != ruleId &&
+                    item.TenantId == request.TenantId &&
+                    item.Name == validated.Name,
+                cancellationToken))
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.Conflict,
+                "同名告警规则已存在。",
+                null));
+        }
+
+        rule.Name = validated.Name!;
+        rule.QueryTemplateId = request.QueryTemplateId;
+        rule.VariablesJson = request.VariablesJson;
+        rule.Severity = request.Severity.ToLowerInvariant();
+        rule.PeriodSeconds = request.PeriodSeconds;
+        rule.QuerySql = string.IsNullOrWhiteSpace(request.QuerySql)
+            ? null
+            : request.QuerySql.Trim();
+        rule.Comparison = validated.Comparison!;
+        rule.Threshold = request.Threshold;
+        rule.ForSeconds = request.ForSeconds;
+        rule.RepeatIntervalSeconds = request.RepeatIntervalSeconds;
+        rule.NotifyOnResolve = request.NotifyOnResolve;
+        rule.NoDataPolicy = validated.NoDataPolicy!;
+        rule.NotificationChannelsJson = validated.NotificationChannelsJson!;
+        rule.LabelsJson = validated.LabelsJson!;
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.Ok(new ApiEnvelope<AlertRuleSummary>(
+            BusinessCodes.Ok,
+            "ok",
+            ToSummary(rule)));
+    }
+
+    private static async Task<IResult> DryRunAsync(
+        CreateAlertRuleRequest request,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TenantAccessService tenantAccess,
+        AlertEvaluationService evaluation,
+        CancellationToken cancellationToken)
+    {
+        var context = await ResolveContextAsync(
+            principal,
+            request.TenantId,
+            currentUsers,
+            tenantAccess,
+            cancellationToken);
+        if (context.Error is not null)
+        {
+            return context.Error;
+        }
+
+        var rule = new Infrastructure.Persistence.Entities.AlertRule
+        {
+            Id = Guid.NewGuid(),
+            TenantId = request.TenantId,
+            Name = request.Name.Trim(),
+            QueryTemplateId = request.QueryTemplateId,
+            VariablesJson = request.VariablesJson,
+            Severity = request.Severity.ToLowerInvariant(),
+            PeriodSeconds = request.PeriodSeconds,
+            QuerySql = string.IsNullOrWhiteSpace(request.QuerySql)
+                ? null
+                : request.QuerySql.Trim(),
+            Comparison = request.Comparison.ToLowerInvariant(),
+            Threshold = request.Threshold,
+            ForSeconds = request.ForSeconds,
+            RepeatIntervalSeconds = request.RepeatIntervalSeconds,
+            NotifyOnResolve = request.NotifyOnResolve,
+            NoDataPolicy = NormalizeNoDataPolicy(request.NoDataPolicy),
+            NotificationChannelsJson = string.IsNullOrWhiteSpace(request.NotificationChannelsJson)
+                ? "[]"
+                : request.NotificationChannelsJson,
+            LabelsJson = string.IsNullOrWhiteSpace(request.LabelsJson)
+                ? "{}"
+                : request.LabelsJson,
+            Enabled = true,
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+        var result = await evaluation.DryRunAsync(
+            rule,
+            request.TenantId,
+            cancellationToken);
+        return Results.Ok(ApiEnvelope<AlertDryRunResult>.From(result));
+    }
+
+    private static async Task<IResult> DryRunSavedAsync(
+        Guid ruleId,
+        Guid tenantId,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TenantAccessService tenantAccess,
+        PlatformDbContext db,
+        AlertEvaluationService evaluation,
+        CancellationToken cancellationToken)
+    {
+        var context = await ResolveContextAsync(
+            principal,
+            tenantId,
+            currentUsers,
+            tenantAccess,
+            cancellationToken);
+        if (context.Error is not null)
+        {
+            return context.Error;
+        }
+
+        var rule = await db.AlertRules
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.Id == ruleId && item.TenantId == tenantId,
+                cancellationToken);
+        if (rule is null)
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.NotFound,
+                "告警规则不存在。",
+                null));
+        }
+        var result = await evaluation.DryRunAsync(rule, tenantId, cancellationToken);
+        return Results.Ok(ApiEnvelope<AlertDryRunResult>.From(result));
     }
 
     private static async Task<IResult> SetEnabledAsync(
@@ -339,6 +525,84 @@ public static class AlertRuleEndpoints
         return Results.Ok(new ApiEnvelope<object>(BusinessCodes.Ok, "ok", new { ruleId }));
     }
 
+    private static async Task<RuleValidation> ValidateRequestAsync(
+        CreateAlertRuleRequest request,
+        string storageDatabase,
+        SqlGuard sqlGuard,
+        TenantTableCatalogCache tableCatalog,
+        CancellationToken cancellationToken)
+    {
+        var name = request.Name.Trim();
+        var comparison = request.Comparison.Trim().ToLowerInvariant();
+        var notificationChannelsJson = string.IsNullOrWhiteSpace(request.NotificationChannelsJson)
+            ? "[]"
+            : request.NotificationChannelsJson;
+        var labelsJson = string.IsNullOrWhiteSpace(request.LabelsJson)
+            ? "{}"
+            : request.LabelsJson;
+        var noDataPolicy = NormalizeNoDataPolicy(request.NoDataPolicy);
+        if (name.Length is < 2 or > 200 ||
+            !AllowedTemplates.Contains(request.QueryTemplateId) ||
+            !AllowedSeverities.Contains(request.Severity) ||
+            request.PeriodSeconds is < 15 or > 86_400 ||
+            request.ForSeconds is < 0 or > 86_400 ||
+            request.RepeatIntervalSeconds is < 60 or > 86_400 ||
+            !AllowedComparisons.Contains(comparison) ||
+            !NoDataPolicies.Contains(noDataPolicy) ||
+            !IsJsonObject(request.VariablesJson) ||
+            !IsJsonArray(notificationChannelsJson) ||
+            !IsJsonObject(labelsJson))
+        {
+            return new RuleValidation(
+                BusinessCodes.InvalidRequest,
+                "告警规则参数无效。",
+                null,
+                null,
+                null,
+                null,
+                null);
+        }
+        if (!string.IsNullOrWhiteSpace(request.QuerySql))
+        {
+            var tables = await tableCatalog.GetTablesAsync(storageDatabase, cancellationToken);
+            if (!tables.IsSuccess)
+            {
+                return new RuleValidation(
+                    tables.Code,
+                    tables.Message,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+            }
+            var validation = sqlGuard.Validate(
+                request.QuerySql,
+                tables.Value!,
+                requireTimeConstraint: true);
+            if (!validation.IsAllowed)
+            {
+                return new RuleValidation(
+                    BusinessCodes.QueryRejected,
+                    validation.Reason,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+            }
+        }
+
+        return new RuleValidation(
+            BusinessCodes.Ok,
+            null,
+            name,
+            comparison,
+            notificationChannelsJson,
+            labelsJson,
+            noDataPolicy);
+    }
+
     private static async Task<(AuthenticatedUser? User, TenantAccess? Tenant, IResult? Error)>
         ResolveContextAsync(
             ClaimsPrincipal principal,
@@ -391,6 +655,17 @@ public static class AlertRuleEndpoints
         }
     }
 
+    private static string NormalizeNoDataPolicy(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? "notify"
+            : value.Trim().ToLowerInvariant();
+
+    private static IResult Forbidden() =>
+        Results.Ok(new ApiEnvelope<object>(
+            BusinessCodes.Forbidden,
+            "需要租户管理员权限。",
+            null));
+
     private static AlertRuleSummary ToSummary(
         Infrastructure.Persistence.Entities.AlertRule rule) =>
         new(
@@ -415,5 +690,15 @@ public static class AlertRuleEndpoints
             rule.RepeatIntervalSeconds,
             rule.NotifyOnResolve,
             rule.NotificationChannelsJson,
-            rule.LabelsJson);
+            rule.LabelsJson,
+            rule.NoDataPolicy);
+
+    private sealed record RuleValidation(
+        string Code,
+        string? Error,
+        string? Name,
+        string? Comparison,
+        string? NotificationChannelsJson,
+        string? LabelsJson,
+        string? NoDataPolicy);
 }

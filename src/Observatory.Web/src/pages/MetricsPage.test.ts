@@ -12,13 +12,13 @@ describe("pickDefaultMetricTable", () => {
     ).toBe("traces_span_metrics_calls_total");
   });
 
-  it("falls back to a Demo metric and then the first table", () => {
+  it("does not prefer Demo metrics and then falls back to the first table", () => {
     expect(
       pickDefaultMetricTable([
         "aspnetcore_routing_match_attempts_total",
         "demo_ad_requests_total"
       ])
-    ).toBe("demo_ad_requests_total");
+    ).toBe("aspnetcore_routing_match_attempts_total");
     expect(
       pickDefaultMetricTable([
         "aspnetcore_routing_match_attempts_total"

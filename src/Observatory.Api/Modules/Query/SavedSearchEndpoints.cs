@@ -10,25 +10,21 @@ using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Query;
 
-public sealed record SavedLogSearchDefinition(
-    string Service,
-    string Severity,
-    string SearchText,
-    int Hours,
-    string TraceId = "");
-
 public sealed record SaveSavedSearchRequest(
     Guid TenantId,
     string Name,
     string Signal,
-    SavedLogSearchDefinition Definition);
+    JsonElement Definition,
+    string Visibility = "private");
 
 public sealed record SavedSearchSummary(
     Guid Id,
     Guid TenantId,
     string Name,
     string Signal,
-    SavedLogSearchDefinition Definition,
+    JsonElement Definition,
+    string Visibility,
+    bool CanEdit,
     Guid CreatedByUserId,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
@@ -36,20 +32,10 @@ public sealed record SavedSearchSummary(
 public static class SavedSearchEndpoints
 {
     private static readonly HashSet<string> AllowedSignals =
-        new(StringComparer.OrdinalIgnoreCase) { "logs" };
+        new(StringComparer.OrdinalIgnoreCase) { "logs", "traces", "metrics" };
 
-    private static readonly HashSet<string> AllowedSeverities =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            "",
-            "error",
-            "warn",
-            "warning",
-            "info",
-            "debug",
-            "trace",
-            "fatal",
-        };
+    private static readonly HashSet<string> AllowedVisibility =
+        new(StringComparer.OrdinalIgnoreCase) { "private", "shared" };
 
     public static RouteGroupBuilder MapSavedSearchEndpoints(this RouteGroupBuilder group)
     {
@@ -81,19 +67,33 @@ public static class SavedSearchEndpoints
         }
 
         var normalizedSignal = string.IsNullOrWhiteSpace(signal)
-            ? "logs"
+            ? null
             : signal.Trim().ToLowerInvariant();
-        var rows = await db.SavedSearches
+        if (normalizedSignal is not null && !AllowedSignals.Contains(normalizedSignal))
+        {
+            return Invalid("查询信号无效。");
+        }
+
+        var query = db.SavedSearches
             .AsNoTracking()
             .Where(item =>
                 item.TenantId == context.Tenant!.Tenant.Id &&
-                item.Signal == normalizedSignal)
-            .OrderBy(item => item.Name)
+                (item.Visibility == "shared" ||
+                 item.CreatedByUserId == context.User!.UserId));
+        if (normalizedSignal is not null)
+        {
+            query = query.Where(item => item.Signal == normalizedSignal);
+        }
+
+        var rows = await query
+            .OrderBy(item => item.Signal)
+            .ThenBy(item => item.Name)
             .ToListAsync(cancellationToken);
         return Results.Ok(new ApiEnvelope<IReadOnlyList<SavedSearchSummary>>(
             BusinessCodes.Ok,
             "ok",
-            rows.Select(item => ToSummary(item)).Where(item => item is not null)
+            rows.Select(item => ToSummary(item, context.User!))
+                .Where(item => item is not null)
                 .Cast<SavedSearchSummary>()
                 .ToList()));
     }
@@ -118,32 +118,30 @@ public static class SavedSearchEndpoints
         {
             return context.Error;
         }
-        if (!context.User!.CanEditTenant(request.TenantId))
-        {
-            return Forbidden("需要租户编辑权限才能保存共享查询。");
-        }
 
         var validation = Validate(request);
         if (validation.Error is not null)
         {
-            return Results.Ok(new ApiEnvelope<object>(
-                BusinessCodes.InvalidRequest,
-                validation.Error,
-                null));
+            return Invalid(validation.Error);
         }
-        var name = validation.Name!;
-        var signalName = validation.Signal!;
-        if (await db.SavedSearches.AnyAsync(
-                item =>
-                    item.TenantId == request.TenantId &&
-                    item.Signal == signalName &&
-                    item.Name == name,
-                cancellationToken))
+        if (validation.Visibility == "shared" &&
+            !context.User!.CanEditTenant(request.TenantId))
         {
-            return Results.Ok(new ApiEnvelope<object>(
-                BusinessCodes.Conflict,
-                "同名保存查询已存在。",
-                null));
+            return Forbidden("共享查询需要租户编辑权限。");
+        }
+
+        var duplicate = await db.SavedSearches.AnyAsync(
+            item =>
+                item.TenantId == request.TenantId &&
+                item.Signal == validation.Signal &&
+                item.Name == validation.Name &&
+                (validation.Visibility == "shared"
+                    ? item.Visibility == "shared"
+                    : item.CreatedByUserId == context.User!.UserId),
+            cancellationToken);
+        if (duplicate)
+        {
+            return Conflict("同名保存查询已存在。");
         }
 
         var now = clock.GetUtcNow();
@@ -151,21 +149,27 @@ public static class SavedSearchEndpoints
         {
             Id = Guid.NewGuid(),
             TenantId = request.TenantId,
-            Name = name,
-            Signal = signalName,
-            DefinitionJson = JsonSerializer.Serialize(validation.Definition),
-            CreatedByUserId = context.User.UserId,
+            Name = validation.Name!,
+            Signal = validation.Signal!,
+            DefinitionJson = validation.Definition!.Value.GetRawText(),
+            Visibility = validation.Visibility!,
+            CreatedByUserId = context.User!.UserId,
             CreatedAt = now,
             UpdatedAt = now,
         };
         db.SavedSearches.Add(entity);
         await db.SaveChangesAsync(cancellationToken);
-        audit.Record(context.User.UserId, request.TenantId, "saved_search.create", "saved_search",
-            "allowed", entity.Id.ToString());
+        audit.Record(
+            context.User!.UserId,
+            request.TenantId,
+            "saved_search.create",
+            "saved_search",
+            "allowed",
+            entity.Id.ToString());
         return Results.Ok(new ApiEnvelope<SavedSearchSummary>(
             BusinessCodes.Ok,
             "ok",
-            ToSummary(entity)));
+            ToSummary(entity, context.User)!));
     }
 
     private static async Task<IResult> UpdateAsync(
@@ -189,57 +193,61 @@ public static class SavedSearchEndpoints
         {
             return context.Error;
         }
-        if (!context.User!.CanEditTenant(request.TenantId))
-        {
-            return Forbidden("需要租户编辑权限才能修改共享查询。");
-        }
 
         var validation = Validate(request);
         if (validation.Error is not null)
         {
-            return Results.Ok(new ApiEnvelope<object>(
-                BusinessCodes.InvalidRequest,
-                validation.Error,
-                null));
+            return Invalid(validation.Error);
         }
         var entity = await db.SavedSearches.SingleOrDefaultAsync(
             item => item.Id == savedSearchId && item.TenantId == request.TenantId,
             cancellationToken);
         if (entity is null)
         {
-            return Results.Ok(new ApiEnvelope<object>(
-                BusinessCodes.NotFound,
-                "保存查询不存在。",
-                null));
+            return NotFound();
         }
-
-        var name = validation.Name!;
-        var signalName = validation.Signal!;
-        if (await db.SavedSearches.AnyAsync(
-                item =>
-                    item.Id != savedSearchId &&
-                    item.TenantId == request.TenantId &&
-                    item.Signal == signalName &&
-                    item.Name == name,
-                cancellationToken))
+        var canEdit =
+            entity.CreatedByUserId == context.User!.UserId ||
+            context.User!.CanEditTenant(request.TenantId);
+        if (!canEdit ||
+            (validation.Visibility == "shared" &&
+             !context.User!.CanEditTenant(request.TenantId)))
         {
-            return Results.Ok(new ApiEnvelope<object>(
-                BusinessCodes.Conflict,
-                "同名保存查询已存在。",
-                null));
+            return Forbidden("无权修改该查询。");
         }
 
-        entity.Name = name;
-        entity.Signal = signalName;
-        entity.DefinitionJson = JsonSerializer.Serialize(validation.Definition);
+        var duplicate = await db.SavedSearches.AnyAsync(
+            item =>
+                item.Id != savedSearchId &&
+                item.TenantId == request.TenantId &&
+                item.Signal == validation.Signal &&
+                item.Name == validation.Name &&
+                (validation.Visibility == "shared"
+                    ? item.Visibility == "shared"
+                    : item.CreatedByUserId == context.User!.UserId),
+            cancellationToken);
+        if (duplicate)
+        {
+            return Conflict("同名保存查询已存在。");
+        }
+
+        entity.Name = validation.Name!;
+        entity.Signal = validation.Signal!;
+        entity.DefinitionJson = validation.Definition!.Value.GetRawText();
+        entity.Visibility = validation.Visibility!;
         entity.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
-        audit.Record(context.User.UserId, request.TenantId, "saved_search.update", "saved_search",
-            "allowed", entity.Id.ToString());
+        audit.Record(
+            context.User!.UserId,
+            request.TenantId,
+            "saved_search.update",
+            "saved_search",
+            "allowed",
+            entity.Id.ToString());
         return Results.Ok(new ApiEnvelope<SavedSearchSummary>(
             BusinessCodes.Ok,
             "ok",
-            ToSummary(entity)));
+            ToSummary(entity, context.User)!));
     }
 
     private static async Task<IResult> DeleteAsync(
@@ -262,80 +270,78 @@ public static class SavedSearchEndpoints
         {
             return context.Error;
         }
-        if (!context.User!.CanEditTenant(tenantId))
-        {
-            return Forbidden("需要租户编辑权限才能删除共享查询。");
-        }
+
         var entity = await db.SavedSearches.SingleOrDefaultAsync(
             item => item.Id == savedSearchId && item.TenantId == tenantId,
             cancellationToken);
         if (entity is null)
         {
-            return Results.Ok(new ApiEnvelope<object>(
-                BusinessCodes.NotFound,
-                "保存查询不存在。",
-                null));
+            return NotFound();
+        }
+        if (entity.CreatedByUserId != context.User!.UserId &&
+            !context.User!.CanEditTenant(tenantId))
+        {
+            return Forbidden("无权删除该查询。");
         }
 
         db.SavedSearches.Remove(entity);
         await db.SaveChangesAsync(cancellationToken);
-        audit.Record(context.User.UserId, tenantId, "saved_search.delete", "saved_search",
-            "allowed", entity.Id.ToString());
+        audit.Record(
+            context.User!.UserId,
+            tenantId,
+            "saved_search.delete",
+            "saved_search",
+            "allowed",
+            entity.Id.ToString());
         return Results.Ok(new ApiEnvelope<object>(
             BusinessCodes.Ok,
             "ok",
             new { savedSearchId }));
     }
 
-    private static (string? Name, string? Signal, SavedLogSearchDefinition? Definition, string? Error)
-        Validate(SaveSavedSearchRequest request)
+    private static ValidationResult Validate(SaveSavedSearchRequest request)
     {
         var name = request.Name.Trim();
         var signal = request.Signal.Trim().ToLowerInvariant();
-        var service = request.Definition.Service.Trim();
-        var severity = request.Definition.Severity.Trim().ToLowerInvariant();
-        var searchText = request.Definition.SearchText.Trim();
-        var traceId = request.Definition.TraceId.Trim();
+        var visibility = string.IsNullOrWhiteSpace(request.Visibility)
+            ? "private"
+            : request.Visibility.Trim().ToLowerInvariant();
         if (name.Length is < 2 or > 120 ||
             !AllowedSignals.Contains(signal) ||
-            service.Length > 160 ||
-            searchText.Length > 500 ||
-            traceId.Length > 64 ||
-            request.Definition.Hours is < 1 or > 720 ||
-            !AllowedSeverities.Contains(severity))
+            !AllowedVisibility.Contains(visibility) ||
+            request.Definition.ValueKind != JsonValueKind.Object ||
+            request.Definition.GetRawText().Length > 16_000)
         {
-            return (null, null, null, "保存查询参数无效。");
+            return new ValidationResult(null, null, null, null, "保存查询参数无效。");
         }
 
-        return (
+        return new ValidationResult(
             name,
             signal,
-            new SavedLogSearchDefinition(
-                service,
-                severity,
-                searchText,
-                request.Definition.Hours,
-                traceId),
+            visibility,
+            request.Definition.Clone(),
             null);
     }
 
-    private static SavedSearchSummary? ToSummary(SavedSearch entity)
+    private static SavedSearchSummary? ToSummary(
+        SavedSearch entity,
+        AuthenticatedUser user)
     {
         try
         {
-            var definition = JsonSerializer.Deserialize<SavedLogSearchDefinition>(
-                entity.DefinitionJson);
-            return definition is null
-                ? null
-                : new SavedSearchSummary(
-                    entity.Id,
-                    entity.TenantId,
-                    entity.Name,
-                    entity.Signal,
-                    definition,
-                    entity.CreatedByUserId,
-                    entity.CreatedAt,
-                    entity.UpdatedAt);
+            using var document = JsonDocument.Parse(entity.DefinitionJson);
+            return new SavedSearchSummary(
+                entity.Id,
+                entity.TenantId,
+                entity.Name,
+                entity.Signal,
+                document.RootElement.Clone(),
+                entity.Visibility,
+                entity.CreatedByUserId == user.UserId ||
+                user.CanEditTenant(entity.TenantId),
+                entity.CreatedByUserId,
+                entity.CreatedAt,
+                entity.UpdatedAt);
         }
         catch (JsonException)
         {
@@ -343,8 +349,20 @@ public static class SavedSearchEndpoints
         }
     }
 
+    private static IResult Invalid(string message) =>
+        Results.Ok(new ApiEnvelope<object>(BusinessCodes.InvalidRequest, message, null));
+
     private static IResult Forbidden(string message) =>
         Results.Ok(new ApiEnvelope<object>(BusinessCodes.Forbidden, message, null));
+
+    private static IResult Conflict(string message) =>
+        Results.Ok(new ApiEnvelope<object>(BusinessCodes.Conflict, message, null));
+
+    private static IResult NotFound() =>
+        Results.Ok(new ApiEnvelope<object>(
+            BusinessCodes.NotFound,
+            "保存查询不存在。",
+            null));
 
     private static async Task<(
         AuthenticatedUser? User,
@@ -372,4 +390,11 @@ public static class SavedSearchEndpoints
                 tenant.Message,
                 null)));
     }
+
+    private sealed record ValidationResult(
+        string? Name,
+        string? Signal,
+        string? Visibility,
+        JsonElement? Definition,
+        string? Error);
 }

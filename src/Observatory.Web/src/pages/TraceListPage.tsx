@@ -27,13 +27,20 @@ import { toQueryString } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
+import { SavedSearchBar } from "../components/SavedSearchBar";
 import type { TelemetryQueryResult } from "../types";
 import { formatDuration, formatTimestamp, timeRange } from "../utils";
 
 export function TraceListPage() {
   const { activeTenant, request } = useAuth();
   const navigate = useNavigate();
-  const [service, setService] = useState("checkout");
+  const [service, setService] = useState("");
+  const [traceId, setTraceId] = useState("");
+  const [tagSearch, setTagSearch] = useState("");
+  const [attributeKey, setAttributeKey] = useState("");
+  const [attributeValue, setAttributeValue] = useState("");
+  const [resourceKey, setResourceKey] = useState("");
+  const [resourceValue, setResourceValue] = useState("");
   const [spanName, setSpanName] = useState("");
   const [spanKind, setSpanKind] = useState("");
   const [errorOnly, setErrorOnly] = useState(false);
@@ -48,6 +55,12 @@ export function TraceListPage() {
   const queryKey = JSON.stringify([
     activeTenant?.id ?? "",
     service.trim(),
+    traceId.trim(),
+    tagSearch.trim(),
+    attributeKey.trim(),
+    attributeValue.trim(),
+    resourceKey.trim(),
+    resourceValue.trim(),
     spanName.trim(),
     spanKind,
     errorOnly,
@@ -68,6 +81,12 @@ export function TraceListPage() {
         `/api/v1/traces${toQueryString({
           tenantId: activeTenant.id,
           service: normalizedService,
+          traceId: traceId.trim() || undefined,
+          search: tagSearch.trim() || undefined,
+          attributeKey: attributeKey.trim() || undefined,
+          attributeValue: attributeValue.trim() || undefined,
+          resourceKey: resourceKey.trim() || undefined,
+          resourceValue: resourceValue.trim() || undefined,
           spanName: spanName.trim(),
           spanKind,
           errorOnly: errorOnly ? "true" : undefined,
@@ -89,11 +108,17 @@ export function TraceListPage() {
     errorOnly,
     hours,
     minDurationMs,
+    attributeKey,
+    attributeValue,
     queryKey,
     request,
+    resourceKey,
+    resourceValue,
+    tagSearch,
     service,
     spanKind,
-    spanName
+    spanName,
+    traceId
   ]);
 
   useEffect(() => {
@@ -150,17 +175,51 @@ export function TraceListPage() {
       <PageHeader
         eyebrow="DISTRIBUTED TRACES"
         title="链路"
-        description={`${activeTenant?.name ?? "未选择租户"} · 匹配 Span 列表`}
+        description={`${activeTenant?.name ?? "未选择租户"} · 按 Root Span 聚合的 Trace 列表`}
         actions={
-          <Tooltip title="重新查询">
-            <IconButton
-              aria-label="重新查询"
-              onClick={() => setRefreshKey((value) => value + 1)}
-              sx={{ border: "1px solid", borderColor: "divider", bgcolor: "background.paper" }}
-            >
-              <RefreshCw size={18} />
-            </IconButton>
-          </Tooltip>
+          <>
+            <SavedSearchBar
+              signal="traces"
+              buildDefinition={() => ({
+                service,
+                traceId,
+                search: tagSearch,
+                attributeKey,
+                attributeValue,
+                resourceKey,
+                resourceValue,
+                spanName,
+                spanKind,
+                errorOnly,
+                minDurationMs: Number(minDurationMs) || 0,
+                hours
+              })}
+              onApply={(definition) => {
+                setService(String(definition.service ?? ""));
+                setTraceId(String(definition.traceId ?? ""));
+                setTagSearch(String(definition.search ?? ""));
+                setAttributeKey(String(definition.attributeKey ?? ""));
+                setAttributeValue(String(definition.attributeValue ?? ""));
+                setResourceKey(String(definition.resourceKey ?? ""));
+                setResourceValue(String(definition.resourceValue ?? ""));
+                setSpanName(String(definition.spanName ?? ""));
+                setSpanKind(String(definition.spanKind ?? ""));
+                setErrorOnly(Boolean(definition.errorOnly));
+                setMinDurationMs(String(definition.minDurationMs ?? 0));
+                setHours(Number(definition.hours ?? 1));
+                setRefreshKey((value) => value + 1);
+              }}
+            />
+            <Tooltip title="重新查询">
+              <IconButton
+                aria-label="重新查询"
+                onClick={() => setRefreshKey((value) => value + 1)}
+                sx={{ border: "1px solid", borderColor: "divider", bgcolor: "background.paper" }}
+              >
+                <RefreshCw size={18} />
+              </IconButton>
+            </Tooltip>
+          </>
         }
       />
 
@@ -169,10 +228,6 @@ export function TraceListPage() {
         variant="outlined"
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
-          if (!service.trim()) {
-            setError("请输入服务名。");
-            return;
-          }
           setRefreshKey((value) => value + 1);
         }}
         sx={{ p: 1.5, borderColor: "divider", mb: 2 }}
@@ -181,6 +236,8 @@ export function TraceListPage() {
           direction={{ xs: "column", md: "row" }}
           spacing={1.25}
           alignItems={{ xs: "stretch", md: "center" }}
+          flexWrap="wrap"
+          useFlexGap
         >
           <Autocomplete
             freeSolo
@@ -209,6 +266,21 @@ export function TraceListPage() {
             value={spanName}
             onChange={(event) => setSpanName(event.target.value)}
             sx={{ minWidth: { md: 200 } }}
+          />
+          <TextField
+            label="Trace ID"
+            size="small"
+            value={traceId}
+            onChange={(event) => setTraceId(event.target.value)}
+            sx={{ minWidth: { md: 220 } }}
+            inputProps={{ style: { fontFamily: "monospace" } }}
+          />
+          <TextField
+            label="标签或 Span 文本"
+            size="small"
+            value={tagSearch}
+            onChange={(event) => setTagSearch(event.target.value)}
+            sx={{ minWidth: { md: 190 } }}
           />
           <Select
             size="small"
@@ -245,6 +317,34 @@ export function TraceListPage() {
             onChange={(event) => setMinDurationMs(event.target.value)}
             sx={{ minWidth: 160 }}
           />
+          <TextField
+            label="属性字段"
+            size="small"
+            value={attributeKey}
+            onChange={(event) => setAttributeKey(event.target.value)}
+            sx={{ minWidth: 150 }}
+          />
+          <TextField
+            label="属性值"
+            size="small"
+            value={attributeValue}
+            onChange={(event) => setAttributeValue(event.target.value)}
+            sx={{ minWidth: 140 }}
+          />
+          <TextField
+            label="资源字段"
+            size="small"
+            value={resourceKey}
+            onChange={(event) => setResourceKey(event.target.value)}
+            sx={{ minWidth: 150 }}
+          />
+          <TextField
+            label="资源值"
+            size="small"
+            value={resourceValue}
+            onChange={(event) => setResourceValue(event.target.value)}
+            sx={{ minWidth: 140 }}
+          />
           <FormControlLabel
             control={
               <Checkbox
@@ -273,6 +373,12 @@ export function TraceListPage() {
             startIcon={<RotateCcw size={16} />}
             onClick={() => {
               setService("");
+              setTraceId("");
+              setTagSearch("");
+              setAttributeKey("");
+              setAttributeValue("");
+              setResourceKey("");
+              setResourceValue("");
               setSpanName("");
               setSpanKind("");
               setErrorOnly(false);
@@ -289,7 +395,7 @@ export function TraceListPage() {
             type="submit"
             variant="contained"
             startIcon={<Search size={17} />}
-            disabled={loading || !service.trim()}
+            disabled={loading}
           >
             查询
           </Button>
@@ -326,17 +432,20 @@ export function TraceListPage() {
               <TableHead>
                 <TableRow>
                   <TableCell>时间</TableCell>
-                  <TableCell>匹配 Span</TableCell>
-                  <TableCell>服务</TableCell>
-                  <TableCell>状态</TableCell>
-                  <TableCell align="right">耗时</TableCell>
+                  <TableCell>Root Span</TableCell>
+                  <TableCell>入口服务</TableCell>
+                  <TableCell>Trace 状态</TableCell>
+                  <TableCell align="right">Span / 服务</TableCell>
+                  <TableCell align="right">Trace 耗时</TableCell>
                   <TableCell>Trace ID</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {result?.rows.map((row, index) => {
                   const traceId = String(row.trace_id ?? "");
-                  const isError = String(row.status_code ?? "").toUpperCase() === "ERROR";
+                  const isError =
+                    Number(row.error_count ?? 0) > 0 ||
+                    String(row.status_code ?? "").toUpperCase() === "ERROR";
                   return (
                     <TableRow
                       key={`${traceId}-${index}`}
@@ -363,6 +472,9 @@ export function TraceListPage() {
                           color={isError ? "error" : "success"}
                           label={String(row.status_code ?? "UNSET")}
                         />
+                      </TableCell>
+                      <TableCell align="right">
+                        {Number(row.span_count ?? 0)} / {Number(row.service_count ?? 0)}
                       </TableCell>
                       <TableCell align="right" sx={{ fontWeight: 700 }}>
                         {formatDuration(Number(row.duration_nano ?? 0) / 1_000_000)}

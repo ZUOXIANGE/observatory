@@ -55,6 +55,50 @@ export type TelemetryQueryResult = {
   notice?: string | null;
 };
 
+export type SavedSearch = {
+  id: string;
+  tenantId: string;
+  name: string;
+  signal: "logs" | "traces" | "metrics";
+  definition: Record<string, unknown>;
+  visibility: "private" | "shared";
+  canEdit: boolean;
+  createdByUserId: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type LogAttributeValue = {
+  value: string;
+  count: number;
+};
+
+export type LogAttributeFacet = {
+  key: string;
+  values: LogAttributeValue[];
+};
+
+export type MetricCatalogItem = {
+  table: string;
+  name: string;
+  group: string;
+  type: "counter" | "histogram" | "gauge";
+  unit: string;
+  promqlHint: string;
+};
+
+export type MetricMetadata = {
+  metric: MetricCatalogItem;
+  columns: string[];
+  tagKeys: string[];
+  suggestedQueries: string[];
+};
+
+export type MetricTagValue = {
+  value: string;
+  count: number;
+};
+
 export type TraceSpan = {
   traceId: string;
   spanId: string;

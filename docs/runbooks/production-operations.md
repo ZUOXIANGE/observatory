@@ -94,7 +94,10 @@ IDs before switching traffic.
 ## Telemetry backup
 
 GreptimeDB data is stored in object storage. Enable bucket versioning or
-provider snapshots. Data objects are not sufficient by themselves:
+provider snapshots. The disposable Kubernetes drill uses RustFS as the
+S3-compatible backend; production may use any S3-compatible service that
+provides equivalent durability and snapshot semantics. Data objects are not
+sufficient by themselves:
 
 - A clustered deployment must snapshot the configured metadata service
   (`metasrv` or external etcd) according to the pinned Operator and GreptimeDB
@@ -108,6 +111,14 @@ Freeze application writes or use a storage snapshot that makes the data,
 metadata, and WAL boundary consistent. Flush active tables before taking the
 copy. A data-bucket copy without the matching metadata snapshot can start a new
 GreptimeDB instance but will not expose the original databases.
+
+For the verified RustFS topology, the recovery set is the data bucket
+`observatory-greptime`, the copied bucket
+`observatory-greptime-restored`, and the metadata archive in
+`observatory-greptime-backups`. Copy the bucket through the S3 API rather than
+reading RustFS's local volume, so the procedure remains portable across
+object-store implementations. The archive and data copy must be taken at the
+same write-freeze boundary.
 
 Restore drill:
 
@@ -124,10 +135,13 @@ tenant can query all three signal types and alert evaluation succeeds against
 the restored data.
 
 The repository includes a repeatable local drill in
-`deploy/testing/kubernetes`. The kind result validates the procedure and its
-metadata dependency, but it does not replace a target-environment restore.
-Record the measured RPO, RTO, restored tenant IDs, and query evidence. Do not
-treat a successful `helm lint`, `helm template`, or bucket-only startup as a
+`deploy/testing/kubernetes`. The RustFS kind result copied `7` objects per data
+bucket with a `7,859` byte metadata archive, brought the restored Pod to Ready
+in `10.999 s`, and passed the probe query after `31.681 s`; the latter interval
+includes manual polling. This validates the procedure and its metadata
+dependency, but it does not replace a target-environment restore. Record the
+measured RPO, RTO, restored tenant IDs, and query evidence. Do not treat a
+successful `helm lint`, `helm template`, or bucket-only startup as a
 disaster-recovery drill.
 
 ## Failure drills

@@ -63,7 +63,12 @@ public sealed record NotificationDeliverySummary(
     string? ChannelName,
     string Status,
     string? Error,
-    DateTimeOffset AttemptedAt);
+    int AttemptCount,
+    DateTimeOffset AttemptedAt,
+    DateTimeOffset? NextAttemptAt,
+    DateTimeOffset? DeliveredAt,
+    DateTimeOffset? DeadLetteredAt,
+    Guid? GroupedIntoDeliveryId);
 
 public static class AlertOperationsEndpoints
 {
@@ -208,7 +213,12 @@ public static class AlertOperationsEndpoints
                     channel == null ? null : channel.Name,
                     delivery.Status,
                     delivery.Error,
-                    delivery.AttemptedAt))
+                    delivery.AttemptCount,
+                    delivery.AttemptedAt,
+                    delivery.NextAttemptAt,
+                    delivery.DeliveredAt,
+                    delivery.DeadLetteredAt,
+                    delivery.GroupedIntoDeliveryId))
             .Take(take)
             .ToListAsync(cancellationToken);
         return Results.Ok(new ApiEnvelope<IReadOnlyList<NotificationDeliverySummary>>(

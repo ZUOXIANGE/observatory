@@ -35,7 +35,9 @@ import {
 import {
   ArrowLeft,
   Download,
+  FileJson,
   GripVertical,
+  History,
   Pencil,
   Plus,
   RefreshCw,
@@ -86,6 +88,21 @@ type DashboardDetail = {
   updatedAt: string;
 };
 
+type DashboardVersion = {
+  version: number;
+  name: string;
+  createdByUserId: string;
+  changeSummary: string | null;
+  createdAt: string;
+};
+
+type DashboardDiffLine = {
+  kind: "context" | "added" | "removed";
+  oldLine: number | null;
+  newLine: number | null;
+  text: string;
+};
+
 type ResizeState = {
   id: string;
   startX: number;
@@ -112,6 +129,11 @@ export function DashboardEditorPage() {
   const [draggedId, setDraggedId] = useState("");
   const [editingPanel, setEditingPanel] = useState<DashboardPanel | null>(null);
   const [panelDialog, setPanelDialog] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [versions, setVersions] = useState<DashboardVersion[]>([]);
+  const [diffLines, setDiffLines] = useState<DashboardDiffLine[]>([]);
+  const [jsonOpen, setJsonOpen] = useState(false);
+  const [jsonText, setJsonText] = useState("");
   const [resize, setResize] = useState<ResizeState | null>(null);
   const panelsRef = useRef(panels);
   panelsRef.current = panels;
@@ -189,7 +211,9 @@ export function DashboardEditorPage() {
         body: JSON.stringify({
           tenantId: activeTenant.id,
           name,
-          definitionJson: JSON.stringify(buildDefinition(panels, service, hours, folder)),
+          definitionJson: JSON.stringify(
+            buildDefinition(panels, service, hours, folder, name)
+          ),
           expectedVersion: dashboard.version
         })
       });
@@ -203,6 +227,79 @@ export function DashboardEditorPage() {
       setError(exception instanceof Error ? exception.message : "仪表盘保存失败。");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const openHistory = async () => {
+    if (!activeTenant || !dashboard) {
+      return;
+    }
+    setHistoryOpen(true);
+    setError("");
+    try {
+      const rows = await request<DashboardVersion[]>(
+        `/api/v1/dashboards/${dashboard.id}/versions?tenantId=${activeTenant.id}`
+      );
+      setVersions(rows);
+      if (rows.length >= 2) {
+        const fromVersion = rows[1].version;
+        const toVersion = rows[0].version;
+        setDiffLines(
+          await request<DashboardDiffLine[]>(
+            `/api/v1/dashboards/${dashboard.id}/diff?tenantId=${activeTenant.id}&from=${fromVersion}&to=${toVersion}`
+          )
+        );
+      } else {
+        setDiffLines([]);
+      }
+    } catch (exception) {
+      setError(
+        exception instanceof Error ? exception.message : "版本历史加载失败。"
+      );
+    }
+  };
+
+  const showDiff = async (fromVersion: number, toVersion: number) => {
+    if (!activeTenant || !dashboard) {
+      return;
+    }
+    setDiffLines(
+      await request<DashboardDiffLine[]>(
+        `/api/v1/dashboards/${dashboard.id}/diff?tenantId=${activeTenant.id}&from=${fromVersion}&to=${toVersion}`
+      )
+    );
+  };
+
+  const rollback = async (version: number) => {
+    if (!activeTenant || !dashboard) {
+      return;
+    }
+    const updated = await request<DashboardDetail>(
+      `/api/v1/dashboards/${dashboard.id}/rollback/${version}?tenantId=${activeTenant.id}`,
+      { method: "POST" }
+    );
+    const parsed = parseDefinition(updated.definitionJson);
+    setDashboard(updated);
+    setName(updated.name);
+    setFolder(parsed.folder);
+    setPanels(parsed.panels);
+    setHistoryOpen(false);
+    setNotice(`已回滚并保存为 v${updated.version}`);
+  };
+
+  const importPersesJson = () => {
+    try {
+      const parsed = parseDefinition(jsonText);
+      const document = JSON.parse(jsonText) as {
+        metadata?: { name?: string; labels?: Record<string, string> };
+      };
+      setName(document.metadata?.name || name);
+      setFolder(parsed.folder);
+      setPanels(parsed.panels);
+      setJsonOpen(false);
+      setNotice(`已导入 ${parsed.panels.length} 个 Perses 面板，保存后生效。`);
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "Perses JSON 无效。");
     }
   };
 
@@ -287,6 +384,34 @@ ORDER BY timestamp`;
           返回仪表盘
         </Button>
         <Stack direction="row" spacing={1}>
+          <Button
+            variant="outlined"
+            startIcon={<FileJson size={16} />}
+            onClick={() => {
+              setJsonText(
+                JSON.stringify(
+                  buildDefinition(panels, service, hours, folder, name),
+                  null,
+                  2
+                )
+              );
+              setJsonOpen(true);
+            }}
+          >
+            导入 JSON
+          </Button>
+          <Tooltip title="版本历史">
+            <span>
+              <IconButton
+                aria-label="版本历史"
+                disabled={!dashboard}
+                onClick={() => void openHistory()}
+                sx={{ border: "1px solid", borderColor: "divider" }}
+              >
+                <History size={16} />
+              </IconButton>
+            </span>
+          </Tooltip>
           <Tooltip title="刷新面板">
             <IconButton
               aria-label="刷新面板"
@@ -300,7 +425,10 @@ ORDER BY timestamp`;
             variant="outlined"
             startIcon={<Download size={16} />}
             onClick={() =>
-              exportDashboard(name, buildDefinition(panels, service, hours, folder))
+              exportDashboard(
+                name,
+                buildDefinition(panels, service, hours, folder, name)
+              )
             }
           >
             导出
@@ -503,6 +631,124 @@ ORDER BY timestamp`;
           )}
         </Box>
       )}
+
+      <Dialog
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        fullWidth
+        maxWidth="lg"
+      >
+        <DialogTitle>版本历史与差异</DialogTitle>
+        <DialogContent dividers>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", md: "260px minmax(0, 1fr)" },
+              gap: 2
+            }}
+          >
+            <Stack spacing={0.75}>
+              {versions.map((version, index) => (
+                <Stack
+                  key={version.version}
+                  direction="row"
+                  spacing={1}
+                  alignItems="center"
+                >
+                  <Button
+                    fullWidth
+                    variant={index === 0 ? "contained" : "outlined"}
+                    onClick={() => {
+                      if (index < versions.length - 1) {
+                        void showDiff(
+                          versions[index + 1].version,
+                          version.version
+                        );
+                      }
+                    }}
+                    sx={{ justifyContent: "space-between" }}
+                  >
+                    <span>v{version.version}</span>
+                    <Typography variant="caption" noWrap>
+                      {version.name}
+                    </Typography>
+                  </Button>
+                  {index > 0 && (
+                    <Button
+                      size="small"
+                      onClick={() => void rollback(version.version)}
+                    >
+                      回滚
+                    </Button>
+                  )}
+                </Stack>
+              ))}
+            </Stack>
+            <Box
+              component="pre"
+              sx={{
+                m: 0,
+                p: 1.5,
+                minHeight: 320,
+                maxHeight: 520,
+                overflow: "auto",
+                bgcolor: "#f3f0e8",
+                borderRadius: 1,
+                fontFamily: "monospace",
+                fontSize: 12
+              }}
+            >
+              {diffLines.map((line, index) => (
+                <Box
+                  key={`${line.kind}-${index}`}
+                  component="span"
+                  sx={{
+                    display: "block",
+                    color:
+                      line.kind === "added"
+                        ? "success.dark"
+                        : line.kind === "removed"
+                          ? "error.dark"
+                          : "text.secondary"
+                  }}
+                >
+                  {line.kind === "added" ? "+" : line.kind === "removed" ? "-" : " "}
+                  {line.text}
+                </Box>
+              ))}
+            </Box>
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setHistoryOpen(false)}>关闭</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={jsonOpen}
+        onClose={() => setJsonOpen(false)}
+        fullWidth
+        maxWidth="md"
+      >
+        <DialogTitle>导入 Perses Dashboard JSON</DialogTitle>
+        <DialogContent>
+          <TextField
+            value={jsonText}
+            onChange={(event) => setJsonText(event.target.value)}
+            multiline
+            minRows={18}
+            fullWidth
+            sx={{ mt: 1 }}
+            inputProps={{ style: { fontFamily: "monospace", fontSize: 12 } }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setJsonOpen(false)}>取消</Button>
+          <Button variant="contained" onClick={importPersesJson}>
+            导入
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <PanelDialog
         open={panelDialog}
@@ -1033,13 +1279,20 @@ export function buildDefinition(
   panels: DashboardPanel[],
   service: string,
   hours: number,
-  folder: string
+  folder: string,
+  name = "observatory-dashboard"
 ) {
+  const resourceName =
+    name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "observatory-dashboard";
   return {
     apiVersion: "perses.dev/v1alpha1",
     kind: "Dashboard",
     metadata: {
-      name: "observatory-dashboard",
+      name: resourceName,
       labels: {
         "observatory.dashboard.editor": "true",
         ...(folder.trim() ? { "observatory.folder": folder.trim() } : {})

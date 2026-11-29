@@ -10,9 +10,11 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<RoleBinding> RoleBindings => Set<RoleBinding>();
     public DbSet<RefreshSession> RefreshSessions => Set<RefreshSession>();
     public DbSet<Dashboard> Dashboards => Set<Dashboard>();
+    public DbSet<DashboardVersion> DashboardVersions => Set<DashboardVersion>();
     public DbSet<AlertRule> AlertRules => Set<AlertRule>();
     public DbSet<Incident> Incidents => Set<Incident>();
     public DbSet<IncidentEvent> IncidentEvents => Set<IncidentEvent>();
+    public DbSet<IncidentWatcher> IncidentWatchers => Set<IncidentWatcher>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<AccessGroup> AccessGroups => Set<AccessGroup>();
     public DbSet<AccessGroupMember> AccessGroupMembers => Set<AccessGroupMember>();
@@ -97,6 +99,20 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<DashboardVersion>(entity =>
+        {
+            entity.ToTable("dashboard_versions");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Name).HasMaxLength(200).IsRequired();
+            entity.Property(item => item.DefinitionJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(item => item.ChangeSummary).HasMaxLength(500);
+            entity.HasIndex(item => new { item.DashboardId, item.Version }).IsUnique();
+            entity.HasOne<Dashboard>().WithMany()
+                .HasForeignKey(item => item.DashboardId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<AlertRule>(entity =>
         {
             entity.ToTable("alert_rules");
@@ -109,6 +125,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.Property(item => item.QuerySql).HasMaxLength(20_000);
             entity.Property(item => item.Comparison).HasMaxLength(10).IsRequired();
             entity.Property(item => item.State).HasMaxLength(30).IsRequired();
+            entity.Property(item => item.NoDataPolicy).HasMaxLength(20).IsRequired();
             entity.Property(item => item.LastError).HasMaxLength(1000);
             entity.Property(item => item.NotificationChannelsJson).HasColumnType("jsonb").IsRequired();
             entity.Property(item => item.LabelsJson).HasColumnType("jsonb").IsRequired();
@@ -125,10 +142,15 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.Property(item => item.Title).HasMaxLength(200).IsRequired();
             entity.Property(item => item.Description).HasMaxLength(8000);
             entity.Property(item => item.Severity).HasMaxLength(20).IsRequired();
+            entity.Property(item => item.Priority).HasMaxLength(5).IsRequired();
             entity.Property(item => item.Status).HasMaxLength(30).IsRequired();
             entity.Property(item => item.Source).HasMaxLength(30).IsRequired();
             entity.Property(item => item.LabelsJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(item => item.ClosedReason).HasMaxLength(2000);
+            entity.Property(item => item.Postmortem).HasMaxLength(20_000);
             entity.HasIndex(item => new { item.TenantId, item.Status, item.UpdatedAt });
+            entity.HasIndex(item => new { item.TenantId, item.AssigneeUserId, item.Status });
+            entity.HasIndex(item => item.MergedIntoIncidentId);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
@@ -143,6 +165,19 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.HasIndex(item => new { item.IncidentId, item.CreatedAt });
             entity.HasOne<Incident>().WithMany(item => item.Events)
                 .HasForeignKey(item => item.IncidentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IncidentWatcher>(entity =>
+        {
+            entity.ToTable("incident_watchers");
+            entity.HasKey(item => new { item.IncidentId, item.UserId });
+            entity.HasIndex(item => item.UserId);
+            entity.HasOne<Incident>().WithMany(item => item.Watchers)
+                .HasForeignKey(item => item.IncidentId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<UserAccount>().WithMany()
+                .HasForeignKey(item => item.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ApiToken>(entity =>
@@ -231,7 +266,11 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.Property(item => item.Id).ValueGeneratedNever();
             entity.Property(item => item.Status).HasMaxLength(30).IsRequired();
             entity.Property(item => item.Error).HasMaxLength(1000);
+            entity.Property(item => item.PayloadJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(item => item.GroupKey).HasMaxLength(200);
             entity.HasIndex(item => new { item.TenantId, item.AttemptedAt });
+            entity.HasIndex(item => new { item.Status, item.NextAttemptAt });
+            entity.HasIndex(item => new { item.GroupKey, item.ChannelId, item.Status });
             entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<AlertInstance>().WithMany().HasForeignKey(item => item.AlertInstanceId)
@@ -288,8 +327,10 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.Property(item => item.Id).ValueGeneratedNever();
             entity.Property(item => item.Name).HasMaxLength(120).IsRequired();
             entity.Property(item => item.Signal).HasMaxLength(20).IsRequired();
+            entity.Property(item => item.Visibility).HasMaxLength(20).IsRequired();
             entity.Property(item => item.DefinitionJson).HasColumnType("jsonb").IsRequired();
-            entity.HasIndex(item => new { item.TenantId, item.Signal, item.Name }).IsUnique();
+            entity.HasIndex(item => new { item.TenantId, item.Signal, item.Name });
+            entity.HasIndex(item => new { item.CreatedByUserId, item.Visibility });
             entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId)
                 .OnDelete(DeleteBehavior.Cascade);
         });

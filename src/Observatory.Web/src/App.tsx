@@ -65,7 +65,7 @@ export function App() {
           <Route path="/" element={<OverviewPage />} />
           <Route path="/logs" element={<LogsPage />} />
           <Route path="/explore" element={<ExplorePage />} />
-          <Route path="/metrics" element={<MetricsPage />} />
+            <Route path="/metrics-explorer" element={<MetricsPage />} />
           <Route path="/streams" element={<StreamsPage />} />
           <Route path="/traces" element={<TraceListPage />} />
           <Route path="/service-graph" element={<ServiceGraphPage />} />

@@ -31,3 +31,4 @@
 
 - [OpenTelemetry Demo 端到端验证](validation/opentelemetry-demo/README.md)
 - [生产加固 1-10 验证记录](validation/production-hardening.md)
+- [产品完整度 12-19 验证记录](validation/product-completeness.md)

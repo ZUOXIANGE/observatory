@@ -39,7 +39,7 @@ import { useAuth } from "../auth/AuthProvider";
 const navigation = [
   { to: "/", label: "总览", icon: Gauge, end: true },
   { to: "/logs", label: "日志检索", icon: ScrollText },
-  { to: "/metrics", label: "指标", icon: ChartNoAxesCombined },
+  { to: "/metrics-explorer", label: "指标", icon: ChartNoAxesCombined },
   { to: "/traces", label: "链路", icon: Waypoints },
   { to: "/service-graph", label: "服务图", icon: Network },
   { to: "/streams", label: "数据流", icon: Database },

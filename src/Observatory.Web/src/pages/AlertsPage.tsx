@@ -31,7 +31,9 @@ import {
 import {
   BellPlus,
   BellRing,
+  FlaskConical,
   History,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -68,6 +70,7 @@ type AlertRule = {
   notifyOnResolve: boolean;
   notificationChannelsJson: string;
   labelsJson: string;
+  noDataPolicy: "ignore" | "notify" | "resolve";
 };
 
 type AlertInstance = {
@@ -113,7 +116,19 @@ type NotificationDelivery = {
   channelName: string | null;
   status: string;
   error: string | null;
+  attemptCount: number;
   attemptedAt: string;
+  nextAttemptAt: string | null;
+  deliveredAt: string | null;
+  deadLetteredAt: string | null;
+  groupedIntoDeliveryId: string | null;
+};
+
+type AlertDryRunResult = {
+  value: number | null;
+  condition: boolean;
+  sql: string;
+  evaluatedAt: string;
 };
 
 export function AlertsPage() {
@@ -127,6 +142,7 @@ export function AlertsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [ruleDialog, setRuleDialog] = useState(false);
+  const [editingRule, setEditingRule] = useState<AlertRule | null>(null);
   const [channelDialog, setChannelDialog] = useState(false);
   const [silenceDialog, setSilenceDialog] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -276,7 +292,10 @@ export function AlertsPage() {
             <Button
               variant="contained"
               startIcon={<BellPlus size={17} />}
-              onClick={() => setRuleDialog(true)}
+              onClick={() => {
+                setEditingRule(null);
+                setRuleDialog(true);
+              }}
             >
               新建规则
             </Button>
@@ -325,6 +344,10 @@ export function AlertsPage() {
             rules={rules}
             onToggle={(rule) => void toggleRule(rule)}
             onEvaluate={(rule) => void evaluate(rule)}
+            onEdit={(rule) => {
+              setEditingRule(rule);
+              setRuleDialog(true);
+            }}
             onDelete={(rule) => void deleteRule(rule)}
           />
         )}
@@ -349,10 +372,15 @@ export function AlertsPage() {
 
       <CreateRuleDialog
         open={ruleDialog}
+        rule={editingRule}
         channels={channels}
-        onClose={() => setRuleDialog(false)}
+        onClose={() => {
+          setRuleDialog(false);
+          setEditingRule(null);
+        }}
         onCreated={() => {
           setRuleDialog(false);
+          setEditingRule(null);
           setRefreshKey((value) => value + 1);
         }}
       />
@@ -381,11 +409,13 @@ function RulesTable({
   rules,
   onToggle,
   onEvaluate,
+  onEdit,
   onDelete
 }: {
   rules: AlertRule[];
   onToggle: (rule: AlertRule) => void;
   onEvaluate: (rule: AlertRule) => void;
+  onEdit: (rule: AlertRule) => void;
   onDelete: (rule: AlertRule) => void;
 }) {
   if (!rules.length) {
@@ -458,6 +488,11 @@ function RulesTable({
                 <Tooltip title="立即评估">
                   <IconButton size="small" onClick={() => onEvaluate(rule)} aria-label="立即评估">
                     <Play size={16} />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="编辑规则">
+                  <IconButton size="small" onClick={() => onEdit(rule)} aria-label="编辑规则">
+                    <Pencil size={16} />
                   </IconButton>
                 </Tooltip>
                 <Button
@@ -646,6 +681,8 @@ function ChannelsWorkspace({
                 <TableCell>规则</TableCell>
                 <TableCell>渠道</TableCell>
                 <TableCell>状态</TableCell>
+                <TableCell>尝试</TableCell>
+                <TableCell>下次重试 / 分组</TableCell>
                 <TableCell>错误</TableCell>
               </TableRow>
             </TableHead>
@@ -662,12 +699,23 @@ function ChannelsWorkspace({
                       color={
                         delivery.status === "sent"
                           ? "success"
-                          : delivery.status === "failed"
+                          : delivery.status === "failed" ||
+                              delivery.status === "dead_letter"
                             ? "error"
+                            : delivery.status === "grouped"
+                              ? "info"
                             : "default"
                       }
                       label={delivery.status.toUpperCase()}
                     />
+                  </TableCell>
+                  <TableCell>{delivery.attemptCount}</TableCell>
+                  <TableCell>
+                    {delivery.nextAttemptAt
+                      ? formatTimestamp(delivery.nextAttemptAt)
+                      : delivery.groupedIntoDeliveryId
+                        ? `并入 ${delivery.groupedIntoDeliveryId.slice(0, 8)}`
+                        : "—"}
                   </TableCell>
                   <TableCell sx={{ maxWidth: 320 }}>{delivery.error ?? "—"}</TableCell>
                 </TableRow>
@@ -751,11 +799,13 @@ function SilencesWorkspace({
 
 function CreateRuleDialog({
   open,
+  rule,
   channels,
   onClose,
   onCreated
 }: {
   open: boolean;
+  rule: AlertRule | null;
   channels: NotificationChannel[];
   onClose: () => void;
   onCreated: () => void;
@@ -767,6 +817,8 @@ function CreateRuleDialog({
   const [forSeconds, setForSeconds] = useState("0");
   const [repeatInterval, setRepeatInterval] = useState("300");
   const [notifyOnResolve, setNotifyOnResolve] = useState(true);
+  const [noDataPolicy, setNoDataPolicy] =
+    useState<"ignore" | "notify" | "resolve">("notify");
   const [comparison, setComparison] = useState("gt");
   const [threshold, setThreshold] = useState("0");
   const [querySql, setQuerySql] = useState(
@@ -778,6 +830,57 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
   const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [dryRunning, setDryRunning] = useState(false);
+  const [dryRunResult, setDryRunResult] = useState<AlertDryRunResult | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    setName(rule?.name ?? "");
+    setSeverity(rule?.severity ?? "critical");
+    setPeriod(String(rule?.periodSeconds ?? 60));
+    setForSeconds(String(rule?.forSeconds ?? 0));
+    setRepeatInterval(String(rule?.repeatIntervalSeconds ?? 300));
+    setNotifyOnResolve(rule?.notifyOnResolve ?? true);
+    setNoDataPolicy(rule?.noDataPolicy ?? "notify");
+    setComparison(rule?.comparison ?? "gt");
+    setThreshold(String(rule?.threshold ?? 0));
+    setQuerySql(
+      rule?.querySql ??
+        `SELECT COUNT(*) AS value
+FROM opentelemetry_logs
+WHERE timestamp >= now() - INTERVAL '10 minute'
+  AND severity_text = 'error'`
+    );
+    try {
+      setSelectedChannels(
+        rule ? (JSON.parse(rule.notificationChannelsJson) as string[]) : []
+      );
+    } catch {
+      setSelectedChannels([]);
+    }
+    setError("");
+    setDryRunResult(null);
+  }, [open, rule]);
+
+  const payload = () => ({
+    tenantId: activeTenant!.id,
+    name,
+    queryTemplateId: rule?.queryTemplateId ?? "custom.sql",
+    variablesJson: rule?.variablesJson ?? "{}",
+    severity,
+    periodSeconds: Number(period),
+    querySql,
+    comparison,
+    threshold: Number(threshold),
+    forSeconds: Number(forSeconds),
+    repeatIntervalSeconds: Number(repeatInterval),
+    notifyOnResolve,
+    noDataPolicy,
+    notificationChannelsJson: JSON.stringify(selectedChannels),
+    labelsJson: rule?.labelsJson ?? "{}"
+  });
 
   const submit = async () => {
     if (!activeTenant) {
@@ -786,26 +889,14 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
     setSaving(true);
     setError("");
     try {
-      await request<AlertRule>("/api/v1/alerts/rules", {
-        method: "POST",
-        body: JSON.stringify({
-          tenantId: activeTenant.id,
-          name,
-          queryTemplateId: "custom.sql",
-          variablesJson: "{}",
-          severity,
-          periodSeconds: Number(period),
-          querySql,
-          comparison,
-          threshold: Number(threshold),
-          forSeconds: Number(forSeconds),
-          repeatIntervalSeconds: Number(repeatInterval),
-          notifyOnResolve,
-          notificationChannelsJson: JSON.stringify(selectedChannels),
-          labelsJson: "{}"
-        })
+      await request<AlertRule>(
+        rule
+          ? `/api/v1/alerts/rules/${rule.id}`
+          : "/api/v1/alerts/rules",
+        {
+        method: rule ? "PUT" : "POST",
+        body: JSON.stringify(payload())
       });
-      setName("");
       onCreated();
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "规则创建失败。");
@@ -814,12 +905,39 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
     }
   };
 
+  const dryRun = async () => {
+    if (!activeTenant) {
+      return;
+    }
+    setDryRunning(true);
+    setError("");
+    setDryRunResult(null);
+    try {
+      setDryRunResult(
+        await request<AlertDryRunResult>("/api/v1/alerts/rules/dry-run", {
+          method: "POST",
+          body: JSON.stringify(payload())
+        })
+      );
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "试运行失败。");
+    } finally {
+      setDryRunning(false);
+    }
+  };
+
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md">
-      <DialogTitle>新建告警规则</DialogTitle>
+      <DialogTitle>{rule ? "编辑告警规则" : "新建告警规则"}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
+          {dryRunResult && (
+            <Alert severity={dryRunResult.condition ? "warning" : "success"}>
+              查询值 {dryRunResult.value ?? "无数据"}，
+              {dryRunResult.condition ? "当前条件会触发" : "当前条件未触发"}。
+            </Alert>
+          )}
           <TextField
             label="规则名称"
             value={name}
@@ -933,16 +1051,36 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
             }
             label="恢复时发送通知"
           />
+          <Select
+            value={noDataPolicy}
+            onChange={(event) =>
+              setNoDataPolicy(
+                event.target.value as "ignore" | "notify" | "resolve"
+              )
+            }
+            inputProps={{ "aria-label": "NoData 策略" }}
+          >
+            <MenuItem value="ignore">NoData：保持状态</MenuItem>
+            <MenuItem value="notify">NoData：发送通知</MenuItem>
+            <MenuItem value="resolve">NoData：按恢复处理</MenuItem>
+          </Select>
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose}>取消</Button>
         <Button
+          startIcon={<FlaskConical size={16} />}
+          disabled={dryRunning || querySql.trim().length < 8}
+          onClick={() => void dryRun()}
+        >
+          {dryRunning ? "试运行中" : "试运行"}
+        </Button>
+        <Button
           variant="contained"
           disabled={saving || name.trim().length < 2 || querySql.trim().length < 8}
           onClick={() => void submit()}
         >
-          {saving ? "正在保存" : "创建规则"}
+          {saving ? "正在保存" : rule ? "保存修改" : "创建规则"}
         </Button>
       </DialogActions>
     </Dialog>

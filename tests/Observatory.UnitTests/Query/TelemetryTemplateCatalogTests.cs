@@ -21,7 +21,7 @@ public sealed class TelemetryTemplateCatalogTests
     }
 
     [Fact]
-    public void Log_search_requires_at_least_one_tag_filter()
+    public void Log_search_can_scan_the_tenant_time_window_without_a_tag_filter()
     {
         var result = _catalog.Render(
             "logs.search",
@@ -29,8 +29,12 @@ public sealed class TelemetryTemplateCatalogTests
             new QueryTimeRange(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow),
             100);
 
-        Assert.False(result.IsSuccess);
-        Assert.Equal(BusinessCodes.QueryShapeRequired, result.Code);
+        var validation = new SqlGuard().Validate(
+            result.Value!.Sql,
+            result.Value.AllowedTables);
+        Assert.True(result.IsSuccess, result.Message);
+        Assert.True(validation.IsAllowed, validation.Reason);
+        Assert.Contains("@Service IS NULL", result.Value.Sql, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -105,6 +109,33 @@ public sealed class TelemetryTemplateCatalogTests
     }
 
     [Fact]
+    public void Log_attribute_stats_and_context_templates_are_parameterized()
+    {
+        var range = new QueryTimeRange(
+            DateTimeOffset.UtcNow.AddHours(-1),
+            DateTimeOffset.UtcNow);
+        var variables = new QueryVariables(
+            Service: "checkout",
+            AttributeKey: "http.method",
+            AttributeValue: "POST");
+        var stats = _catalog.Render("logs.stats", variables, range, 100);
+        var attributes = _catalog.Render("logs.attributes", variables, range, 500);
+        var context = _catalog.Render(
+            "logs.context",
+            new QueryVariables(Service: "checkout", TraceId: "trace-1"),
+            range,
+            200);
+
+        Assert.True(stats.IsSuccess, stats.Message);
+        Assert.Contains("COUNT(DISTINCT service_name)", stats.Value!.Sql);
+        Assert.Equal("http.method", stats.Value.Parameters["AttributeKey"]);
+        Assert.True(attributes.IsSuccess, attributes.Message);
+        Assert.Contains("log_attributes AS attributes", attributes.Value!.Sql);
+        Assert.True(context.IsSuccess, context.Message);
+        Assert.Contains("ORDER BY timestamp", context.Value!.Sql);
+    }
+
+    [Fact]
     public void Trace_lookup_requires_trace_id()
     {
         var result = _catalog.Render(
@@ -149,7 +180,33 @@ public sealed class TelemetryTemplateCatalogTests
             100);
 
         Assert.True(rendered.IsSuccess, rendered.Message);
-        Assert.Contains("ORDER BY duration_nano DESC", rendered.Value!.Sql, StringComparison.Ordinal);
+        Assert.Contains("ORDER BY root.duration_nano DESC", rendered.Value!.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Trace_search_supports_trace_id_and_attribute_filters()
+    {
+        var rendered = _catalog.Render(
+            "traces.search",
+            new QueryVariables(
+                TraceId: "4bf92f3577b34da6a3ce929d0e0e4736",
+                AttributeKey: "http.route",
+                AttributeValue: "/orders",
+                ResourceKey: "deployment.environment",
+                ResourceValue: "prod"),
+            new QueryTimeRange(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow),
+            100);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        Assert.Equal(
+            "4bf92f3577b34da6a3ce929d0e0e4736",
+            rendered.Value!.Parameters["TraceId"]);
+        Assert.Contains(
+            "json_get_string(span_attributes, @AttributeKey)",
+            rendered.Value.Sql);
+        Assert.Contains(
+            "json_get_string(resource_attributes, @ResourceKey)",
+            rendered.Value.Sql);
     }
 
     [Fact]

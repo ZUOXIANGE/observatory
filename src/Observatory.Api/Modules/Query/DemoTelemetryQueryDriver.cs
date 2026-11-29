@@ -23,11 +23,15 @@ public sealed class DemoTelemetryQueryDriver(TimeProvider clock) : ITelemetryQue
         {
             "logs.search" => Logs(now, rowLimit, traceId),
             "logs.by_trace" => Logs(now, rowLimit, traceId),
+            "logs.stats" => LogStats(),
+            "logs.attributes" => LogAttributes(),
+            "logs.context" => Logs(now, rowLimit, traceId),
             "traces.by_trace" => Trace(traceId, now, rowLimit),
             "traces.search" => TraceSearch(now, rowLimit, traceId),
             "overview.summary" => Overview(),
             "tenant.query.sql" => Logs(now, rowLimit, traceId),
             "alert.evaluate" => AlertMetric(),
+            "alert.dry_run" => AlertMetric(),
             "token.query.sql" => Logs(now, rowLimit, traceId),
             _ => new TelemetryQueryResult(
                 templateId,
@@ -192,5 +196,35 @@ public sealed class DemoTelemetryQueryDriver(TimeProvider clock) : ITelemetryQue
             [new Dictionary<string, object?> { ["value"] = 2 }],
             false,
             "Demo alert metric.");
+
+    private static TelemetryQueryResult LogStats() =>
+        new(
+            "logs.stats",
+            ["total", "errors", "warnings", "services"],
+            [
+                new Dictionary<string, object?>
+                {
+                    ["total"] = 12,
+                    ["errors"] = 4,
+                    ["warnings"] = 4,
+                    ["services"] = 3,
+                },
+            ],
+            false,
+            "Demo log statistics.");
+
+    private static TelemetryQueryResult LogAttributes() =>
+        new(
+            "logs.attributes",
+            ["attributes"],
+            [
+                new Dictionary<string, object?>
+                {
+                    ["attributes"] =
+                        """{"deployment.environment":"dev","host.name":"demo-node-01"}""",
+                },
+            ],
+            false,
+            "Demo log attributes.");
 }
 

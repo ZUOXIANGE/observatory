@@ -24,7 +24,7 @@ public sealed class DashboardFlowTests
             new CreateDashboardRequest(
                 tenantId,
                 "Service overview",
-                """{"apiVersion":"perses.dev/v1alpha1","kind":"Dashboard","metadata":{"labels":{"observatory.folder":"SRE"}},"spec":{"panels":[]}}"""),
+                """{"apiVersion":"perses.dev/v1alpha1","kind":"Dashboard","metadata":{"name":"service-overview","labels":{"observatory.folder":"SRE"}},"spec":{"panels":[]}}"""),
             TestContext.Current.CancellationToken);
         var created = await create.Content.ReadFromJsonAsync<ApiEnvelope<DashboardSummary>>(
             TestContext.Current.CancellationToken);
@@ -40,6 +40,58 @@ public sealed class DashboardFlowTests
         Assert.Single(listBody.Data!);
         Assert.Equal("Service overview", listBody.Data![0].Name);
         Assert.Equal("SRE", listBody.Data![0].Folder);
+    }
+
+    [Fact]
+    public async Task Dashboard_versions_can_be_compared_and_rolled_back()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var tenantId = await SeedTenantAdminAsync(factory);
+        await AuthenticateAsync(client);
+
+        var create = await client.PostAsJsonAsync(
+            "/api/v1/dashboards",
+            new CreateDashboardRequest(
+                tenantId,
+                "Versioned dashboard",
+                """{"apiVersion":"perses.dev/v1alpha1","kind":"Dashboard","metadata":{"name":"versioned-dashboard"},"spec":{"panels":[]}}"""),
+            TestContext.Current.CancellationToken);
+        var created = await create.Content.ReadFromJsonAsync<ApiEnvelope<DashboardSummary>>(
+            TestContext.Current.CancellationToken);
+
+        var updated = await client.PutAsJsonAsync(
+            $"/api/v1/dashboards/{created!.Data!.Id}",
+            new UpdateDashboardRequest(
+                tenantId,
+                "Versioned dashboard",
+                """{"apiVersion":"perses.dev/v1alpha1","kind":"Dashboard","metadata":{"name":"versioned-dashboard"},"spec":{"panels":[{"id":"p1","title":"Errors","type":"stat","sql":"SELECT 1","queries":[],"formula":"","layout":{"x":0,"y":0,"w":6,"h":4}}]}}""",
+                1),
+            TestContext.Current.CancellationToken);
+        var updatedBody = await updated.Content.ReadFromJsonAsync<ApiEnvelope<DashboardSummary>>(
+            TestContext.Current.CancellationToken);
+        Assert.Equal(2, updatedBody!.Data!.Version);
+
+        var versions = await client.GetFromJsonAsync<ApiEnvelope<DashboardVersionSummary[]>>(
+            $"/api/v1/dashboards/{created.Data.Id}/versions?tenantId={tenantId}",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(
+            new[] { 2, 1 },
+            versions!.Data!.Select(item => item.Version).ToArray());
+
+        var diff = await client.GetFromJsonAsync<ApiEnvelope<DashboardDiffLine[]>>(
+            $"/api/v1/dashboards/{created.Data.Id}/diff?tenantId={tenantId}&from=1&to=2",
+            TestContext.Current.CancellationToken);
+        Assert.Contains(diff!.Data!, line => line.Kind == "added" && line.Text.Contains("Errors"));
+
+        var rollback = await client.PostAsync(
+            $"/api/v1/dashboards/{created.Data.Id}/rollback/1?tenantId={tenantId}",
+            null,
+            TestContext.Current.CancellationToken);
+        var rolledBack = await rollback.Content.ReadFromJsonAsync<ApiEnvelope<DashboardDetail>>(
+            TestContext.Current.CancellationToken);
+        Assert.Equal(3, rolledBack!.Data!.Version);
+        Assert.DoesNotContain("Errors", rolledBack.Data.DefinitionJson);
     }
 
     private static async Task<Guid> SeedTenantAdminAsync(ApiWebApplicationFactory factory)

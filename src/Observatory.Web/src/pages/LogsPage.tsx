@@ -30,12 +30,15 @@ import {
 } from "@mui/material";
 import {
   Bookmark,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   Eye,
   ExternalLink,
   Filter,
   RefreshCw,
+  Radio,
   RotateCcw,
   Save,
   Search,
@@ -50,25 +53,14 @@ import { useAuth } from "../auth/AuthProvider";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
-import type { TelemetryQueryResult, TelemetryRow } from "../types";
+import type {
+  LogAttributeFacet,
+  SavedSearch,
+  TelemetryQueryResult,
+  TelemetryRow
+} from "../types";
 import { parseTelemetryTime } from "../telemetryTime";
 import { formatTimestamp, timeRange } from "../utils";
-
-type SavedLogQuery = {
-  id: string;
-  tenantId: string;
-  name: string;
-  signal: "logs";
-  definition: {
-    service: string;
-    severity: string;
-    searchText: string;
-    traceId?: string;
-    hours: number;
-  };
-  createdAt: string;
-  updatedAt: string;
-};
 
 export function LogsPage() {
   const { activeTenant, request } = useAuth();
@@ -76,11 +68,17 @@ export function LogsPage() {
   const [searchParams] = useSearchParams();
   const linkedTraceId = searchParams.get("traceId") ?? undefined;
   const [traceId, setTraceId] = useState(linkedTraceId ?? "");
-  const [service, setService] = useState(linkedTraceId ? "" : "frontend");
-  const [severity, setSeverity] = useState(linkedTraceId ? "" : "info");
+  const [service, setService] = useState("");
+  const [severity, setSeverity] = useState("");
   const [searchText, setSearchText] = useState("");
+  const [attributeKey, setAttributeKey] = useState("");
+  const [attributeValue, setAttributeValue] = useState("");
   const [hours, setHours] = useState(1);
+  const [sortBy, setSortBy] = useState("timestamp");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [result, setResult] = useState<TelemetryQueryResult | null>(null);
+  const [stats, setStats] = useState<TelemetryQueryResult | null>(null);
+  const [attributeFacets, setAttributeFacets] = useState<LogAttributeFacet[]>([]);
   const [histogramResult, setHistogramResult] =
     useState<TelemetryQueryResult | null>(null);
   const [facets, setFacets] = useState<TelemetryQueryResult | null>(null);
@@ -91,12 +89,18 @@ export function LogsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
-  const [savedQueries, setSavedQueries] = useState<SavedLogQuery[]>([]);
+  const [savedQueries, setSavedQueries] = useState<SavedSearch[]>([]);
   const [selectedSavedId, setSelectedSavedId] = useState("");
   const [saveDialog, setSaveDialog] = useState(false);
   const [saveName, setSaveName] = useState("");
+  const [saveVisibility, setSaveVisibility] =
+    useState<"private" | "shared">("private");
   const [saving, setSaving] = useState(false);
+  const [liveTail, setLiveTail] = useState(false);
   const [selectedLog, setSelectedLog] = useState<TelemetryRow | null>(null);
+  const [contextResult, setContextResult] =
+    useState<TelemetryQueryResult | null>(null);
+  const [contextLoading, setContextLoading] = useState(false);
   const [appliedQueryKey, setAppliedQueryKey] = useState("");
   const appliedLinkedTraceId = useRef<string | undefined>(undefined);
   const queryKey = JSON.stringify([
@@ -104,8 +108,12 @@ export function LogsPage() {
     service.trim(),
     severity,
     searchText.trim(),
+    attributeKey.trim(),
+    attributeValue.trim(),
     traceId.trim(),
-    hours
+    hours,
+    sortBy,
+    sortDirection
   ]);
 
   const search = useCallback(async () => {
@@ -115,15 +123,6 @@ export function LogsPage() {
     const normalizedService = service.trim();
     const normalizedSearch = searchText.trim();
     const normalizedTraceId = traceId.trim();
-    if (
-      !normalizedService &&
-      !severity &&
-      !normalizedSearch &&
-      !normalizedTraceId
-    ) {
-      setError("请至少填写服务名、日志级别、Trace ID 或全文搜索条件。");
-      return;
-    }
     setLoading(true);
     setError("");
     const range = timeRange(hours);
@@ -135,9 +134,13 @@ export function LogsPage() {
         severity: severity || undefined,
         search: normalizedSearch || undefined,
         traceId: normalizedTraceId,
+        attributeKey: attributeKey.trim() || undefined,
+        attributeValue: attributeValue.trim() || undefined,
+        sortBy,
+        sortDirection,
         ...range
       };
-      const [data, nextHistogram] = await Promise.all([
+      const [data, nextHistogram, nextStats] = await Promise.all([
         request<TelemetryQueryResult>(
           `/api/v1/logs${toQueryString({
             ...filters,
@@ -150,10 +153,18 @@ export function LogsPage() {
             intervalMinutes,
             limit: 200
           })}`
+        ),
+        request<TelemetryQueryResult>(
+          `/api/v1/logs/stats${toQueryString(filters)}`
         )
       ]);
+      const nextAttributes = await request<LogAttributeFacet[]>(
+        `/api/v1/logs/attributes${toQueryString(filters)}`
+      );
       setResult(data);
       setHistogramResult(nextHistogram);
+      setStats(nextStats);
+      setAttributeFacets(nextAttributes);
       setAppliedQueryKey(queryKey);
       setHistogramRange({
         from: Date.parse(range.from),
@@ -162,24 +173,40 @@ export function LogsPage() {
     } catch (exception) {
       setResult(null);
       setHistogramResult(null);
+      setStats(null);
+      setAttributeFacets([]);
       setError(exception instanceof Error ? exception.message : "日志查询失败。");
     } finally {
       setLoading(false);
     }
   }, [
     activeTenant,
+    attributeKey,
+    attributeValue,
     hours,
     queryKey,
     request,
     searchText,
     service,
     severity,
+    sortBy,
+    sortDirection,
     traceId
   ]);
 
   useEffect(() => {
     void search();
   }, [activeTenant?.id, refreshKey]);
+
+  useEffect(() => {
+    if (!liveTail) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setRefreshKey((value) => value + 1);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [liveTail]);
 
   useEffect(() => {
     if (!linkedTraceId) {
@@ -226,7 +253,7 @@ export function LogsPage() {
       return;
     }
     try {
-      const rows = await request<SavedLogQuery[]>(
+      const rows = await request<SavedSearch[]>(
         `/api/v1/saved-searches${toQueryString({
           tenantId: activeTenant.id,
           signal: "logs"
@@ -249,9 +276,7 @@ export function LogsPage() {
     event.preventDefault();
     setRefreshKey((value) => value + 1);
   };
-  const canSearch = Boolean(
-    service.trim() || severity || searchText.trim() || traceId.trim()
-  );
+  const canSearch = true;
   const hasPendingFilterChanges = Boolean(
     appliedQueryKey && appliedQueryKey !== queryKey
   );
@@ -276,6 +301,83 @@ export function LogsPage() {
       ),
     [histogramRange, histogramResult, hours]
   );
+  const attributeKeys = useMemo(
+    () => attributeFacets.map((item) => item.key),
+    [attributeFacets]
+  );
+  const attributeValues = useMemo(
+    () =>
+      attributeFacets
+        .find((item) => item.key === attributeKey)
+        ?.values.map((item) => item.value) ?? [],
+    [attributeFacets, attributeKey]
+  );
+  const statsValue = stats?.rows[0] ?? {};
+
+  const loadMore = async () => {
+    if (!activeTenant || !result?.rows.length) {
+      return;
+    }
+    const lastTimestamp = result.rows[result.rows.length - 1]?.ts;
+    if (!lastTimestamp) {
+      return;
+    }
+    setLoading(true);
+    try {
+      const range = timeRange(hours);
+      const data = await request<TelemetryQueryResult>(
+        `/api/v1/logs${toQueryString({
+          tenantId: activeTenant.id,
+          service: service.trim() || undefined,
+          severity: severity || undefined,
+          search: searchText.trim() || undefined,
+          traceId: traceId.trim() || undefined,
+          attributeKey: attributeKey.trim() || undefined,
+          attributeValue: attributeValue.trim() || undefined,
+          before: new Date(parseTelemetryTime(lastTimestamp)).toISOString(),
+          sortBy,
+          sortDirection,
+          ...range,
+          limit: 200
+        })}`
+      );
+      setResult({
+        ...data,
+        rows: [...result.rows, ...data.rows]
+      });
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "加载更多日志失败。");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadContext = async (row: TelemetryRow) => {
+    if (!activeTenant) {
+      return;
+    }
+    setContextLoading(true);
+    setContextResult(null);
+    try {
+      setContextResult(
+        await request<TelemetryQueryResult>(
+          `/api/v1/logs/context${toQueryString({
+            tenantId: activeTenant.id,
+            timestamp: new Date(parseTelemetryTime(row.ts)).toISOString(),
+            service: String(row.service_name ?? ""),
+            traceId: String(row.trace_id ?? ""),
+            windowSeconds: 60
+          })}`
+        )
+      );
+    } catch (exception) {
+      setError(
+        exception instanceof Error ? exception.message : "日志上下文加载失败。"
+      );
+    } finally {
+      setContextLoading(false);
+    }
+  };
 
   const saveQuery = async () => {
     if (!activeTenant || !saveName.trim()) {
@@ -284,7 +386,7 @@ export function LogsPage() {
     setSaving(true);
     setError("");
     try {
-      const created = await request<SavedLogQuery>("/api/v1/saved-searches", {
+      const created = await request<SavedSearch>("/api/v1/saved-searches", {
         method: "POST",
         body: JSON.stringify({
           tenantId: activeTenant.id,
@@ -294,9 +396,14 @@ export function LogsPage() {
             service,
             severity,
             searchText,
+            attributeKey,
+            attributeValue,
             traceId,
-            hours
-          }
+            hours,
+            sortBy,
+            sortDirection
+          },
+          visibility: saveVisibility
         })
       });
       setSavedQueries((current) =>
@@ -306,6 +413,7 @@ export function LogsPage() {
       setSelectedSavedId(created.id);
       setSaveDialog(false);
       setSaveName("");
+      setSaveVisibility("private");
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "查询保存失败。");
     } finally {
@@ -399,11 +507,26 @@ export function LogsPage() {
                 );
                 setSelectedSavedId(event.target.value);
                 if (query) {
-                  setService(query.definition.service);
-                  setSeverity(query.definition.severity);
-                  setSearchText(query.definition.searchText);
-                  setTraceId(query.definition.traceId ?? "");
-                  setHours(query.definition.hours);
+                  const definition = query.definition as {
+                    service?: string;
+                    severity?: string;
+                    searchText?: string;
+                    traceId?: string;
+                    attributeKey?: string;
+                    attributeValue?: string;
+                    hours?: number;
+                    sortBy?: string;
+                    sortDirection?: "asc" | "desc";
+                  };
+                  setService(definition.service ?? "");
+                  setSeverity(definition.severity ?? "");
+                  setSearchText(definition.searchText ?? "");
+                  setTraceId(definition.traceId ?? "");
+                  setAttributeKey(definition.attributeKey ?? "");
+                  setAttributeValue(definition.attributeValue ?? "");
+                  setHours(definition.hours ?? 1);
+                  setSortBy(definition.sortBy ?? "timestamp");
+                  setSortDirection(definition.sortDirection ?? "desc");
                   setRefreshKey((value) => value + 1);
                 }
               }}
@@ -415,6 +538,7 @@ export function LogsPage() {
               {savedQueries.map((query) => (
                 <MenuItem key={query.id} value={query.id}>
                   {query.name}
+                  {query.visibility === "shared" ? " · 共享" : ""}
                 </MenuItem>
               ))}
             </Select>
@@ -422,7 +546,9 @@ export function LogsPage() {
               <span>
                 <IconButton
                   aria-label="删除保存查询"
-                  disabled={!selectedSavedId}
+                  disabled={
+                    !savedQueries.find((item) => item.id === selectedSavedId)?.canEdit
+                  }
                   onClick={() => void deleteSavedQuery()}
                   sx={{ border: "1px solid", borderColor: "divider" }}
                 >
@@ -448,7 +574,7 @@ export function LogsPage() {
               gridTemplateColumns: {
                 xs: "repeat(2, minmax(0, 1fr))",
                 sm: "repeat(3, minmax(0, 1fr))",
-                lg: "minmax(180px, 1.2fr) minmax(130px, 0.7fr) minmax(130px, 0.7fr) minmax(230px, 1.2fr) minmax(260px, 1.6fr)"
+                lg: "repeat(auto-fit, minmax(160px, 1fr))"
               }
             }}
           >
@@ -527,7 +653,94 @@ export function LogsPage() {
                 gridColumn: { xs: "1 / -1", sm: "span 2", lg: "auto" }
               }}
             />
+            <Autocomplete
+              freeSolo
+              size="small"
+              options={attributeKeys}
+              value={attributeKey || null}
+              inputValue={attributeKey}
+              onChange={(_, value) => {
+                setAttributeKey(value ?? "");
+                setAttributeValue("");
+              }}
+              onInputChange={(_, value) => setAttributeKey(value)}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="属性字段"
+                  placeholder="例如 http.method"
+                />
+              )}
+            />
+            <Autocomplete
+              freeSolo
+              size="small"
+              options={attributeValues}
+              value={attributeValue || null}
+              inputValue={attributeValue}
+              onChange={(_, value) => setAttributeValue(value ?? "")}
+              onInputChange={(_, value) => setAttributeValue(value)}
+              disabled={!attributeKey.trim()}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="属性值"
+                  placeholder={attributeKey ? "匹配值" : "先选择字段"}
+                />
+              )}
+            />
           </Box>
+
+          {attributeFacets.length > 0 && (
+            <Box
+              component="details"
+              sx={{
+                border: "1px solid",
+                borderColor: "divider",
+                borderRadius: 1,
+                p: 1.25
+              }}
+            >
+              <Typography
+                component="summary"
+                variant="body2"
+                sx={{ cursor: "pointer", fontWeight: 650 }}
+              >
+                属性字段树 · {attributeFacets.length} 个字段
+              </Typography>
+              <Stack spacing={1} sx={{ mt: 1 }}>
+                {attributeFacets.slice(0, 12).map((facet) => (
+                  <Box key={facet.key}>
+                    <Typography
+                      variant="caption"
+                      sx={{ fontWeight: 700, fontFamily: "monospace" }}
+                    >
+                      {facet.key}
+                    </Typography>
+                    <Stack
+                      direction="row"
+                      spacing={0.5}
+                      flexWrap="wrap"
+                      useFlexGap
+                      sx={{ mt: 0.5 }}
+                    >
+                      {facet.values.slice(0, 8).map((value) => (
+                        <Chip
+                          key={`${facet.key}:${value.value}`}
+                          size="small"
+                          label={`${value.value} · ${value.count}`}
+                          onClick={() => {
+                            setAttributeKey(facet.key);
+                            setAttributeValue(value.value);
+                          }}
+                        />
+                      ))}
+                    </Stack>
+                  </Box>
+                ))}
+              </Stack>
+            </Box>
+          )}
 
           <Stack
             direction={{ xs: "column", sm: "row" }}
@@ -575,6 +788,16 @@ export function LogsPage() {
                   onDelete={() => setSearchText("")}
                 />
               )}
+              {attributeKey && (
+                <Chip
+                  size="small"
+                  label={`属性 ${attributeKey}=${attributeValue || "*"}`}
+                  onDelete={() => {
+                    setAttributeKey("");
+                    setAttributeValue("");
+                  }}
+                />
+              )}
               <Chip
                 size="small"
                 label={hoursLabel(hours)}
@@ -598,9 +821,15 @@ export function LogsPage() {
                 setSeverity("");
                 setSearchText("");
                 setTraceId("");
+                setAttributeKey("");
+                setAttributeValue("");
+                setSortBy("timestamp");
+                setSortDirection("desc");
                 setSelectedLog(null);
+                setContextResult(null);
                 setResult(null);
                 setHistogramResult(null);
+                setStats(null);
                 setAppliedQueryKey("");
                 setError("");
                 if (linkedTraceId) {
@@ -609,6 +838,14 @@ export function LogsPage() {
               }}
             >
               清空
+            </Button>
+            <Button
+              variant={liveTail ? "contained" : "outlined"}
+              color={liveTail ? "success" : "primary"}
+              startIcon={<Radio size={16} />}
+              onClick={() => setLiveTail((value) => !value)}
+            >
+              {liveTail ? "实时跟随中" : "实时跟随"}
             </Button>
             <Button
               variant="outlined"
@@ -633,6 +870,32 @@ export function LogsPage() {
 
       {error && <ErrorState message={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
       {loading && !result && <LoadingState label="正在检索日志" />}
+
+      {stats && (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+            border: "1px solid",
+            borderColor: "divider",
+            bgcolor: "background.paper",
+            mb: 2
+          }}
+        >
+          <LogMetric label="日志总数" value={Number(statsValue.total ?? 0)} />
+          <LogMetric
+            label="错误"
+            value={Number(statsValue.errors ?? 0)}
+            danger={Number(statsValue.errors ?? 0) > 0}
+          />
+          <LogMetric
+            label="警告"
+            value={Number(statsValue.warnings ?? 0)}
+            warning={Number(statsValue.warnings ?? 0) > 0}
+          />
+          <LogMetric label="服务数" value={Number(statsValue.services ?? 0)} />
+        </Box>
+      )}
 
       {result && result.rows.length > 0 && (
         <Paper variant="outlined" sx={{ mb: 2, p: 1.5 }}>
@@ -708,9 +971,45 @@ export function LogsPage() {
             <Table stickyHeader size="small" sx={{ minWidth: 980 }}>
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ width: 160 }}>时间</TableCell>
-                  <TableCell sx={{ width: 130 }}>服务</TableCell>
-                  <TableCell sx={{ width: 105 }}>级别</TableCell>
+                  <SortableLogHeader
+                    label="时间"
+                    field="timestamp"
+                    active={sortBy === "timestamp"}
+                    direction={sortDirection}
+                    onSort={(field) => {
+                      setSortBy(field);
+                      setSortDirection((current) =>
+                        sortBy === field && current === "desc" ? "asc" : "desc"
+                      );
+                    }}
+                    width={160}
+                  />
+                  <SortableLogHeader
+                    label="服务"
+                    field="service_name"
+                    active={sortBy === "service_name"}
+                    direction={sortDirection}
+                    onSort={(field) => {
+                      setSortBy(field);
+                      setSortDirection((current) =>
+                        sortBy === field && current === "desc" ? "asc" : "desc"
+                      );
+                    }}
+                    width={130}
+                  />
+                  <SortableLogHeader
+                    label="级别"
+                    field="severity"
+                    active={sortBy === "severity"}
+                    direction={sortDirection}
+                    onSort={(field) => {
+                      setSortBy(field);
+                      setSortDirection((current) =>
+                        sortBy === field && current === "desc" ? "asc" : "desc"
+                      );
+                    }}
+                    width={105}
+                  />
                   <TableCell>消息</TableCell>
                   <TableCell sx={{ width: 108 }} align="right">
                     操作
@@ -730,6 +1029,18 @@ export function LogsPage() {
             </Table>
           </TableContainer>
         )}
+        {result && result.rows.length > 0 && result.truncated && (
+          <Stack alignItems="center" sx={{ py: 1.25 }}>
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={loading}
+              onClick={() => void loadMore()}
+            >
+              {loading ? "加载中" : "加载下一页"}
+            </Button>
+          </Stack>
+        )}
       </Paper>
       {result?.notice && (
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
@@ -738,8 +1049,14 @@ export function LogsPage() {
       )}
       <LogDetailDrawer
         row={selectedLog}
+        contextResult={contextResult}
+        contextLoading={contextLoading}
         tenantName={activeTenant?.name ?? "未选择租户"}
-        onClose={() => setSelectedLog(null)}
+        onClose={() => {
+          setSelectedLog(null);
+          setContextResult(null);
+        }}
+        onLoadContext={(row) => void loadContext(row)}
         onTrace={(traceId) => navigate(`/traces/${encodeURIComponent(traceId)}`)}
         onFilterTrace={(nextTraceId) => {
           setSelectedLog(null);
@@ -771,6 +1088,19 @@ export function LogsPage() {
               {traceId ? ` · ${traceId}` : ""}
             </Typography>
           </Stack>
+          <Select
+            size="small"
+            value={saveVisibility}
+            onChange={(event) =>
+              setSaveVisibility(event.target.value as "private" | "shared")
+            }
+            fullWidth
+            sx={{ mt: 1.5 }}
+            inputProps={{ "aria-label": "保存查询可见范围" }}
+          >
+            <MenuItem value="private">仅自己</MenuItem>
+            <MenuItem value="shared">租户共享</MenuItem>
+          </Select>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setSaveDialog(false)}>取消</Button>
@@ -869,14 +1199,20 @@ function LogRow({
 
 function LogDetailDrawer({
   row,
+  contextResult,
+  contextLoading,
   tenantName,
   onClose,
+  onLoadContext,
   onTrace,
   onFilterTrace
 }: {
   row: TelemetryRow | null;
+  contextResult: TelemetryQueryResult | null;
+  contextLoading: boolean;
   tenantName: string;
   onClose: () => void;
+  onLoadContext: (row: TelemetryRow) => void;
   onTrace: (traceId: string) => void;
   onFilterTrace: (traceId: string) => void;
 }) {
@@ -934,6 +1270,14 @@ function LogDetailDrawer({
           onClick={() => void copyRawJson()}
         >
           {copied ? "已复制" : "复制 JSON"}
+        </Button>
+        <Button
+          size="small"
+          variant="outlined"
+          disabled={contextLoading}
+          onClick={() => onLoadContext(row)}
+        >
+          {contextLoading ? "加载中" : "查看上下文"}
         </Button>
         <Tooltip title="关闭">
           <IconButton aria-label="关闭日志详情" onClick={onClose}>
@@ -1044,6 +1388,55 @@ function LogDetailDrawer({
             </Box>
           )}
 
+          {contextResult && (
+            <Box>
+              <Typography variant="caption" color="text.secondary">
+                前后 60 秒日志上下文
+              </Typography>
+              <Stack spacing={0.75} sx={{ mt: 0.75 }}>
+                {contextResult.rows.map((item, index) => (
+                  <Box
+                    key={`${String(item.ts)}-${index}`}
+                    sx={{
+                      p: 1,
+                      border: "1px solid",
+                      borderColor:
+                        String(item.span_id ?? "") === String(row.span_id ?? "")
+                          ? "primary.main"
+                          : "divider",
+                      borderRadius: 1,
+                      bgcolor: "background.paper"
+                    }}
+                  >
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      <Typography
+                        variant="caption"
+                        sx={{ fontFamily: "monospace" }}
+                      >
+                        {formatTimestamp(item.ts)}
+                      </Typography>
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        label={String(item.severity ?? "info").toUpperCase()}
+                      />
+                    </Stack>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        mt: 0.5,
+                        whiteSpace: "pre-wrap",
+                        wordBreak: "break-word"
+                      }}
+                    >
+                      {String(item.message ?? "")}
+                    </Typography>
+                  </Box>
+                ))}
+              </Stack>
+            </Box>
+          )}
+
           <Box component="details">
             <Typography component="summary" variant="body2" sx={{ cursor: "pointer", fontWeight: 650 }}>
               原始字段
@@ -1102,6 +1495,85 @@ function LogDetailField({
         </Typography>
       </Stack>
     </Box>
+  );
+}
+
+function LogMetric({
+  label,
+  value,
+  danger = false,
+  warning = false
+}: {
+  label: string;
+  value: number;
+  danger?: boolean;
+  warning?: boolean;
+}) {
+  return (
+    <Box
+      sx={{
+        px: 2,
+        py: 1.4,
+        minWidth: 0,
+        borderRight: "1px solid",
+        borderColor: "divider"
+      }}
+    >
+      <Typography variant="caption" color="text.secondary">
+        {label}
+      </Typography>
+      <Typography
+        variant="h2"
+        color={danger ? "error.main" : warning ? "warning.main" : "text.primary"}
+        sx={{ mt: 0.25 }}
+      >
+        {value.toLocaleString()}
+      </Typography>
+    </Box>
+  );
+}
+
+function SortableLogHeader({
+  label,
+  field,
+  active,
+  direction,
+  onSort,
+  width
+}: {
+  label: string;
+  field: string;
+  active: boolean;
+  direction: "asc" | "desc";
+  onSort: (field: string) => void;
+  width: number;
+}) {
+  return (
+    <TableCell sx={{ width }}>
+      <Button
+        size="small"
+        color="inherit"
+        onClick={() => onSort(field)}
+        endIcon={
+          active ? (
+            direction === "desc" ? (
+              <ChevronDown size={14} />
+            ) : (
+              <ChevronUp size={14} />
+            )
+          ) : undefined
+        }
+        sx={{
+          minWidth: 0,
+          p: 0,
+          justifyContent: "flex-start",
+          textTransform: "none",
+          fontWeight: 700
+        }}
+      >
+        {label}
+      </Button>
+    </TableCell>
   );
 }
 

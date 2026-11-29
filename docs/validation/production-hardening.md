@@ -15,7 +15,7 @@ platform.
 | 6. SQL security | AST guard, dynamic table catalog, mandatory time range, no wildcard schema bypass | Unit and integration security tests | Production penetration review |
 | 7. Resource governance | Per-tenant query QPS/concurrency; ingestion rate, 24-hour rows, storage and series budgets; quarantine routing | Unit tests and API quota update flow; usage-probe parser tests | Production sampling duration and quota alarm tuning |
 | 8. Self monitoring | Readiness, Prometheus metrics, Collector metrics, alert rules | Readiness and metrics endpoint tests | Prometheus scrape and alert delivery in the target cluster |
-| 9. Kubernetes and disaster recovery | Helm charts, PDB, NetworkPolicy, backups, restore runbook, load script | kind install passed readiness, PVC, PDB and agent checks; a separate data bucket plus metadata snapshot restored `3` rows and `SUM=129` in `6.428 s` | Cloud bucket snapshots, isolated-cluster restore, all three signals, and alert evaluation |
+| 9. Kubernetes and disaster recovery | Helm charts, PDB, NetworkPolicy, backups, restore runbook, load script | kind install passed readiness, PVC, PDB and agent checks; RustFS data-bucket copy plus metadata snapshot restored `3` rows and `SUM=129`; the restore Pod became Ready in `10.999 s` | Cloud bucket snapshots, isolated-cluster restore, all three signals, and alert evaluation |
 | 10. Durable audit | Disk spool before PostgreSQL, unique event IDs, replay | Audit spool tests; local audit count and zero remaining spool | Kill/restart drill in the production storage class |
 
 ## Quota semantics
@@ -88,9 +88,11 @@ production CNI.
 
 ## Object-store restore drill
 
-GreptimeDB Operator `v1.3.0` managed GreptimeDB `v1.3.1` against MinIO in the
-same kind cluster. This is a local object-store drill, not a production cloud
-failure-domain exercise.
+GreptimeDB Operator `v1.3.0` managed GreptimeDB `v1.3.1` against RustFS
+`rustfs/rustfs:1.0.7` in the same kind cluster. RustFS replaced the earlier
+MinIO validation deployment; the MinIO Deployment, Service, PVC, and Jobs were
+removed after the switch. This is a local object-store drill, not a production
+cloud failure-domain exercise.
 
 The first bucket-only restore started successfully but could not query
 `dr_test`: GreptimeDB reported `Database not found`. Its log showed metadata in
@@ -101,18 +103,20 @@ The completed drill combined both required recovery inputs:
 
 1. Flush `dr_test.dr_probe` so the probe data reached object storage.
 2. Archive the isolated metadata directory to
-   `observatory-greptime-backups/greptime-metadata-20261129T062841Z.tar.gz`.
+   `observatory-greptime-backups/greptime-metadata-rustfs.tar.gz`.
 3. Mirror `observatory-greptime` to `observatory-greptime-restored`.
 4. Start a second `GreptimeDBStandalone` against the restored bucket.
 5. Stop the restore instance, remove its local data, WAL, cache, and empty
    metadata, inject the metadata archive, and restart it.
 6. Query the restored table through the GreptimeDB HTTP SQL API.
 
-The restored bucket contained `10` objects totaling `33 KiB`. The metadata
-archive was `8,265` bytes. The restore pod became ready in `4.319 s`; the SQL
-query succeeded `6.428 s` after restore injection. The query
-`SELECT COUNT(*), SUM(metric_value) FROM dr_probe` returned `3, 129`, matching
-the source probe exactly.
+Both the source and restored buckets contained `7` objects. The metadata
+archive was `7,859` bytes. Copying the source bucket and uploading the metadata
+archive took `5.673 s`. The restore Pod became Ready in `10.999 s`. The SQL
+query succeeded `31.681 s` after restore injection; that elapsed value includes
+the operator's manual polling interval and is not the Pod startup time. The
+query `SELECT COUNT(*), SUM(metric_value) FROM dr_rustfs.dr_probe` returned
+`3, 129`, matching the source probe exactly.
 
 The controlled RPO for this probe was zero because no application writes were
 allowed between flush, metadata snapshot, and bucket mirror. This number does
@@ -125,10 +129,10 @@ alert evaluation.
 
 Validated on 2026-11-29 against the local PostgreSQL and GreptimeDB stack:
 
-- PostgreSQL migration `20261129050413_AddTenantQuotaGovernance` applied.
+- PostgreSQL migration `20261129064017_Phase2ProductCompleteness` applied.
 - Backend build: 0 warnings, 0 errors.
-- Backend tests: 66 unit and 38 integration tests passed.
-- Frontend tests: 19 passed.
+- Backend tests: 68 unit and 42 integration tests passed.
+- Frontend tests: 20 passed.
 - TypeScript and Vite production build passed.
 - Readiness returned PostgreSQL and GreptimeDB ready.
 - `demo-commerce` usage sample: 7,962,249 rows in 24 hours, 482,727,869
@@ -143,7 +147,7 @@ Validated on 2026-11-29 against the local PostgreSQL and GreptimeDB stack:
   spans from the test trace appeared after the 30 second tail-sampling window.
 - PostgreSQL restore drill: `pg_dump` produced a custom-format backup and
   `pg_restore` recreated an isolated database with two tenants and the latest
-  `20261129050413_AddTenantQuotaGovernance` migration. The temporary database
+  `20261129064017_Phase2ProductCompleteness` migration. The temporary database
   was then removed.
 
 ### Browser evidence

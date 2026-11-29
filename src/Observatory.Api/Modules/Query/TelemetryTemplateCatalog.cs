@@ -12,7 +12,14 @@ public sealed record QueryVariables(
     string? Search = null,
     string? SpanName = null,
     bool? ErrorOnly = null,
-    bool? OrderByDuration = null);
+    bool? OrderByDuration = null,
+    string? AttributeKey = null,
+    string? AttributeValue = null,
+    string? ResourceKey = null,
+    string? ResourceValue = null,
+    DateTimeOffset? BeforeTimestamp = null,
+    string? SortBy = null,
+    string? SortDirection = null);
 
 public sealed record QueryTimeRange(DateTimeOffset? From, DateTimeOffset? To);
 
@@ -28,7 +35,12 @@ public sealed class TelemetryTemplateCatalog
         new(StringComparer.OrdinalIgnoreCase) { "opentelemetry_logs", "opentelemetry_traces" };
 
     private static readonly HashSet<string> TraceTables =
-        new(StringComparer.OrdinalIgnoreCase) { "opentelemetry_traces" };
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            "opentelemetry_traces",
+            "matching_traces",
+            "root_spans",
+        };
 
     public OperationResult<RenderedQuery> Render(
         string templateId,
@@ -40,6 +52,9 @@ public sealed class TelemetryTemplateCatalog
         {
             "logs.search" => RenderLogSearch(variables, timeRange, requestedLimit),
             "logs.facets" => RenderLogFacets(timeRange, requestedLimit),
+            "logs.stats" => RenderLogStats(variables, timeRange),
+            "logs.attributes" => RenderLogAttributes(variables, timeRange, requestedLimit),
+            "logs.context" => RenderLogContext(variables, timeRange, requestedLimit),
             "logs.histogram" => RenderLogHistogram(variables, timeRange, requestedLimit),
             "logs.by_trace" => RenderLogsByTrace(variables, timeRange, requestedLimit),
             "traces.facets" => RenderTraceFacets(timeRange, requestedLimit),
@@ -63,17 +78,19 @@ public sealed class TelemetryTemplateCatalog
             return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
         }
 
-        if (string.IsNullOrWhiteSpace(variables.Service) &&
-            string.IsNullOrWhiteSpace(variables.Severity) &&
-            string.IsNullOrWhiteSpace(variables.TraceId) &&
-            string.IsNullOrWhiteSpace(variables.Search))
-        {
-            return OperationResult<RenderedQuery>.Failure(
-                BusinessCodes.QueryShapeRequired,
-                "日志查询至少需要一个 service、severity、trace_id 或全文搜索条件。");
-        }
-
         var limit = ClampLimit(requestedLimit, 100, 500);
+        var sortColumn = variables.SortBy?.Trim().ToLowerInvariant() switch
+        {
+            "service" or "service_name" => "service_name",
+            "severity" => "severity_text",
+            _ => "timestamp",
+        };
+        var sortDirection = string.Equals(
+            variables.SortDirection,
+            "asc",
+            StringComparison.OrdinalIgnoreCase)
+            ? "ASC"
+            : "DESC";
         var parameters = new Dictionary<string, object?>
         {
             ["From"] = range.Value!.From!.Value.UtcDateTime,
@@ -82,11 +99,95 @@ public sealed class TelemetryTemplateCatalog
             ["Severity"] = EmptyToNull(variables.Severity),
             ["TraceId"] = EmptyToNull(variables.TraceId),
             ["Search"] = EmptyToNull(variables.Search),
+            ["AttributeKey"] = EmptyToNull(variables.AttributeKey),
+            ["AttributeValue"] = EmptyToNull(variables.AttributeValue),
+            ["BeforeTimestamp"] = variables.BeforeTimestamp?.UtcDateTime ??
+                DateTime.UtcNow.AddYears(100),
             ["Limit"] = limit + 1,
         };
-        const string sql = """
+        var sql = $"""
             SELECT timestamp AS ts, service_name, severity_text AS severity,
                    body AS message, trace_id, span_id, log_attributes AS attributes
+            FROM opentelemetry_logs
+            WHERE timestamp >= @From
+              AND timestamp < @To
+              AND (@Service IS NULL OR service_name = @Service)
+              AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
+              AND (@TraceId IS NULL OR trace_id = @TraceId)
+              AND (@Search IS NULL OR body @@ @Search)
+              AND (@AttributeKey IS NULL OR json_get_string(log_attributes, @AttributeKey) = @AttributeValue)
+              AND timestamp < @BeforeTimestamp
+            ORDER BY {sortColumn} {sortDirection}
+            LIMIT @Limit
+            """;
+
+        return OperationResult<RenderedQuery>.Success(
+            new RenderedQuery("logs.search", sql, parameters, LogTables));
+    }
+
+    private static OperationResult<RenderedQuery> RenderLogStats(
+        QueryVariables variables,
+        QueryTimeRange timeRange)
+    {
+        var range = ValidateRange(timeRange, TimeSpan.FromDays(7));
+        if (!range.IsSuccess)
+        {
+            return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
+        }
+
+        var parameters = new Dictionary<string, object?>
+        {
+            ["From"] = range.Value!.From!.Value.UtcDateTime,
+            ["To"] = range.Value.To!.Value.UtcDateTime,
+            ["Service"] = EmptyToNull(variables.Service),
+            ["Severity"] = EmptyToNull(variables.Severity),
+            ["TraceId"] = EmptyToNull(variables.TraceId),
+            ["Search"] = EmptyToNull(variables.Search),
+            ["AttributeKey"] = EmptyToNull(variables.AttributeKey),
+            ["AttributeValue"] = EmptyToNull(variables.AttributeValue),
+        };
+        const string sql = """
+            SELECT COUNT(*) AS total,
+                   SUM(CASE WHEN lower(severity_text) = 'error' THEN 1 ELSE 0 END) AS errors,
+                   SUM(CASE WHEN lower(severity_text) IN ('warn', 'warning') THEN 1 ELSE 0 END) AS warnings,
+                   COUNT(DISTINCT service_name) AS services
+            FROM opentelemetry_logs
+            WHERE timestamp >= @From
+              AND timestamp < @To
+              AND (@Service IS NULL OR service_name = @Service)
+              AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
+              AND (@TraceId IS NULL OR trace_id = @TraceId)
+              AND (@Search IS NULL OR body @@ @Search)
+              AND (@AttributeKey IS NULL OR json_get_string(log_attributes, @AttributeKey) = @AttributeValue)
+            """;
+        return OperationResult<RenderedQuery>.Success(
+            new RenderedQuery("logs.stats", sql, parameters, LogTables));
+    }
+
+    private static OperationResult<RenderedQuery> RenderLogAttributes(
+        QueryVariables variables,
+        QueryTimeRange timeRange,
+        int requestedLimit)
+    {
+        var range = ValidateRange(timeRange, TimeSpan.FromDays(7));
+        if (!range.IsSuccess)
+        {
+            return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
+        }
+
+        var limit = ClampLimit(requestedLimit, 300, 1000);
+        var parameters = new Dictionary<string, object?>
+        {
+            ["From"] = range.Value!.From!.Value.UtcDateTime,
+            ["To"] = range.Value.To!.Value.UtcDateTime,
+            ["Service"] = EmptyToNull(variables.Service),
+            ["Severity"] = EmptyToNull(variables.Severity),
+            ["TraceId"] = EmptyToNull(variables.TraceId),
+            ["Search"] = EmptyToNull(variables.Search),
+            ["Limit"] = limit,
+        };
+        const string sql = """
+            SELECT log_attributes AS attributes
             FROM opentelemetry_logs
             WHERE timestamp >= @From
               AND timestamp < @To
@@ -97,9 +198,43 @@ public sealed class TelemetryTemplateCatalog
             ORDER BY timestamp DESC
             LIMIT @Limit
             """;
-
         return OperationResult<RenderedQuery>.Success(
-            new RenderedQuery("logs.search", sql, parameters, LogTables));
+            new RenderedQuery("logs.attributes", sql, parameters, LogTables));
+    }
+
+    private static OperationResult<RenderedQuery> RenderLogContext(
+        QueryVariables variables,
+        QueryTimeRange timeRange,
+        int requestedLimit)
+    {
+        var range = ValidateRange(timeRange, TimeSpan.FromHours(24));
+        if (!range.IsSuccess)
+        {
+            return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
+        }
+
+        var limit = ClampLimit(requestedLimit, 50, 200);
+        var parameters = new Dictionary<string, object?>
+        {
+            ["From"] = range.Value!.From!.Value.UtcDateTime,
+            ["To"] = range.Value.To!.Value.UtcDateTime,
+            ["Service"] = EmptyToNull(variables.Service),
+            ["TraceId"] = EmptyToNull(variables.TraceId),
+            ["Limit"] = limit + 1,
+        };
+        const string sql = """
+            SELECT timestamp AS ts, service_name, severity_text AS severity,
+                   body AS message, trace_id, span_id, log_attributes AS attributes
+            FROM opentelemetry_logs
+            WHERE timestamp >= @From
+              AND timestamp < @To
+              AND (@Service IS NULL OR service_name = @Service)
+              AND (@TraceId IS NULL OR trace_id = @TraceId)
+            ORDER BY timestamp
+            LIMIT @Limit
+            """;
+        return OperationResult<RenderedQuery>.Success(
+            new RenderedQuery("logs.context", sql, parameters, LogTables));
     }
 
     private static OperationResult<RenderedQuery> RenderLogFacets(
@@ -146,16 +281,6 @@ public sealed class TelemetryTemplateCatalog
             return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
         }
 
-        if (string.IsNullOrWhiteSpace(variables.Service) &&
-            string.IsNullOrWhiteSpace(variables.Severity) &&
-            string.IsNullOrWhiteSpace(variables.TraceId) &&
-            string.IsNullOrWhiteSpace(variables.Search))
-        {
-            return OperationResult<RenderedQuery>.Failure(
-                BusinessCodes.QueryShapeRequired,
-                "日志直方图至少需要一个 service、severity、trace_id 或全文搜索条件。");
-        }
-
         if (!int.TryParse(variables.Interval, out var intervalMinutes) ||
             intervalMinutes is < 1 or > 1440)
         {
@@ -173,6 +298,8 @@ public sealed class TelemetryTemplateCatalog
             ["Severity"] = EmptyToNull(variables.Severity),
             ["TraceId"] = EmptyToNull(variables.TraceId),
             ["Search"] = EmptyToNull(variables.Search),
+            ["AttributeKey"] = EmptyToNull(variables.AttributeKey),
+            ["AttributeValue"] = EmptyToNull(variables.AttributeValue),
             ["Limit"] = limit + 1,
         };
         var sql = $"""
@@ -191,6 +318,7 @@ public sealed class TelemetryTemplateCatalog
               AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
               AND (@TraceId IS NULL OR trace_id = @TraceId)
               AND (@Search IS NULL OR body @@ @Search)
+              AND (@AttributeKey IS NULL OR json_get_string(log_attributes, @AttributeKey) = @AttributeValue)
             GROUP BY bucket
             ORDER BY bucket
             LIMIT @Limit
@@ -321,44 +449,75 @@ public sealed class TelemetryTemplateCatalog
             return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
         }
 
-        if (string.IsNullOrWhiteSpace(variables.Service))
-        {
-            return OperationResult<RenderedQuery>.Failure(
-                BusinessCodes.QueryShapeRequired,
-                "链路检索必须指定 service。");
-        }
-
         var limit = ClampLimit(requestedLimit, 100, 500);
         var orderBy = variables.OrderByDuration == true
-            ? "duration_nano DESC"
-            : "timestamp DESC";
+            ? "root.duration_nano DESC"
+            : "root.timestamp DESC";
         var parameters = new Dictionary<string, object?>
         {
             ["From"] = range.Value!.From!.Value.UtcDateTime,
             ["To"] = range.Value.To!.Value.UtcDateTime,
-            ["Service"] = variables.Service.Trim(),
+            ["Service"] = EmptyToNull(variables.Service),
+            ["TraceId"] = EmptyToNull(variables.TraceId),
+            ["Search"] = EmptyToNull(variables.Search),
             ["SpanKind"] = EmptyToNull(variables.SpanKind),
             ["SpanName"] = EmptyToNull(variables.SpanName),
             ["ErrorOnly"] = variables.ErrorOnly == true,
             ["MinDurationNano"] = (variables.MinDurationMs ?? 0) * 1_000_000,
+            ["AttributeKey"] = EmptyToNull(variables.AttributeKey),
+            ["AttributeValue"] = EmptyToNull(variables.AttributeValue),
+            ["ResourceKey"] = EmptyToNull(variables.ResourceKey),
+            ["ResourceValue"] = EmptyToNull(variables.ResourceValue),
             ["Limit"] = limit + 1,
         };
         var sql = $"""
-            SELECT timestamp, trace_id, span_id, parent_span_id, span_name,
-                   service_name, span_kind, duration_nano,
-                   CASE
-                     WHEN span_status_code IN ('ERROR', 'STATUS_CODE_ERROR') THEN 'ERROR'
-                     ELSE span_status_code
-                   END AS status_code,
-                   span_status_message AS status_message
-            FROM opentelemetry_traces
-            WHERE timestamp >= @From
-              AND timestamp < @To
-              AND service_name = @Service
-              AND (@SpanKind IS NULL OR span_kind = @SpanKind)
-              AND (@SpanName IS NULL OR lower(span_name) LIKE '%' || lower(@SpanName) || '%')
-              AND (@ErrorOnly = false OR span_status_code IN ('ERROR', 'STATUS_CODE_ERROR'))
-              AND duration_nano >= @MinDurationNano
+            WITH matching_traces AS (
+                SELECT trace_id,
+                       COUNT(*) AS span_count,
+                       COUNT(DISTINCT service_name) AS service_count,
+                       SUM(CASE
+                             WHEN span_status_code IN ('ERROR', 'STATUS_CODE_ERROR') THEN 1
+                             ELSE 0
+                           END) AS error_count
+                FROM opentelemetry_traces
+                WHERE timestamp >= @From
+                  AND timestamp < @To
+                  AND (@TraceId IS NULL OR trace_id = @TraceId)
+                  AND (@Service IS NULL OR service_name = @Service)
+                  AND (@SpanKind IS NULL OR span_kind = @SpanKind)
+                  AND (@SpanName IS NULL OR lower(span_name) LIKE '%' || lower(@SpanName) || '%')
+                  AND (@Search IS NULL OR
+                       lower(span_name) LIKE '%' || lower(@Search) || '%' OR
+                       json_get_string(span_attributes, 'http.route') LIKE '%' || @Search || '%')
+                  AND (@AttributeKey IS NULL OR
+                       json_get_string(span_attributes, @AttributeKey) = @AttributeValue)
+                  AND (@ResourceKey IS NULL OR
+                       json_get_string(resource_attributes, @ResourceKey) = @ResourceValue)
+                GROUP BY trace_id
+            ),
+            root_spans AS (
+                SELECT timestamp, trace_id, span_id, span_name,
+                       service_name, span_kind, duration_nano,
+                       CASE
+                         WHEN span_status_code IN ('ERROR', 'STATUS_CODE_ERROR') THEN 'ERROR'
+                         ELSE span_status_code
+                       END AS status_code,
+                       span_status_message AS status_message,
+                       ROW_NUMBER() OVER (PARTITION BY trace_id ORDER BY timestamp) AS root_rank
+                FROM opentelemetry_traces
+                WHERE timestamp >= @From
+                  AND timestamp < @To
+                  AND (parent_span_id IS NULL OR parent_span_id = '')
+            )
+            SELECT root.timestamp, root.trace_id, root.span_id, root.span_name,
+                   root.service_name, root.span_kind, root.duration_nano,
+                   root.status_code, root.status_message,
+                   matches.span_count, matches.service_count, matches.error_count
+            FROM root_spans root
+            JOIN matching_traces matches ON matches.trace_id = root.trace_id
+            WHERE root.root_rank = 1
+              AND (@ErrorOnly = false OR matches.error_count > 0)
+              AND root.duration_nano >= @MinDurationNano
             ORDER BY {orderBy}
             LIMIT @Limit
             """;

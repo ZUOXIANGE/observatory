@@ -43,10 +43,14 @@ type IncidentSummary = {
   tenantId: string;
   title: string;
   severity: string;
+  priority: string;
   status: string;
   source: string;
   labelsJson: string;
   eventCount: number;
+  assigneeUserId: string | null;
+  watcherCount: number;
+  mergedIntoIncidentId: string | null;
   createdAt: string;
   updatedAt: string;
   acknowledgedAt: string | null;
@@ -66,7 +70,19 @@ type IncidentDetail = IncidentSummary & {
   createdByUserId: string;
   acknowledgedByUserId: string | null;
   resolvedByUserId: string | null;
+  assigneeUserId: string | null;
+  mergedIntoIncidentId: string | null;
+  closedReason: string | null;
+  postmortem: string | null;
+  watchers: IncidentMember[];
   events: IncidentEvent[];
+};
+
+type IncidentMember = {
+  userId: string;
+  userName: string;
+  displayName: string | null;
+  email: string | null;
 };
 
 export function IncidentsPage() {
@@ -74,6 +90,7 @@ export function IncidentsPage() {
   const [incidents, setIncidents] = useState<IncidentSummary[]>([]);
   const [status, setStatus] = useState("");
   const [severity, setSeverity] = useState("");
+  const [priority, setPriority] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedId, setSelectedId] = useState("");
   const [loading, setLoading] = useState(false);
@@ -93,7 +110,8 @@ export function IncidentsPage() {
         `/api/v1/incidents${toQueryString({
           tenantId: activeTenant.id,
           status,
-          severity
+          severity,
+          priority
         })}`
       );
       if (version === loadVersion.current) {
@@ -108,7 +126,7 @@ export function IncidentsPage() {
         setLoading(false);
       }
     }
-  }, [activeTenant, request, severity, status]);
+  }, [activeTenant, priority, request, severity, status]);
 
   useEffect(() => {
     void load();
@@ -174,6 +192,20 @@ export function IncidentsPage() {
             <MenuItem value="warning">Warning</MenuItem>
             <MenuItem value="info">Info</MenuItem>
           </Select>
+          <Select
+            size="small"
+            value={priority}
+            onChange={(event) => setPriority(event.target.value)}
+            displayEmpty
+            sx={{ minWidth: 140 }}
+            inputProps={{ "aria-label": "优先级" }}
+          >
+            <MenuItem value="">全部优先级</MenuItem>
+            <MenuItem value="P1">P1</MenuItem>
+            <MenuItem value="P2">P2</MenuItem>
+            <MenuItem value="P3">P3</MenuItem>
+            <MenuItem value="P4">P4</MenuItem>
+          </Select>
           {status && (
             <Chip
               size="small"
@@ -188,14 +220,22 @@ export function IncidentsPage() {
               onDelete={() => setSeverity("")}
             />
           )}
+          {priority && (
+            <Chip
+              size="small"
+              label={`优先级 ${priority}`}
+              onDelete={() => setPriority("")}
+            />
+          )}
           <Box sx={{ flex: 1 }} />
           <Button
             variant="text"
             startIcon={<RotateCcw size={16} />}
-            disabled={!status && !severity}
+            disabled={!status && !severity && !priority}
             onClick={() => {
               setStatus("");
               setSeverity("");
+              setPriority("");
             }}
           >
             清空条件
@@ -223,7 +263,9 @@ export function IncidentsPage() {
                 <TableRow>
                   <TableCell>事件</TableCell>
                   <TableCell>级别</TableCell>
+                  <TableCell>优先级</TableCell>
                   <TableCell>状态</TableCell>
+                  <TableCell>负责人 / 关注</TableCell>
                   <TableCell>来源</TableCell>
                   <TableCell>活动</TableCell>
                   <TableCell>更新时间</TableCell>
@@ -249,12 +291,21 @@ export function IncidentsPage() {
                       </Stack>
                     </TableCell>
                     <TableCell>
+                      <Chip size="small" label={incident.priority} />
+                    </TableCell>
+                    <TableCell>
                       <Chip
                         size="small"
                         variant="outlined"
                         color={severityColor(incident.severity)}
                         label={incident.severity.toUpperCase()}
                       />
+                    </TableCell>
+                    <TableCell>
+                      {incident.assigneeUserId
+                        ? incident.assigneeUserId.slice(0, 8)
+                        : "未指派"}
+                      {` · ${incident.watcherCount} 关注`}
                     </TableCell>
                     <TableCell>
                       <Chip
@@ -309,6 +360,13 @@ function IncidentDetailDialog({
   const [error, setError] = useState("");
   const [comment, setComment] = useState("");
   const [tab, setTab] = useState(0);
+  const [members, setMembers] = useState<IncidentMember[]>([]);
+  const [assigneeUserId, setAssigneeUserId] = useState("");
+  const [priority, setPriority] = useState("P3");
+  const [watcherIds, setWatcherIds] = useState<string[]>([]);
+  const [postmortem, setPostmortem] = useState("");
+  const [closedReason, setClosedReason] = useState("");
+  const [mergeTargetId, setMergeTargetId] = useState("");
 
   const load = useCallback(async () => {
     if (!incidentId || !activeTenant) {
@@ -317,11 +375,21 @@ function IncidentDetailDialog({
     setLoading(true);
     setError("");
     try {
-      setIncident(
-        await request<IncidentDetail>(
+      const [nextIncident, nextMembers] = await Promise.all([
+        request<IncidentDetail>(
           `/api/v1/incidents/${incidentId}?tenantId=${activeTenant.id}`
+        ),
+        request<IncidentMember[]>(
+          `/api/v1/incidents/members?tenantId=${activeTenant.id}`
         )
-      );
+      ]);
+      setIncident(nextIncident);
+      setMembers(nextMembers);
+      setAssigneeUserId(nextIncident.assigneeUserId ?? "");
+      setPriority(nextIncident.priority);
+      setWatcherIds(nextIncident.watchers.map((item) => item.userId));
+      setPostmortem(nextIncident.postmortem ?? "");
+      setClosedReason(nextIncident.closedReason ?? "");
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "事件详情加载失败。");
     } finally {
@@ -353,7 +421,11 @@ function IncidentDetailDialog({
           body: JSON.stringify({
             tenantId: activeTenant.id,
             status: nextStatus,
-            message
+            message,
+            closedReason:
+              nextStatus === "resolved"
+                ? window.prompt("关闭原因", closedReason || "问题已恢复") ?? message
+                : undefined
           })
         }
       );
@@ -361,6 +433,62 @@ function IncidentDetailDialog({
       onChanged();
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "事件状态更新失败。");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveCollaboration = async () => {
+    if (!activeTenant || !incident) {
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const updated = await request<IncidentDetail>(
+        `/api/v1/incidents/${incident.id}/collaboration`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            tenantId: activeTenant.id,
+            assigneeUserId: assigneeUserId || null,
+            priority,
+            watcherUserIds: watcherIds,
+            postmortem,
+            closedReason
+          })
+        }
+      );
+      setIncident(updated);
+      onChanged();
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "协作信息保存失败。");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const mergeIncident = async () => {
+    if (!activeTenant || !incident || !mergeTargetId) {
+      return;
+    }
+    setSaving(true);
+    try {
+      await request<IncidentDetail>(
+        `/api/v1/incidents/${incident.id}/merge`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            tenantId: activeTenant.id,
+            targetIncidentId: mergeTargetId,
+            message: "重复事件合并"
+          })
+        }
+      );
+      onChanged();
+      onClose();
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "事件合并失败。");
     } finally {
       setSaving(false);
     }
@@ -408,6 +536,7 @@ function IncidentDetailDialog({
                   color={severityColor(incident.severity)}
                   label={incident.severity.toUpperCase()}
                 />
+                <Chip size="small" label={incident.priority} />
                 <Chip
                   size="small"
                   variant="outlined"
@@ -474,11 +603,22 @@ function IncidentDetailDialog({
                 label="解决时间"
                 value={incident.resolvedAt ? formatTimestamp(incident.resolvedAt) : "—"}
               />
+              <Meta
+                label="负责人"
+                value={
+                  members.find((member) => member.userId === incident.assigneeUserId)
+                    ?.displayName ??
+                  members.find((member) => member.userId === incident.assigneeUserId)
+                    ?.userName ??
+                  "未指派"
+                }
+              />
             </Stack>
             <Divider />
             <Tabs value={tab} onChange={(_, value: number) => setTab(value)}>
               <Tab label="时间线" />
               <Tab label="标签" />
+              <Tab label="协作与复盘" />
             </Tabs>
             {tab === 0 ? (
               <Stack spacing={0}>
@@ -514,7 +654,7 @@ function IncidentDetailDialog({
                   </Stack>
                 ))}
               </Stack>
-            ) : (
+            ) : tab === 1 ? (
               <Box
                 component="pre"
                 sx={{
@@ -528,6 +668,96 @@ function IncidentDetailDialog({
               >
                 {JSON.stringify(JSON.parse(incident.labelsJson || "{}"), null, 2)}
               </Box>
+            ) : (
+              <Stack spacing={2}>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+                  <Select
+                    value={assigneeUserId}
+                    onChange={(event) => setAssigneeUserId(event.target.value)}
+                    displayEmpty
+                    fullWidth
+                    inputProps={{ "aria-label": "事件负责人" }}
+                  >
+                    <MenuItem value="">未指派</MenuItem>
+                    {members.map((member) => (
+                      <MenuItem key={member.userId} value={member.userId}>
+                        {member.displayName || member.userName}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                  <Select
+                    value={priority}
+                    onChange={(event) => setPriority(event.target.value)}
+                    sx={{ minWidth: 120 }}
+                    inputProps={{ "aria-label": "事件优先级" }}
+                  >
+                    <MenuItem value="P1">P1</MenuItem>
+                    <MenuItem value="P2">P2</MenuItem>
+                    <MenuItem value="P3">P3</MenuItem>
+                    <MenuItem value="P4">P4</MenuItem>
+                  </Select>
+                </Stack>
+                <Select
+                  multiple
+                  value={watcherIds}
+                  onChange={(event) =>
+                    setWatcherIds(
+                      typeof event.target.value === "string"
+                        ? event.target.value.split(",")
+                        : event.target.value
+                    )
+                  }
+                  displayEmpty
+                  renderValue={(selected) =>
+                    selected.length ? `${selected.length} 位关注人` : "添加关注人"
+                  }
+                  inputProps={{ "aria-label": "事件关注人" }}
+                >
+                  {members.map((member) => (
+                    <MenuItem key={member.userId} value={member.userId}>
+                      {member.displayName || member.userName}
+                    </MenuItem>
+                  ))}
+                </Select>
+                <TextField
+                  label="关闭原因"
+                  value={closedReason}
+                  onChange={(event) => setClosedReason(event.target.value)}
+                  fullWidth
+                />
+                <TextField
+                  label="复盘 / Postmortem"
+                  value={postmortem}
+                  onChange={(event) => setPostmortem(event.target.value)}
+                  multiline
+                  minRows={5}
+                  fullWidth
+                />
+                <Button
+                  variant="contained"
+                  disabled={saving}
+                  onClick={() => void saveCollaboration()}
+                >
+                  保存协作信息
+                </Button>
+                <Divider />
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                  <TextField
+                    label="合并到事件 ID"
+                    value={mergeTargetId}
+                    onChange={(event) => setMergeTargetId(event.target.value)}
+                    fullWidth
+                  />
+                  <Button
+                    variant="outlined"
+                    color="warning"
+                    disabled={saving || !mergeTargetId}
+                    onClick={() => void mergeIncident()}
+                  >
+                    合并重复事件
+                  </Button>
+                </Stack>
+              </Stack>
             )}
             <Divider />
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
@@ -572,6 +802,7 @@ function CreateIncidentDialog({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [severity, setSeverity] = useState("warning");
+  const [priority, setPriority] = useState("P3");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -589,6 +820,7 @@ function CreateIncidentDialog({
           title,
           description,
           severity,
+          priority,
           labelsJson: "{}"
         })
       });
@@ -615,6 +847,16 @@ function CreateIncidentDialog({
             autoFocus
             fullWidth
           />
+          <Select
+            value={priority}
+            onChange={(event) => setPriority(event.target.value)}
+            inputProps={{ "aria-label": "优先级" }}
+          >
+            <MenuItem value="P1">P1 · 紧急</MenuItem>
+            <MenuItem value="P2">P2 · 高</MenuItem>
+            <MenuItem value="P3">P3 · 中</MenuItem>
+            <MenuItem value="P4">P4 · 低</MenuItem>
+          </Select>
           <TextField
             label="描述"
             value={description}

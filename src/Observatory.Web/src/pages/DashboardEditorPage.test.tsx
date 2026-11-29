@@ -65,4 +65,12 @@ describe("dashboard definition compatibility", () => {
       "FROM a"
     );
   });
+
+  it("uses the dashboard name as the Perses metadata resource name", () => {
+    const definition = buildDefinition([], "", 1, "SRE", "Checkout Overview");
+
+    expect(definition.metadata.name).toBe("checkout-overview");
+    expect(definition.apiVersion).toBe("perses.dev/v1alpha1");
+    expect(definition.kind).toBe("Dashboard");
+  });
 });

@@ -6,7 +6,7 @@ metadata:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: minio-data
+  name: rustfs-data
   namespace: object-store
 spec:
   accessModes: ["ReadWriteOnce"]
@@ -17,32 +17,29 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: minio
+  name: rustfs
   namespace: object-store
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: minio
+      app: rustfs
   template:
     metadata:
       labels:
-        app: minio
+        app: rustfs
     spec:
       containers:
-        - name: minio
-          image: bitnamilegacy/minio:latest
+        - name: rustfs
+          image: rustfs/rustfs:1.0.7
           imagePullPolicy: IfNotPresent
-          args:
-            - server
-            - /data
-            - --console-address
-            - :9001
           env:
-            - name: MINIO_ROOT_USER
-              value: minioadmin
-            - name: MINIO_ROOT_PASSWORD
-              value: minioadmin
+            - name: RUSTFS_ACCESS_KEY
+              value: rustfsadmin
+            - name: RUSTFS_SECRET_KEY
+              value: rustfsadmin-local-only
+            - name: RUSTFS_VOLUMES
+              value: /data
           ports:
             - name: api
               containerPort: 9000
@@ -50,26 +47,32 @@ spec:
               containerPort: 9001
           readinessProbe:
             httpGet:
-              path: /minio/health/ready
+              path: /health
               port: api
             initialDelaySeconds: 3
             periodSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: api
+            initialDelaySeconds: 10
+            periodSeconds: 10
           volumeMounts:
             - name: data
               mountPath: /data
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: minio-data
+            claimName: rustfs-data
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: minio
+  name: rustfs
   namespace: object-store
 spec:
   selector:
-    app: minio
+    app: rustfs
   ports:
     - name: api
       port: 9000
@@ -81,7 +84,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: minio-bucket-bootstrap
+  name: rustfs-bucket-bootstrap
   namespace: object-store
 spec:
   backoffLimit: 30
@@ -89,19 +92,34 @@ spec:
     spec:
       restartPolicy: OnFailure
       containers:
-        - name: init
-          image: bitnamilegacy/minio:latest
+        - name: bootstrap
+          image: amazon/aws-cli:latest
           imagePullPolicy: IfNotPresent
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              value: rustfsadmin
+            - name: AWS_SECRET_ACCESS_KEY
+              value: rustfsadmin-local-only
+            - name: AWS_DEFAULT_REGION
+              value: us-east-1
+            - name: AWS_EC2_METADATA_DISABLED
+              value: "true"
           command:
-            - /bin/bash
+            - /bin/sh
             - -c
             - |
-              until /opt/bitnami/minio-client/bin/mc alias set local http://minio:9000 minioadmin minioadmin; do
+              until aws --endpoint-url http://rustfs:9000 s3 ls >/dev/null 2>&1; do
                 sleep 2
               done
-              /opt/bitnami/minio-client/bin/mc mb --ignore-existing local/observatory-greptime
-              /opt/bitnami/minio-client/bin/mc mb --ignore-existing local/observatory-greptime-restored
-              /opt/bitnami/minio-client/bin/mc mb --ignore-existing local/observatory-greptime-backups
+              for bucket in \
+                observatory-greptime \
+                observatory-greptime-restored \
+                observatory-greptime-backups; do
+                aws --endpoint-url http://rustfs:9000 s3api head-bucket \
+                  --bucket "$bucket" >/dev/null 2>&1 ||
+                aws --endpoint-url http://rustfs:9000 s3api create-bucket \
+                  --bucket "$bucket" >/dev/null
+              done
 ---
 apiVersion: v1
 kind: Secret
@@ -110,8 +128,8 @@ metadata:
   namespace: observability
 type: Opaque
 stringData:
-  access-key-id: minioadmin
-  secret-access-key: minioadmin
+  access-key-id: rustfsadmin
+  secret-access-key: rustfsadmin-local-only
 ---
 apiVersion: greptime.io/v1alpha1
 kind: GreptimeDBStandalone
@@ -127,7 +145,7 @@ spec:
       bucket: observatory-greptime
       region: us-east-1
       root: object-store-dr
-      endpoint: http://minio.object-store.svc.cluster.local:9000
+      endpoint: http://rustfs.object-store.svc.cluster.local:9000
       enableVirtualHostStyle: false
       secretName: greptime-s3-credentials
 ---
@@ -145,6 +163,6 @@ spec:
       bucket: observatory-greptime-restored
       region: us-east-1
       root: object-store-dr
-      endpoint: http://minio.object-store.svc.cluster.local:9000
+      endpoint: http://rustfs.object-store.svc.cluster.local:9000
       enableVirtualHostStyle: false
       secretName: greptime-s3-credentials

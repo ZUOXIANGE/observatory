@@ -33,6 +33,19 @@ public sealed record DashboardDetail(
     int Version,
     DateTimeOffset UpdatedAt);
 
+public sealed record DashboardVersionSummary(
+    int Version,
+    string Name,
+    Guid CreatedByUserId,
+    string? ChangeSummary,
+    DateTimeOffset CreatedAt);
+
+public sealed record DashboardDiffLine(
+    string Kind,
+    int? OldLine,
+    int? NewLine,
+    string Text);
+
 public static class DashboardEndpoints
 {
     public static RouteGroupBuilder MapDashboardEndpoints(this RouteGroupBuilder group)
@@ -42,6 +55,12 @@ public static class DashboardEndpoints
         group.MapPost("/", CreateAsync).RequireAuthorization();
         group.MapPut("/{dashboardId:guid}", UpdateAsync).RequireAuthorization();
         group.MapDelete("/{dashboardId:guid}", DeleteAsync).RequireAuthorization();
+        group.MapGet("/{dashboardId:guid}/versions", ListVersionsAsync).RequireAuthorization();
+        group.MapGet("/{dashboardId:guid}/versions/{version:int}", GetVersionAsync)
+            .RequireAuthorization();
+        group.MapGet("/{dashboardId:guid}/diff", DiffAsync).RequireAuthorization();
+        group.MapPost("/{dashboardId:guid}/rollback/{version:int}", RollbackAsync)
+            .RequireAuthorization();
         return group;
     }
 
@@ -125,6 +144,8 @@ public static class DashboardEndpoints
                 null));
         }
 
+        await EnsureVersionHistoryAsync(db, dashboard, cancellationToken);
+
         return Results.Ok(new ApiEnvelope<DashboardDetail>(
             BusinessCodes.Ok,
             "ok",
@@ -195,6 +216,17 @@ public static class DashboardEndpoints
             UpdatedAt = now,
         };
         db.Dashboards.Add(dashboard);
+        db.DashboardVersions.Add(new DashboardVersion
+        {
+            Id = Guid.NewGuid(),
+            DashboardId = dashboard.Id,
+            Version = dashboard.Version,
+            Name = dashboard.Name,
+            DefinitionJson = dashboard.DefinitionJson,
+            CreatedByUserId = context.User.UserId,
+            ChangeSummary = "创建仪表盘",
+            CreatedAt = now,
+        });
         await db.SaveChangesAsync(cancellationToken);
 
         return Results.Ok(new ApiEnvelope<DashboardSummary>(
@@ -268,6 +300,17 @@ public static class DashboardEndpoints
         dashboard.DefinitionJson = request.DefinitionJson;
         dashboard.Version++;
         dashboard.UpdatedAt = DateTimeOffset.UtcNow;
+        db.DashboardVersions.Add(new DashboardVersion
+        {
+            Id = Guid.NewGuid(),
+            DashboardId = dashboard.Id,
+            Version = dashboard.Version,
+            Name = dashboard.Name,
+            DefinitionJson = dashboard.DefinitionJson,
+            CreatedByUserId = context.User.UserId,
+            ChangeSummary = "保存仪表盘",
+            CreatedAt = dashboard.UpdatedAt,
+        });
         await db.SaveChangesAsync(cancellationToken);
         return Results.Ok(new ApiEnvelope<DashboardSummary>(
             BusinessCodes.Ok,
@@ -279,6 +322,228 @@ public static class DashboardEndpoints
                 dashboard.Version,
                 dashboard.UpdatedAt,
                 ReadFolder(dashboard.DefinitionJson))));
+    }
+
+    private static async Task<IResult> ListVersionsAsync(
+        Guid dashboardId,
+        Guid? tenantId,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TenantAccessService tenantAccess,
+        PlatformDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var context = await ResolveContextAsync(
+            principal,
+            tenantId,
+            currentUsers,
+            tenantAccess,
+            cancellationToken);
+        if (context.Error is not null)
+        {
+            return context.Error;
+        }
+
+        var dashboard = await db.Dashboards
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.Id == dashboardId &&
+                        item.TenantId == context.Tenant!.Tenant.Id,
+                cancellationToken);
+        if (dashboard is null)
+        {
+            return DashboardNotFound();
+        }
+
+        await EnsureVersionHistoryAsync(db, dashboard, cancellationToken);
+        var versions = await db.DashboardVersions
+            .AsNoTracking()
+            .Where(item => item.DashboardId == dashboardId)
+            .OrderByDescending(item => item.Version)
+            .Select(item => new DashboardVersionSummary(
+                item.Version,
+                item.Name,
+                item.CreatedByUserId,
+                item.ChangeSummary,
+                item.CreatedAt))
+            .ToListAsync(cancellationToken);
+        return Results.Ok(new ApiEnvelope<IReadOnlyList<DashboardVersionSummary>>(
+            BusinessCodes.Ok,
+            "ok",
+            versions));
+    }
+
+    private static async Task<IResult> GetVersionAsync(
+        Guid dashboardId,
+        int version,
+        Guid? tenantId,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TenantAccessService tenantAccess,
+        PlatformDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var context = await ResolveContextAsync(
+            principal,
+            tenantId,
+            currentUsers,
+            tenantAccess,
+            cancellationToken);
+        if (context.Error is not null)
+        {
+            return context.Error;
+        }
+
+        var snapshot = await db.DashboardVersions
+            .AsNoTracking()
+            .Where(item =>
+                item.DashboardId == dashboardId &&
+                item.Version == version &&
+                db.Dashboards.Any(dashboard =>
+                    dashboard.Id == item.DashboardId &&
+                    dashboard.TenantId == context.Tenant!.Tenant.Id))
+            .SingleOrDefaultAsync(cancellationToken);
+        if (snapshot is null)
+        {
+            return VersionNotFound();
+        }
+        return Results.Ok(new ApiEnvelope<DashboardDetail>(
+            BusinessCodes.Ok,
+            "ok",
+            new DashboardDetail(
+                snapshot.DashboardId,
+                context.Tenant!.Tenant.Id,
+                snapshot.Name,
+                snapshot.DefinitionJson,
+                snapshot.Version,
+                snapshot.CreatedAt)));
+    }
+
+    private static async Task<IResult> DiffAsync(
+        Guid dashboardId,
+        int from,
+        int to,
+        Guid? tenantId,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TenantAccessService tenantAccess,
+        PlatformDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var context = await ResolveContextAsync(
+            principal,
+            tenantId,
+            currentUsers,
+            tenantAccess,
+            cancellationToken);
+        if (context.Error is not null)
+        {
+            return context.Error;
+        }
+
+        var dashboard = await db.Dashboards
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.Id == dashboardId &&
+                        item.TenantId == context.Tenant!.Tenant.Id,
+                cancellationToken);
+        if (dashboard is null)
+        {
+            return DashboardNotFound();
+        }
+        await EnsureVersionHistoryAsync(db, dashboard, cancellationToken);
+        var snapshots = await db.DashboardVersions
+            .AsNoTracking()
+            .Where(item =>
+                item.DashboardId == dashboardId &&
+                (item.Version == from || item.Version == to))
+            .ToDictionaryAsync(item => item.Version, cancellationToken);
+        if (!snapshots.TryGetValue(from, out var oldVersion) ||
+            !snapshots.TryGetValue(to, out var newVersion))
+        {
+            return VersionNotFound();
+        }
+
+        var oldText = $"name: {oldVersion.Name}\n{FormatJson(oldVersion.DefinitionJson)}";
+        var newText = $"name: {newVersion.Name}\n{FormatJson(newVersion.DefinitionJson)}";
+        return Results.Ok(new ApiEnvelope<IReadOnlyList<DashboardDiffLine>>(
+            BusinessCodes.Ok,
+            "ok",
+            BuildLineDiff(oldText, newText)));
+    }
+
+    private static async Task<IResult> RollbackAsync(
+        Guid dashboardId,
+        int version,
+        Guid? tenantId,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TenantAccessService tenantAccess,
+        PlatformDbContext db,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        var context = await ResolveContextAsync(
+            principal,
+            tenantId,
+            currentUsers,
+            tenantAccess,
+            cancellationToken);
+        if (context.Error is not null)
+        {
+            return context.Error;
+        }
+        if (!context.User!.CanWriteTenant(context.Tenant!.Tenant.Id))
+        {
+            return Forbidden();
+        }
+
+        var dashboard = await db.Dashboards.SingleOrDefaultAsync(
+            item => item.Id == dashboardId &&
+                    item.TenantId == context.Tenant.Tenant.Id,
+            cancellationToken);
+        if (dashboard is null)
+        {
+            return DashboardNotFound();
+        }
+        await EnsureVersionHistoryAsync(db, dashboard, cancellationToken);
+        var snapshot = await db.DashboardVersions
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.DashboardId == dashboardId && item.Version == version,
+                cancellationToken);
+        if (snapshot is null)
+        {
+            return VersionNotFound();
+        }
+
+        var now = clock.GetUtcNow();
+        dashboard.Name = snapshot.Name;
+        dashboard.DefinitionJson = snapshot.DefinitionJson;
+        dashboard.Version++;
+        dashboard.UpdatedAt = now;
+        db.DashboardVersions.Add(new DashboardVersion
+        {
+            Id = Guid.NewGuid(),
+            DashboardId = dashboard.Id,
+            Version = dashboard.Version,
+            Name = dashboard.Name,
+            DefinitionJson = dashboard.DefinitionJson,
+            CreatedByUserId = context.User.UserId,
+            ChangeSummary = $"从版本 {version} 回滚",
+            CreatedAt = now,
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.Ok(new ApiEnvelope<DashboardDetail>(
+            BusinessCodes.Ok,
+            "ok",
+            new DashboardDetail(
+                dashboard.Id,
+                dashboard.TenantId,
+                dashboard.Name,
+                dashboard.DefinitionJson,
+                dashboard.Version,
+                dashboard.UpdatedAt)));
     }
 
     private static async Task<IResult> DeleteAsync(
@@ -358,15 +623,141 @@ public static class DashboardEndpoints
         try
         {
             using var document = JsonDocument.Parse(json);
-            return document.RootElement.ValueKind == JsonValueKind.Object &&
-                   document.RootElement.TryGetProperty("apiVersion", out _) &&
-                   document.RootElement.TryGetProperty("kind", out _);
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object &&
+                   root.TryGetProperty("apiVersion", out var apiVersion) &&
+                   apiVersion.ValueKind == JsonValueKind.String &&
+                   apiVersion.GetString()!.StartsWith(
+                       "perses.dev/",
+                       StringComparison.OrdinalIgnoreCase) &&
+                   root.TryGetProperty("kind", out var kind) &&
+                   kind.ValueKind == JsonValueKind.String &&
+                   kind.GetString() == "Dashboard" &&
+                   root.TryGetProperty("metadata", out var metadata) &&
+                   metadata.ValueKind == JsonValueKind.Object &&
+                   metadata.TryGetProperty("name", out var name) &&
+                   name.ValueKind == JsonValueKind.String &&
+                   !string.IsNullOrWhiteSpace(name.GetString()) &&
+                   root.TryGetProperty("spec", out var spec) &&
+                   spec.ValueKind == JsonValueKind.Object &&
+                   spec.TryGetProperty("panels", out var panels) &&
+                   panels.ValueKind == JsonValueKind.Array;
         }
         catch (JsonException)
         {
             return false;
         }
     }
+
+    private static async Task EnsureVersionHistoryAsync(
+        PlatformDbContext db,
+        Infrastructure.Persistence.Entities.Dashboard dashboard,
+        CancellationToken cancellationToken)
+    {
+        if (await db.DashboardVersions.AnyAsync(
+                item => item.DashboardId == dashboard.Id,
+                cancellationToken))
+        {
+            return;
+        }
+
+        db.DashboardVersions.Add(new DashboardVersion
+        {
+            Id = Guid.NewGuid(),
+            DashboardId = dashboard.Id,
+            Version = dashboard.Version,
+            Name = dashboard.Name,
+            DefinitionJson = dashboard.DefinitionJson,
+            CreatedByUserId = Guid.Empty,
+            ChangeSummary = "迁移时生成的历史快照",
+            CreatedAt = dashboard.UpdatedAt,
+        });
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static string FormatJson(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return JsonSerializer.Serialize(
+                document.RootElement,
+                new JsonSerializerOptions { WriteIndented = true });
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+    }
+
+    private static IReadOnlyList<DashboardDiffLine> BuildLineDiff(
+        string oldText,
+        string newText)
+    {
+        var oldLines = oldText.ReplaceLineEndings("\n").Split('\n');
+        var newLines = newText.ReplaceLineEndings("\n").Split('\n');
+        var prefix = 0;
+        while (prefix < oldLines.Length &&
+               prefix < newLines.Length &&
+               oldLines[prefix] == newLines[prefix])
+        {
+            prefix++;
+        }
+        var suffix = 0;
+        while (suffix < oldLines.Length - prefix &&
+               suffix < newLines.Length - prefix &&
+               oldLines[^(suffix + 1)] == newLines[^(suffix + 1)])
+        {
+            suffix++;
+        }
+
+        var lines = new List<DashboardDiffLine>();
+        for (var index = 0; index < prefix; index++)
+        {
+            lines.Add(new DashboardDiffLine(
+                "context",
+                index + 1,
+                index + 1,
+                oldLines[index]));
+        }
+        for (var index = prefix; index < oldLines.Length - suffix; index++)
+        {
+            lines.Add(new DashboardDiffLine("removed", index + 1, null, oldLines[index]));
+        }
+        for (var index = prefix; index < newLines.Length - suffix; index++)
+        {
+            lines.Add(new DashboardDiffLine("added", null, index + 1, newLines[index]));
+        }
+        for (var index = 0; index < suffix; index++)
+        {
+            var oldIndex = oldLines.Length - suffix + index;
+            var newIndex = newLines.Length - suffix + index;
+            lines.Add(new DashboardDiffLine(
+                "context",
+                oldIndex + 1,
+                newIndex + 1,
+                oldLines[oldIndex]));
+        }
+        return lines;
+    }
+
+    private static IResult DashboardNotFound() =>
+        Results.Ok(new ApiEnvelope<object>(
+            BusinessCodes.NotFound,
+            "仪表盘不存在。",
+            null));
+
+    private static IResult VersionNotFound() =>
+        Results.Ok(new ApiEnvelope<object>(
+            BusinessCodes.NotFound,
+            "仪表盘版本不存在。",
+            null));
+
+    private static IResult Forbidden() =>
+        Results.Ok(new ApiEnvelope<object>(
+            BusinessCodes.Forbidden,
+            "需要租户管理员权限。",
+            null));
 
     private static string? ReadFolder(string json)
     {

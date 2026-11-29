@@ -39,9 +39,11 @@ import {
   Table2,
   Trash2
 } from "lucide-react";
+import { toQueryString } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState } from "../components/PageState";
+import { SavedSearchBar } from "../components/SavedSearchBar";
 import {
   MultiSeriesChart
 } from "../components/MultiSeriesChart";
@@ -50,7 +52,12 @@ import {
   aggregateResultSeries,
   buildResultSeries
 } from "../telemetrySeries";
-import type { TelemetryQueryResult } from "../types";
+import type {
+  MetricCatalogItem,
+  MetricMetadata,
+  MetricTagValue,
+  TelemetryQueryResult
+} from "../types";
 
 type QueryMode = "sql" | "promql";
 
@@ -70,16 +77,14 @@ type MetricQuery = {
 
 const labels = ["A", "B", "C", "D"] as const;
 const defaultPromql = "sum(http_server_request_duration_milliseconds_count)";
-const preferredMetricTables = [
-  "traces_span_metrics_calls_total",
-  "demo_business_orders_total",
-  "demo_ad_requests_total"
-];
-
 export function MetricsPage() {
   const { activeTenant, request } = useAuth();
-  const [metricTables, setMetricTables] = useState<string[]>([]);
+  const [metricCatalog, setMetricCatalog] = useState<MetricCatalogItem[]>([]);
+  const [metricMetadata, setMetricMetadata] = useState<MetricMetadata | null>(null);
+  const [tagValues, setTagValues] = useState<MetricTagValue[]>([]);
+  const [selectedTagKey, setSelectedTagKey] = useState("");
   const [filter, setFilter] = useState("");
+  const [groupFilter, setGroupFilter] = useState("");
   const [queries, setQueries] = useState<MetricQuery[]>(() => [
     createQuery("A")
   ]);
@@ -175,17 +180,24 @@ export function MetricsPage() {
       }
       setError("");
       try {
-        const schema = await request<TelemetryQueryResult>(
-          "/api/v1/query/sql",
-          {
+        const [schema, metadata] = await Promise.all([
+          request<TelemetryQueryResult>("/api/v1/query/sql", {
             method: "POST",
             body: JSON.stringify({
               tenantId: activeTenant.id,
               sql: `DESCRIBE ${table}`,
               limit: 200
             })
-          }
-        );
+          }),
+          request<MetricMetadata>(
+            `/api/v1/metrics/${encodeURIComponent(table)}/metadata${toQueryString({
+              tenantId: activeTenant.id
+            })}`
+          )
+        ]);
+        setMetricMetadata(metadata);
+        setTagValues([]);
+        setSelectedTagKey("");
         const columns = schema.rows
           .map((row) =>
             String(
@@ -230,34 +242,18 @@ export function MetricsPage() {
     setLoadingTables(true);
     setError("");
     try {
-      const tablesResult = await request<TelemetryQueryResult>(
-        "/api/v1/query/sql",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            tenantId: activeTenant.id,
-            sql: "SHOW TABLES",
-            limit: 1000
-          })
-        }
+      const catalog = await request<MetricCatalogItem[]>(
+        `/api/v1/metrics/catalog${toQueryString({
+          tenantId: activeTenant.id
+        })}`
       );
-      const names = tablesResult.rows
-        .map((row) => String(Object.values(row)[0] ?? ""))
-        .filter(
-          (name) =>
-            name &&
-            !name.startsWith("greptime_") &&
-            name !== "opentelemetry_logs" &&
-            name !== "opentelemetry_traces" &&
-            name !== "opentelemetry_traces_operations" &&
-            name !== "opentelemetry_traces_services"
-        )
-        .sort((left, right) => left.localeCompare(right));
-      setMetricTables(names);
+      const names = catalog.map((item) => item.table);
+      setMetricCatalog(catalog);
       if (names.length && !initializedRef.current) {
         initializedRef.current = true;
         await selectTable(
-          pickDefaultMetricTable(names) ?? names[0],
+          names.find((name) => name === "traces_span_metrics_calls_total") ??
+            names[0],
           "metric-query-a"
         );
       }
@@ -276,12 +272,21 @@ export function MetricsPage() {
     void loadTables();
   }, [loadTables]);
 
-  const visibleTables = useMemo(
+  const visibleCatalog = useMemo(
     () =>
-      metricTables.filter((table) =>
-        table.toLowerCase().includes(filter.trim().toLowerCase())
+      metricCatalog.filter(
+        (metric) =>
+          (metric.table
+            .toLowerCase()
+            .includes(filter.trim().toLowerCase()) ||
+            metric.name.toLowerCase().includes(filter.trim().toLowerCase())) &&
+          (!groupFilter || metric.group === groupFilter)
       ),
-    [filter, metricTables]
+    [filter, groupFilter, metricCatalog]
+  );
+  const groups = useMemo(
+    () => [...new Set(metricCatalog.map((metric) => metric.group))].sort(),
+    [metricCatalog]
   );
   const activeQuery =
     queries.find((query) => query.id === activeQueryId) ?? queries[0];
@@ -309,6 +314,24 @@ export function MetricsPage() {
     (sum, query) => sum + (query.result?.rows.length ?? 0),
     0
   );
+  const loadTagValues = async (tag: string) => {
+    if (!activeTenant || !activeQuery.table) {
+      return;
+    }
+    try {
+      setTagValues(
+        await request<MetricTagValue[]>(
+          `/api/v1/metrics/${encodeURIComponent(activeQuery.table)}/tags${toQueryString({
+            tenantId: activeTenant.id,
+            tag,
+            hours: 24
+          })}`
+        )
+      );
+    } catch {
+      setTagValues([]);
+    }
+  };
 
   const executeAll = async () => {
     const runnable = queries.filter((query) =>
@@ -371,6 +394,30 @@ export function MetricsPage() {
         description={`${activeTenant?.name ?? "未选择租户"} · ${queries.length} 路查询与公式组合`}
         actions={
           <>
+            <SavedSearchBar
+              signal="metrics"
+              disabled={!activeQuery.sql.trim() && !activeQuery.promql.trim()}
+              buildDefinition={() => ({
+                queryId: activeQuery.id,
+                mode: activeQuery.mode,
+                sql: activeQuery.sql,
+                promql: activeQuery.promql,
+                table: activeQuery.table,
+                hours: activeQuery.hours
+              })}
+              onApply={(definition) => {
+                const next = {
+                  ...activeQuery,
+                  mode: (definition.mode === "promql" ? "promql" : "sql") as QueryMode,
+                  sql: String(definition.sql ?? activeQuery.sql),
+                  promql: String(definition.promql ?? activeQuery.promql),
+                  table: String(definition.table ?? activeQuery.table),
+                  hours: Number(definition.hours ?? activeQuery.hours)
+                };
+                updateQuery(activeQuery.id, () => next);
+                void executeQuery(next);
+              }}
+            />
             <Button
               variant="outlined"
               startIcon={<RefreshCw size={17} />}
@@ -426,38 +473,68 @@ export function MetricsPage() {
                 )
               }}
             />
+            <TextField
+              select
+              size="small"
+              value={groupFilter}
+              onChange={(event) => setGroupFilter(event.target.value)}
+              fullWidth
+              sx={{ mt: 1 }}
+              inputProps={{ "aria-label": "指标分组" }}
+            >
+              <MenuItem value="">全部分组</MenuItem>
+              {groups.map((groupName) => (
+                <MenuItem key={groupName} value={groupName}>
+                  {groupName}
+                </MenuItem>
+              ))}
+            </TextField>
           </Box>
           <Stack sx={{ maxHeight: 520, overflowY: "auto", p: 0.75 }}>
-            {visibleTables.map((table) => (
+            {visibleCatalog.map((metric) => (
               <Box
-                key={table}
+                key={metric.table}
                 component="button"
-                onClick={() => void selectTable(table, activeQuery.id)}
+                onClick={() => void selectTable(metric.table, activeQuery.id)}
                 sx={{
                   width: "100%",
                   border: 0,
                   borderRadius: 1,
                   bgcolor:
-                    activeQuery.table === table ? "#e3eee9" : "transparent",
+                    activeQuery.table === metric.table ? "#e3eee9" : "transparent",
                   color:
-                    activeQuery.table === table
+                    activeQuery.table === metric.table
                       ? "primary.dark"
                       : "text.primary",
                   textAlign: "left",
                   px: 1.25,
                   py: 1,
                   cursor: "pointer",
-                  fontFamily:
-                    '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
-                  fontSize: 12.5,
-                  wordBreak: "break-all",
                   "&:hover": { bgcolor: "#f2eee5" }
                 }}
               >
-                {table}
+                <Stack direction="row" spacing={0.75} alignItems="center">
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Typography variant="body2" fontWeight={650} noWrap>
+                      {metric.name}
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ display: "block", wordBreak: "break-all" }}
+                    >
+                      {metric.table}
+                    </Typography>
+                  </Box>
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={`${metric.type} · ${metric.unit}`}
+                  />
+                </Stack>
               </Box>
             ))}
-            {!visibleTables.length && !loadingTables && (
+            {!visibleCatalog.length && !loadingTables && (
               <Typography
                 variant="caption"
                 color="text.secondary"
@@ -587,6 +664,90 @@ export function MetricsPage() {
             </Stack>
 
             <Box sx={{ p: 1.5 }}>
+              {metricMetadata && (
+                <Box sx={{ mb: 1.5 }}>
+                  <Stack
+                    direction={{ xs: "column", sm: "row" }}
+                    spacing={1}
+                    alignItems={{ xs: "stretch", sm: "center" }}
+                  >
+                    <Chip
+                      size="small"
+                      color="primary"
+                      variant="outlined"
+                      label={`${metricMetadata.metric.type} · ${metricMetadata.metric.unit}`}
+                    />
+                    <Typography variant="caption" color="text.secondary">
+                      标签：{metricMetadata.tagKeys.join(", ") || "无"}
+                    </Typography>
+                  </Stack>
+                  <Stack
+                    direction="row"
+                    spacing={0.75}
+                    flexWrap="wrap"
+                    useFlexGap
+                    sx={{ mt: 1 }}
+                  >
+                    {metricMetadata.tagKeys.map((tag) => (
+                      <Chip
+                        key={tag}
+                        size="small"
+                        variant={selectedTagKey === tag ? "filled" : "outlined"}
+                        label={tag}
+                        onClick={() => {
+                          setSelectedTagKey(tag);
+                          void loadTagValues(tag);
+                        }}
+                      />
+                    ))}
+                    {metricMetadata.suggestedQueries.map((suggestion) => (
+                      <Chip
+                        key={suggestion}
+                        size="small"
+                        label={suggestion}
+                        onClick={() =>
+                          updateQuery(activeQuery.id, (current) => ({
+                            ...current,
+                            mode: suggestion.trimStart().toUpperCase().startsWith("SELECT")
+                              ? "sql"
+                              : "promql",
+                            sql: suggestion.trimStart().toUpperCase().startsWith("SELECT")
+                              ? suggestion
+                              : current.sql,
+                            promql: suggestion.trimStart().toUpperCase().startsWith("SELECT")
+                              ? current.promql
+                              : suggestion
+                          }))
+                        }
+                      />
+                    ))}
+                  </Stack>
+                  {selectedTagKey && tagValues.length > 0 && (
+                    <Stack
+                      direction="row"
+                      spacing={0.75}
+                      flexWrap="wrap"
+                      useFlexGap
+                      sx={{ mt: 1 }}
+                    >
+                      {tagValues.slice(0, 20).map((item) => (
+                        <Chip
+                          key={item.value}
+                          size="small"
+                          label={`${item.value} · ${item.count}`}
+                          onClick={() =>
+                            updateQuery(activeQuery.id, (current) => ({
+                              ...current,
+                              mode: "sql",
+                              sql: `${current.sql.trimEnd()}\nAND ${selectedTagKey} = '${item.value.replaceAll("'", "''")}'`
+                            }))
+                          }
+                        />
+                      ))}
+                    </Stack>
+                  )}
+                </Box>
+              )}
               {activeQuery.mode === "sql" ? (
                 <TextField
                   value={activeQuery.sql}
@@ -763,17 +924,9 @@ function createQuery(label: (typeof labels)[number]): MetricQuery {
 }
 
 export function pickDefaultMetricTable(tables: string[]) {
-  for (const preferred of preferredMetricTables) {
-    const match = tables.find(
-      (table) => table.toLowerCase() === preferred
-    );
-    if (match) {
-      return match;
-    }
-  }
   return (
-    tables.find((table) => table.toLowerCase().startsWith("demo_")) ??
-    tables.find((table) => table.toLowerCase().startsWith("traces_")) ??
+    tables.find((table) => table === "traces_span_metrics_calls_total") ??
+    tables.find((table) => !table.toLowerCase().startsWith("demo_")) ??
     tables[0]
   );
 }

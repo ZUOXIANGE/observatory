@@ -15,6 +15,7 @@ public sealed class AlertRule
     public int ForSeconds { get; set; }
     public int RepeatIntervalSeconds { get; set; } = 300;
     public bool NotifyOnResolve { get; set; } = true;
+    public string NoDataPolicy { get; set; } = "notify";
     public string State { get; set; } = "ok";
     public DateTimeOffset? StateChangedAt { get; set; }
     public DateTimeOffset? LastEvaluatedAt { get; set; }

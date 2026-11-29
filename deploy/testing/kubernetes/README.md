@@ -7,13 +7,17 @@ development credentials and are not production deployment templates.
 
 - `local-dependencies.yaml` creates the Observatory namespace, development
   secrets, PostgreSQL, GreptimeDB, and the GreptimeDB seed job.
-- `object-store-dr.yaml` creates a local MinIO, an S3-backed GreptimeDB source,
-  an empty S3-backed restore instance, and three buckets used by the recovery
-  drill.
+- `object-store-dr.yaml` creates a local RustFS `1.0.7` deployment, an
+  S3-backed GreptimeDB source, an empty S3-backed restore instance, and three
+  buckets used by the recovery drill.
+- `object-store-dr-copy.yaml` copies the source bucket with the AWS CLI, archives
+  the standalone metadata directory, and uploads the paired recovery inputs.
+- `object-store-dr-restore-meta.yaml` downloads the metadata archive and injects
+  it into the restored GreptimeDB volume.
 
-The object-store manifests require GreptimeDB Operator `v1.3.0`. Install the
-Operator from its official `v1.3.0` release, then wait for the Operator
-deployment to become available.
+The object-store manifests require RustFS and GreptimeDB Operator `v1.3.0`.
+Install the Operator from its official `v1.3.0` release, then wait for the
+Operator deployment to become available.
 
 ## Platform install
 
@@ -73,21 +77,21 @@ kubectl -n observability wait --for=condition=Ready `
   greptimedbstandalone/greptime-s3 --timeout=10m
 ```
 
-Forward the HTTP API server on port `4006`, create `dr_test.dr_probe`, insert a
+Forward the source GreptimeDB HTTP API, create `dr_rustfs.dr_probe`, insert a
 small known data set, and flush the table:
 
 ```sql
-CREATE DATABASE IF NOT EXISTS dr_test;
-CREATE TABLE IF NOT EXISTS dr_test.dr_probe (
+CREATE DATABASE IF NOT EXISTS dr_rustfs;
+CREATE TABLE IF NOT EXISTS dr_rustfs.dr_probe (
   ts TIMESTAMP(3) NOT NULL,
   metric_value INT,
   TIME INDEX (ts)
 );
-INSERT INTO dr_test.dr_probe VALUES
+INSERT INTO dr_rustfs.dr_probe VALUES
   ('2026-11-29 06:20:00', 10),
   ('2026-11-29 06:21:00', 20),
   ('2026-11-29 06:22:00', 99);
-ADMIN FLUSH_TABLE('dr_test.dr_probe');
+ADMIN FLUSH_TABLE('dr_rustfs.dr_probe');
 ```
 
 Freeze writes before taking the recovery pair. The drill requires both inputs:
@@ -98,22 +102,34 @@ Freeze writes before taking the recovery pair. The drill requires both inputs:
 The source instance writes metadata to `/data/greptimedb/metadata`; copying data
 objects alone produces a running instance that reports
 `Database not found`. Archive the metadata, mirror
-`observatory-greptime` to `observatory-greptime-restored`, and upload the
-metadata archive to `observatory-greptime-backups`.
+`observatory-greptime` to `observatory-greptime-restored` with the S3 API, and
+upload the metadata archive to `observatory-greptime-backups`.
 
 Stop the restore instance, remove its local data, WAL, cache, and empty
 metadata, extract the metadata archive into the fresh volume, and restart it.
-The committed validation used `greptime-metadata-20261129T062841Z.tar.gz` and
-verified:
+The committed validation used `greptime-metadata-rustfs.tar.gz` and verified:
 
 ```sql
-SELECT COUNT(*) AS c, SUM(metric_value) AS s FROM dr_test.dr_probe;
+SELECT COUNT(*) AS c, SUM(metric_value) AS s FROM dr_rustfs.dr_probe;
 -- 3, 129
 ```
 
 Record pod-ready time, query-success time, object counts, metadata size, and
 the exact source and restore bucket names. A bucket-only startup is not a
 successful restore.
+
+The validated kind drill used:
+
+- RustFS image `rustfs/rustfs:1.0.7`;
+- source bucket `observatory-greptime`;
+- restore bucket `observatory-greptime-restored`;
+- metadata bucket `observatory-greptime-backups`;
+- `7` objects in each data bucket and a `7,859` byte metadata archive;
+- copy/upload time `5.673 s`, restore Pod Ready in `10.999 s`, and a successful
+  query `31.681 s` after restore injection.
+
+The query-success interval includes manual polling and does not represent a
+fully automated RTO measurement.
 
 See `docs/validation/production-hardening.md` for the measured kind result and
 `docs/runbooks/production-operations.md` for production requirements.

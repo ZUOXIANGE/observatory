@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Mail;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,12 @@ public sealed record AlertEvaluationResult(
     bool Silenced,
     DateTimeOffset EvaluatedAt,
     string? Message);
+
+public sealed record AlertDryRunResult(
+    double? Value,
+    bool Condition,
+    string Sql,
+    DateTimeOffset EvaluatedAt);
 
 public sealed class AlertEvaluationService(
     PlatformDbContext db,
@@ -64,7 +71,6 @@ public sealed class AlertEvaluationService(
         var candidates = await db.AlertRules
             .Where(item => item.Enabled)
             .OrderBy(item => item.LastEvaluatedAt)
-            .Take(500)
             .ToListAsync(cancellationToken);
         var due = candidates
             .Where(item =>
@@ -80,28 +86,107 @@ public sealed class AlertEvaluationService(
         var tenants = await db.Tenants
             .Where(item => tenantIds.Contains(item.Id) && item.IsActive)
             .ToDictionaryAsync(item => item.Id, cancellationToken);
-        foreach (var rule in due)
+        foreach (var tenantGroup in due.GroupBy(item => item.TenantId))
         {
-            if (!tenants.TryGetValue(rule.TenantId, out var tenant))
+            if (!tenants.TryGetValue(tenantGroup.Key, out var tenant))
             {
                 continue;
             }
-            try
+            foreach (var rule in tenantGroup
+                         .OrderBy(item => item.LastEvaluatedAt)
+                         .ThenBy(item => item.Id))
             {
-                var result = await EvaluateRuleCoreAsync(rule, tenant, cancellationToken);
-                if (!result.IsSuccess)
+                try
                 {
-                    logger.LogWarning(
-                        "Alert rule {RuleId} evaluation failed: {Message}",
-                        rule.Id,
-                        result.Message);
+                    var result = await EvaluateRuleCoreAsync(rule, tenant, cancellationToken);
+                    if (!result.IsSuccess)
+                    {
+                        logger.LogWarning(
+                            "Alert rule {RuleId} evaluation failed: {Message}",
+                            rule.Id,
+                            result.Message);
+                    }
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    logger.LogError(exception, "Alert rule {RuleId} evaluation failed.", rule.Id);
                 }
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                logger.LogError(exception, "Alert rule {RuleId} evaluation failed.", rule.Id);
-            }
         }
+    }
+
+    public async Task<OperationResult<AlertDryRunResult>> DryRunAsync(
+        AlertRule rule,
+        Guid tenantId,
+        CancellationToken cancellationToken)
+    {
+        var tenant = await db.Tenants
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.Id == tenantId && item.IsActive,
+                cancellationToken);
+        if (tenant is null)
+        {
+            return OperationResult<AlertDryRunResult>.Failure(
+                BusinessCodes.TenantForbidden,
+                "租户不存在或已停用。");
+        }
+
+        var query = BuildQuery(rule);
+        var tables = await tableCatalog.GetTablesAsync(
+            tenant.StorageDatabase,
+            cancellationToken);
+        if (!tables.IsSuccess)
+        {
+            return OperationResult<AlertDryRunResult>.Failure(tables.Code, tables.Message);
+        }
+        var validation = sqlGuard.Validate(
+            query.Sql,
+            tables.Value!,
+            requireTimeConstraint: true);
+        if (!validation.IsAllowed)
+        {
+            return OperationResult<AlertDryRunResult>.Failure(
+                BusinessCodes.QueryRejected,
+                validation.Reason);
+        }
+        var queryDecision = await queryGate.TryAcquireAsync(
+            tenant.Id,
+            tenant.MaxConcurrentQueries,
+            tenant.QueryRequestsPerSecond);
+        if (queryDecision.Lease is null)
+        {
+            return OperationResult<AlertDryRunResult>.Failure(
+                BusinessCodes.RateLimited,
+                queryDecision.Message ?? "当前租户查询已受限。");
+        }
+        using var lease = queryDecision.Lease;
+        var result = await driver.ExecuteAsync(
+            tenant.StorageDatabase,
+            "alert.dry_run",
+            query.Sql,
+            query.Parameters,
+            5,
+            cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return OperationResult<AlertDryRunResult>.Failure(
+                result.Code,
+                result.Message);
+        }
+        var value = ExtractValue(result.Value!);
+        if (value is null)
+        {
+            return OperationResult<AlertDryRunResult>.Failure(
+                BusinessCodes.QueryRejected,
+                "试运行查询没有返回可比较的数值列。");
+        }
+        return OperationResult<AlertDryRunResult>.Success(
+            new AlertDryRunResult(
+                value,
+                Compare(value.Value, rule.Comparison, rule.Threshold),
+                query.Sql,
+                clock.GetUtcNow()));
     }
 
     private async Task<OperationResult<AlertEvaluationResult>> EvaluateRuleCoreAsync(
@@ -293,7 +378,46 @@ public sealed class AlertEvaluationService(
         CancellationToken cancellationToken)
     {
         var previousState = rule.State;
-        rule.State = "nodata";
+        var policy = string.IsNullOrWhiteSpace(rule.NoDataPolicy)
+            ? "notify"
+            : rule.NoDataPolicy;
+        if (string.Equals(policy, "resolve", StringComparison.OrdinalIgnoreCase))
+        {
+            var active = await db.AlertInstances
+                .Where(item => item.RuleId == rule.Id && item.Status == "firing")
+                .OrderByDescending(item => item.StartedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (active is not null)
+            {
+                active.Status = "resolved";
+                active.ResolvedAt = now;
+                active.UpdatedAt = now;
+                await ResolveIncidentAsync(rule, now, cancellationToken);
+            }
+            rule.State = "ok";
+        }
+        else
+        {
+            rule.State = "nodata";
+            if (string.Equals(policy, "notify", StringComparison.OrdinalIgnoreCase) &&
+                previousState != "nodata")
+            {
+                var instance = new AlertInstance
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = rule.TenantId,
+                    RuleId = rule.Id,
+                    Status = "nodata",
+                    Value = 0,
+                    Summary = $"{rule.Name} 在评估窗口内没有返回数据。",
+                    StartedAt = now,
+                    UpdatedAt = now,
+                };
+                db.AlertInstances.Add(instance);
+                await db.SaveChangesAsync(cancellationToken);
+                await NotifyAsync(rule, instance, false, cancellationToken);
+            }
+        }
         rule.StateChangedAt = now;
         rule.LastEvaluatedAt = now;
         rule.LastError = message.Length > 1000 ? message[..1000] : message;
@@ -308,17 +432,32 @@ public sealed class AlertEvaluationService(
         AlertInstance instance,
         CancellationToken cancellationToken)
     {
-        var existing = await db.Incidents
+        var groupedByLabels =
+            !string.IsNullOrWhiteSpace(rule.LabelsJson) &&
+            rule.LabelsJson != "{}";
+        var query = db.Incidents
             .Include(item => item.Events)
             .Where(item =>
                 item.TenantId == rule.TenantId &&
                 item.Source == "alert" &&
-                item.Title == rule.Name &&
-                item.Status != "resolved")
+                item.Status != "resolved");
+        query = groupedByLabels
+            ? query.Where(item => item.LabelsJson == rule.LabelsJson)
+            : query.Where(item => item.Title == rule.Name);
+        var existing = await query
             .OrderByDescending(item => item.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
         if (existing is not null)
         {
+            existing.UpdatedAt = instance.StartedAt;
+            existing.Events.Add(new IncidentEvent
+            {
+                IncidentId = existing.Id,
+                EventType = "alert.related",
+                Message = $"{rule.Name}: {instance.Summary}",
+                ActorUserId = Guid.Empty,
+                CreatedAt = instance.StartedAt,
+            });
             return;
         }
 
@@ -398,6 +537,7 @@ public sealed class AlertEvaluationService(
         bool recovery,
         CancellationToken cancellationToken)
     {
+        var now = clock.GetUtcNow();
         var channelIds = ParseChannelIds(rule.NotificationChannelsJson);
         var channels = channelIds.Count == 0
             ? []
@@ -407,6 +547,20 @@ public sealed class AlertEvaluationService(
                     channelIds.Contains(item.Id) &&
                     item.Enabled)
                 .ToListAsync(cancellationToken);
+        var payload = JsonSerializer.Serialize(new
+        {
+            recovery,
+            ruleId = rule.Id,
+            ruleName = rule.Name,
+            severity = rule.Severity,
+            summary = instance.Summary,
+            instanceId = instance.Id,
+            labels = ParseJsonObject(rule.LabelsJson),
+        });
+        var minuteBucket = now.ToUnixTimeSeconds() / 60;
+        var groupHash = Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(
+                $"{rule.TenantId}|{rule.Severity}|{rule.LabelsJson}|{recovery}")))[..16];
         if (channels.Count == 0)
         {
             db.NotificationDeliveries.Add(new NotificationDelivery
@@ -414,9 +568,13 @@ public sealed class AlertEvaluationService(
                 Id = Guid.NewGuid(),
                 TenantId = rule.TenantId,
                 AlertInstanceId = instance.Id,
+                RuleId = rule.Id,
                 Status = "skipped",
                 Error = "规则未关联启用的通知渠道。",
-                AttemptedAt = clock.GetUtcNow(),
+                PayloadJson = payload,
+                GroupKey = $"{rule.TenantId}:{groupHash}:{minuteBucket}",
+                AttemptedAt = now,
+                NextAttemptAt = null,
             });
             await db.SaveChangesAsync(cancellationToken);
             return;
@@ -429,31 +587,57 @@ public sealed class AlertEvaluationService(
                 Id = Guid.NewGuid(),
                 TenantId = rule.TenantId,
                 AlertInstanceId = instance.Id,
+                RuleId = rule.Id,
                 ChannelId = channel.Id,
-                Status = "sending",
-                AttemptedAt = clock.GetUtcNow(),
+                Status = "pending",
+                PayloadJson = payload,
+                GroupKey = $"{rule.TenantId}:{groupHash}:{minuteBucket}",
+                AttemptedAt = now,
+                NextAttemptAt = now,
             };
-            try
-            {
-                await SendChannelAsync(rule, instance, recovery, channel, cancellationToken);
-                delivery.Status = "sent";
-            }
-            catch (Exception exception) when (
-                exception is HttpRequestException or JsonException or InvalidOperationException)
-            {
-                delivery.Status = "failed";
-                delivery.Error = exception.Message.Length > 1000
-                    ? exception.Message[..1000]
-                    : exception.Message;
-                logger.LogWarning(
-                    exception,
-                    "Alert notification failed for rule {RuleId}, channel {ChannelId}.",
-                    rule.Id,
-                    channel.Id);
-            }
             db.NotificationDeliveries.Add(delivery);
         }
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task SendDeliveryAsync(
+        Guid deliveryId,
+        CancellationToken cancellationToken)
+    {
+        var delivery = await db.NotificationDeliveries
+            .SingleOrDefaultAsync(item => item.Id == deliveryId, cancellationToken);
+        if (delivery is null || delivery.ChannelId is null || delivery.RuleId is null)
+        {
+            throw new InvalidOperationException("通知投递记录缺少规则或渠道。");
+        }
+        var rule = await db.AlertRules
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == delivery.RuleId, cancellationToken)
+            ?? throw new InvalidOperationException("告警规则已不存在。");
+        var instance = await db.AlertInstances
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.Id == delivery.AlertInstanceId,
+                cancellationToken)
+            ?? throw new InvalidOperationException("告警实例已不存在。");
+        var channel = await db.NotificationChannels
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.Id == delivery.ChannelId && item.Enabled,
+                cancellationToken)
+            ?? throw new InvalidOperationException("通知渠道已停用或不存在。");
+        bool recovery;
+        try
+        {
+            using var document = JsonDocument.Parse(delivery.PayloadJson);
+            recovery = document.RootElement.TryGetProperty("recovery", out var value) &&
+                       value.ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException)
+        {
+            recovery = false;
+        }
+        await SendChannelAsync(rule, instance, recovery, channel, cancellationToken);
     }
 
     private async Task SendChannelAsync(

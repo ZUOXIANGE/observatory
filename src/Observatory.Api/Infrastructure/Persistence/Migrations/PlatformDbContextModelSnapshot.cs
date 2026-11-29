@@ -153,6 +153,11 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("NoDataPolicy")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("NotificationChannelsJson")
                         .IsRequired()
                         .HasColumnType("jsonb");
@@ -385,6 +390,44 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("dashboards", (string)null);
                 });
 
+            modelBuilder.Entity("Observatory.Api.Infrastructure.Persistence.Entities.DashboardVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ChangeSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DashboardId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DefinitionJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DashboardId", "Version")
+                        .IsUnique();
+
+                    b.ToTable("dashboard_versions", (string)null);
+                });
+
             modelBuilder.Entity("Observatory.Api.Infrastructure.Persistence.Entities.Incident", b =>
                 {
                     b.Property<Guid>("Id")
@@ -395,6 +438,13 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("AcknowledgedByUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssigneeUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ClosedReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -409,6 +459,18 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                     b.Property<string>("LabelsJson")
                         .IsRequired()
                         .HasColumnType("jsonb");
+
+                    b.Property<Guid?>("MergedIntoIncidentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Postmortem")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
 
                     b.Property<DateTimeOffset?>("ResolvedAt")
                         .HasColumnType("timestamp with time zone");
@@ -443,6 +505,10 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MergedIntoIncidentId");
+
+                    b.HasIndex("TenantId", "AssigneeUserId", "Status");
 
                     b.HasIndex("TenantId", "Status", "UpdatedAt");
 
@@ -481,6 +547,24 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("IncidentId", "CreatedAt");
 
                     b.ToTable("incident_events", (string)null);
+                });
+
+            modelBuilder.Entity("Observatory.Api.Infrastructure.Persistence.Entities.IncidentWatcher", b =>
+                {
+                    b.Property<Guid>("IncidentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("IncidentId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("incident_watchers", (string)null);
                 });
 
             modelBuilder.Entity("Observatory.Api.Infrastructure.Persistence.Entities.IngestionConfigVersion", b =>
@@ -565,15 +649,41 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("AlertInstanceId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("AttemptedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid?>("ChannelId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("DeadLetteredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Error")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("GroupKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("GroupedIntoDeliveryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid?>("RuleId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -587,7 +697,11 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AlertInstanceId");
 
+                    b.HasIndex("Status", "NextAttemptAt");
+
                     b.HasIndex("TenantId", "AttemptedAt");
+
+                    b.HasIndex("GroupKey", "ChannelId", "Status");
 
                     b.ToTable("notification_deliveries", (string)null);
                 });
@@ -739,10 +853,16 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Visibility")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId", "Signal", "Name")
-                        .IsUnique();
+                    b.HasIndex("CreatedByUserId", "Visibility");
+
+                    b.HasIndex("TenantId", "Signal", "Name");
 
                     b.ToTable("saved_searches", (string)null);
                 });
@@ -1020,6 +1140,15 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Observatory.Api.Infrastructure.Persistence.Entities.DashboardVersion", b =>
+                {
+                    b.HasOne("Observatory.Api.Infrastructure.Persistence.Entities.Dashboard", null)
+                        .WithMany()
+                        .HasForeignKey("DashboardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Observatory.Api.Infrastructure.Persistence.Entities.Incident", b =>
                 {
                     b.HasOne("Observatory.Api.Infrastructure.Persistence.Entities.Tenant", null)
@@ -1034,6 +1163,21 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
                     b.HasOne("Observatory.Api.Infrastructure.Persistence.Entities.Incident", null)
                         .WithMany("Events")
                         .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Observatory.Api.Infrastructure.Persistence.Entities.IncidentWatcher", b =>
+                {
+                    b.HasOne("Observatory.Api.Infrastructure.Persistence.Entities.Incident", null)
+                        .WithMany("Watchers")
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Observatory.Api.Infrastructure.Persistence.Entities.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -1127,6 +1271,8 @@ namespace Observatory.Api.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Observatory.Api.Infrastructure.Persistence.Entities.Incident", b =>
                 {
                     b.Navigation("Events");
+
+                    b.Navigation("Watchers");
                 });
 #pragma warning restore 612, 618
         }

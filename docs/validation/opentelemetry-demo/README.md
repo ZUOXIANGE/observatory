@@ -48,11 +48,14 @@ Measured at `2026-11-28T15:44:42Z`:
   hour.
 - The “Demo load generator errors” alert evaluated to `6 > 0`, created a firing
   alert instance, and automatically created an open incident.
-- Full backend suite: `78/78` passing.
-- Frontend suite: `19/19` passing.
+- Full backend suite after the product-completeness additions: `110/110`
+  passing (`68` unit and `42` integration tests).
+- Frontend suite: `20/20` passing.
 - TypeScript and Vite production build: successful.
 
 The structured evidence is in [data-summary.json](data-summary.json).
+Advanced log, trace, metric, alert, incident, and dashboard evidence is in the
+[Product completeness 12-19 validation](../product-completeness.md).
 
 ## Fixes found during validation
 

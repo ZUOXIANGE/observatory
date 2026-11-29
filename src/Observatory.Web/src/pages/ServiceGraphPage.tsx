@@ -171,6 +171,8 @@ export function ServiceGraphPage() {
           <GraphCanvas
             nodes={graph.nodes}
             edges={graph.edges}
+            width={graph.width}
+            height={graph.height}
             selectedService={selectedService}
             onSelect={(service) =>
               setSelectedService((current) => (current === service ? "" : service))
@@ -271,11 +273,15 @@ function GraphMetric({
 function GraphCanvas({
   nodes,
   edges,
+  width,
+  height,
   selectedService,
   onSelect
 }: {
   nodes: Array<{ name: string; x: number; y: number; alert: boolean }>;
   edges: Array<ServiceEdge & { x1: number; y1: number; x2: number; y2: number }>;
+  width: number;
+  height: number;
   selectedService: string;
   onSelect: (service: string) => void;
 }) {
@@ -283,7 +289,7 @@ function GraphCanvas({
     <Box sx={{ overflowX: "auto" }}>
       <Box
         component="svg"
-        viewBox="0 0 1000 540"
+        viewBox={`0 0 ${width} ${height}`}
         role="img"
         aria-label="服务调用拓扑"
         sx={{ display: "block", width: "100%", minWidth: 720, minHeight: 420 }}
@@ -375,18 +381,18 @@ function GraphCanvas({
 
 function buildGraph(edges: ServiceEdge[], selectedService: string) {
   const names = [...new Set(edges.flatMap((edge) => [edge.source, edge.target]))];
-  const limited = names.slice(0, 16);
-  const centerX = 500;
-  const centerY = 268;
-  const radiusX = Math.min(390, 190 + limited.length * 8);
-  const radiusY = Math.min(195, 120 + limited.length * 4);
+  const columns = Math.max(1, Math.min(5, Math.ceil(Math.sqrt(names.length))));
+  const rows = Math.max(1, Math.ceil(names.length / columns));
+  const width = Math.max(1000, columns * 205 + 80);
+  const height = Math.max(420, rows * 100 + 100);
   const positions = new Map<string, { name: string; x: number; y: number; alert: boolean }>();
-  limited.forEach((name, index) => {
-    const angle = -Math.PI / 2 + (index / Math.max(limited.length, 1)) * Math.PI * 2;
+  names.forEach((name, index) => {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
     positions.set(name, {
       name,
-      x: centerX + Math.cos(angle) * radiusX,
-      y: centerY + Math.sin(angle) * radiusY,
+      x: 100 + column * ((width - 200) / Math.max(columns - 1, 1)),
+      y: 70 + row * 95,
       alert: edges.some(
         (edge) => edge.errors > 0 && (edge.source === name || edge.target === name)
       )
@@ -394,6 +400,8 @@ function buildGraph(edges: ServiceEdge[], selectedService: string) {
   });
 
   return {
+    width,
+    height,
     nodes: [...positions.values()],
     edges: edges
       .filter((edge) => positions.has(edge.source) && positions.has(edge.target))

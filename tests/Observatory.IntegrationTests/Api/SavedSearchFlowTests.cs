@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Observatory.Api.Contracts;
@@ -26,22 +27,26 @@ public sealed class SavedSearchFlowTests
                 tenantId,
                 "Checkout errors",
                 "logs",
-                new SavedLogSearchDefinition(
-                    "checkout",
-                    "error",
-                    "timeout",
-                    6,
-                    "4bf92f3577b34da6a3ce929d0e0e4736")),
+                JsonSerializer.SerializeToElement(new
+                {
+                    service = "checkout",
+                    severity = "error",
+                    searchText = "timeout",
+                    hours = 6,
+                    traceId = "4bf92f3577b34da6a3ce929d0e0e4736",
+                }),
+                "shared"),
             TestContext.Current.CancellationToken);
         var created = await create.Content.ReadFromJsonAsync<ApiEnvelope<SavedSearchSummary>>(
             TestContext.Current.CancellationToken);
 
         Assert.Equal(BusinessCodes.Ok, created!.Code);
-        Assert.Equal("checkout", created.Data!.Definition.Service);
-        Assert.Equal(6, created.Data.Definition.Hours);
+        Assert.Equal("shared", created.Data!.Visibility);
+        Assert.True(created.Data.CanEdit);
         Assert.Equal(
-            "4bf92f3577b34da6a3ce929d0e0e4736",
-            created.Data.Definition.TraceId);
+            "checkout",
+            created.Data.Definition.GetProperty("service").GetString());
+        Assert.Equal(6, created.Data.Definition.GetProperty("hours").GetInt32());
 
         var list = await client.GetFromJsonAsync<ApiEnvelope<IReadOnlyList<SavedSearchSummary>>>(
             $"/api/v1/saved-searches?tenantId={tenantId}&signal=logs",
@@ -63,25 +68,47 @@ public sealed class SavedSearchFlowTests
     }
 
     [Fact]
-    public async Task Viewer_cannot_create_a_shared_saved_query()
+    public async Task Viewer_can_create_private_but_not_shared_saved_query()
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
         var tenantId = await SeedAsync(factory);
         await AuthenticateAsync(client, "saved-viewer");
 
-        var response = await client.PostAsJsonAsync(
+        var privateResponse = await client.PostAsJsonAsync(
             "/api/v1/saved-searches",
             new SaveSavedSearchRequest(
                 tenantId,
                 "Viewer query",
                 "logs",
-                new SavedLogSearchDefinition("", "", "", 1)),
+                JsonSerializer.SerializeToElement(new
+                {
+                    service = "",
+                    severity = "",
+                    searchText = "",
+                    hours = 1,
+                }),
+                "private"),
             TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadFromJsonAsync<ApiEnvelope<object>>(
+        var privateBody = await privateResponse.Content
+            .ReadFromJsonAsync<ApiEnvelope<SavedSearchSummary>>(
+                TestContext.Current.CancellationToken);
+        Assert.Equal(BusinessCodes.Ok, privateBody!.Code);
+        Assert.Equal("private", privateBody.Data!.Visibility);
+
+        var sharedResponse = await client.PostAsJsonAsync(
+            "/api/v1/saved-searches",
+            new SaveSavedSearchRequest(
+                tenantId,
+                "Viewer shared query",
+                "logs",
+                JsonSerializer.SerializeToElement(new { hours = 1 }),
+                "shared"),
+            TestContext.Current.CancellationToken);
+        var sharedBody = await sharedResponse.Content.ReadFromJsonAsync<ApiEnvelope<object>>(
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(BusinessCodes.Forbidden, body!.Code);
+        Assert.Equal(BusinessCodes.Forbidden, sharedBody!.Code);
     }
 
     private static async Task AuthenticateAsync(HttpClient client, string userName)

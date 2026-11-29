@@ -98,6 +98,72 @@ public sealed class IncidentFlowTests
     }
 
     [Fact]
+    public async Task Incident_supports_assignment_watchers_postmortem_and_merge()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var seeded = await SeedAsync(factory);
+        await AuthenticateAsync(client, "admin");
+
+        var primary = await PostAsync<IncidentDetail>(
+            client,
+            "/api/v1/incidents",
+            new CreateIncidentRequest(
+                seeded.TenantA,
+                "Primary incident",
+                null,
+                "critical",
+                "{}",
+                "P2"));
+        var duplicate = await PostAsync<IncidentDetail>(
+            client,
+            "/api/v1/incidents",
+            new CreateIncidentRequest(
+                seeded.TenantA,
+                "Duplicate incident",
+                null,
+                "warning",
+                "{}",
+                "P3"));
+        var members = await client.GetFromJsonAsync<ApiEnvelope<IncidentMemberSummary[]>>(
+            $"/api/v1/incidents/members?tenantId={seeded.TenantA}",
+            TestContext.Current.CancellationToken);
+        var member = Assert.Single(members!.Data!);
+
+        var collaboration = await PatchAsync<IncidentDetail>(
+            client,
+            $"/api/v1/incidents/{primary.Data!.Id}/collaboration",
+            new UpdateIncidentCollaborationRequest(
+                seeded.TenantA,
+                member.UserId,
+                "P1",
+                [member.UserId],
+                "Latency returned to baseline after rollback.",
+                "Rollback completed"));
+        Assert.Equal("P1", collaboration.Data!.Priority);
+        Assert.Equal(member.UserId, collaboration.Data.AssigneeUserId);
+        Assert.Single(collaboration.Data.Watchers);
+        Assert.Contains("rollback", collaboration.Data.Postmortem!, StringComparison.OrdinalIgnoreCase);
+
+        var merged = await PostAsync<IncidentDetail>(
+            client,
+            $"/api/v1/incidents/{duplicate.Data!.Id}/merge",
+            new MergeIncidentRequest(
+                seeded.TenantA,
+                primary.Data.Id,
+                "Same checkout failure"));
+        Assert.Equal(primary.Data.Id, merged.Data!.Id);
+
+        var duplicateAfter = await client.GetFromJsonAsync<ApiEnvelope<IncidentDetail>>(
+            $"/api/v1/incidents/{duplicate.Data.Id}?tenantId={seeded.TenantA}",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(primary.Data.Id, duplicateAfter!.Data!.MergedIntoIncidentId);
+        Assert.Contains(
+            duplicateAfter.Data.Events,
+            item => item.EventType == "merged");
+    }
+
+    [Fact]
     public async Task Tenant_cannot_access_another_tenants_incidents()
     {
         await using var factory = new ApiWebApplicationFactory();

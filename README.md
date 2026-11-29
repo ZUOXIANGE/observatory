@@ -114,6 +114,8 @@ docker run --rm `
 [OpenTelemetry Demo 验证报告](docs/validation/opentelemetry-demo/README.md)。
 配额治理、故障队列与恢复演练证据见
 [生产加固 1-10 验证记录](docs/validation/production-hardening.md)。
+日志上下文、Trace 聚合、指标目录、告警试运行、事件协作和仪表盘版本证据见
+[产品完整度 12-19 验证记录](docs/validation/product-completeness.md)。
 
 ## 工程结构
 
@@ -134,7 +136,7 @@ docs/                           产品、架构、交付、运维与验证文档
 - A9 可视化 Pipeline 与 VRL 编辑器
 - RUM、Session Replay、LLM 可观测性和 AI Assistant
 - SLO、合成监控、数据库监控、Kubernetes 监控、安全/SIEM、On-call 和状态页
-- 目标生产集群上的完整容量压测，以及 GreptimeDB 对象存储恢复与 RTO/RPO 演练；本地 PostgreSQL 恢复和 Collector 队列故障演练已完成
+- 目标生产集群上的完整容量压测，以及云端对象存储跨故障域恢复与 RTO/RPO 演练；本地 PostgreSQL、Collector 队列和 RustFS 对象存储恢复演练已完成
 - 面向完全不可信客户端的写入身份方案；生产网络应使用租户 Agent 和 NetworkPolicy
 
 Kubernetes 部署入口见 [Kubernetes 部署说明](deploy/kubernetes/README.md)，

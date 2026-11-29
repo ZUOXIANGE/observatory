@@ -122,6 +122,7 @@ builder.Services.AddScoped<AlertEvaluationService>();
 if (!builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddHostedService<AlertSchedulerHostedService>();
+    builder.Services.AddHostedService<NotificationDeliveryWorker>();
 }
 if (builder.Environment.IsEnvironment("Testing"))
 {
@@ -303,6 +304,7 @@ app.MapGroup("/api/v1/auth").MapAuthenticationEndpoints();
 app.MapGroup("/api/v1/profile").MapProfileEndpoints();
 app.MapGroup("/api/v1/tenants").MapTenantEndpoints();
 app.MapGroup("/api/v1").MapQueryEndpoints();
+app.MapGroup("/api/v1").MapMetricEndpoints();
 app.MapGroup("/api/v1").MapTokenQueryEndpoints();
 app.MapGroup("/api/v1/saved-searches").MapSavedSearchEndpoints();
 app.MapGroup("/api/v1").MapTelemetryEndpoints();

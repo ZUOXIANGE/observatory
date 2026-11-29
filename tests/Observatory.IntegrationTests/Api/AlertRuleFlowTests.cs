@@ -1,5 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.Persistence;
@@ -111,6 +113,84 @@ public sealed class AlertRuleFlowTests
     }
 
     [Fact]
+    public async Task Alert_rule_can_be_updated_and_dry_run()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var tenantId = await SeedAsync(factory);
+        await AuthenticateAsync(client);
+
+        var create = await client.PostAsJsonAsync(
+            "/api/v1/alerts/rules",
+            new CreateAlertRuleRequest(
+                tenantId,
+                "Editable rule",
+                "custom.sql",
+                "{}",
+                "warning",
+                60,
+                """
+                SELECT 2 AS value
+                FROM opentelemetry_logs
+                WHERE timestamp >= now() - INTERVAL '10 minute'
+                LIMIT 1
+                """,
+                "gt",
+                1,
+                0,
+                null,
+                null,
+                300,
+                true,
+                "ignore"),
+            TestContext.Current.CancellationToken);
+        var created = await create.Content.ReadFromJsonAsync<ApiEnvelope<AlertRuleSummary>>(
+            TestContext.Current.CancellationToken);
+
+        var dryRun = await client.PostAsync(
+            $"/api/v1/alerts/rules/{created!.Data!.Id}/dry-run?tenantId={tenantId}",
+            null,
+            TestContext.Current.CancellationToken);
+        var dryRunBody = await dryRun.Content.ReadFromJsonAsync<ApiEnvelope<AlertDryRunResult>>(
+            TestContext.Current.CancellationToken);
+        Assert.Equal(BusinessCodes.Ok, dryRunBody!.Code);
+        Assert.Equal(2, dryRunBody.Data!.Value);
+        Assert.True(dryRunBody.Data.Condition);
+
+        var update = await client.PutAsJsonAsync(
+            $"/api/v1/alerts/rules/{created.Data.Id}",
+            new CreateAlertRuleRequest(
+                tenantId,
+                "Editable rule updated",
+                "custom.sql",
+                "{}",
+                "critical",
+                30,
+                """
+                SELECT 2 AS value
+                FROM opentelemetry_logs
+                WHERE timestamp >= now() - INTERVAL '10 minute'
+                LIMIT 1
+                """,
+                "gte",
+                2,
+                0,
+                null,
+                null,
+                120,
+                false,
+                "resolve"),
+            TestContext.Current.CancellationToken);
+        var updated = await update.Content.ReadFromJsonAsync<ApiEnvelope<AlertRuleSummary>>(
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(BusinessCodes.Ok, updated!.Code);
+        Assert.Equal("Editable rule updated", updated.Data!.Name);
+        Assert.Equal("resolve", updated.Data.NoDataPolicy);
+        Assert.False(updated.Data.NotifyOnResolve);
+    }
+
+    [Fact]
     public async Task Email_notification_channel_redacts_smtp_credentials()
     {
         await using var factory = new ApiWebApplicationFactory();
@@ -190,6 +270,67 @@ public sealed class AlertRuleFlowTests
         Assert.DoesNotContain("hmac-secret", body.Data!.ConfigJson);
         Assert.DoesNotContain("robot-secret", body.Data.ConfigJson);
         Assert.Contains("retryCount", body.Data.ConfigJson);
+    }
+
+    [Fact]
+    public async Task Firing_rule_enqueues_a_persistent_delivery_instead_of_sending_inline()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var tenantId = await SeedAsync(factory);
+        await AuthenticateAsync(client);
+
+        var channelResponse = await client.PostAsJsonAsync(
+            "/api/v1/alerts/channels",
+            new CreateNotificationChannelRequest(
+                tenantId,
+                "Outbox webhook",
+                "webhook",
+                """{"url":"https://example.invalid/alerts","retryCount":0}"""),
+            TestContext.Current.CancellationToken);
+        var channel = await channelResponse.Content
+            .ReadFromJsonAsync<ApiEnvelope<NotificationChannelSummary>>(
+                TestContext.Current.CancellationToken);
+        var create = await client.PostAsJsonAsync(
+            "/api/v1/alerts/rules",
+            new CreateAlertRuleRequest(
+                tenantId,
+                "Persistent notification",
+                "custom.sql",
+                "{}",
+                "critical",
+                60,
+                """
+                SELECT 2 AS value
+                FROM opentelemetry_logs
+                WHERE timestamp >= now() - INTERVAL '10 minute'
+                LIMIT 1
+                """,
+                "gt",
+                0,
+                0,
+                JsonSerializer.Serialize(new[] { channel!.Data!.Id }),
+                "{\"service\":\"checkout\"}",
+                300,
+                true,
+                "notify"),
+            TestContext.Current.CancellationToken);
+        var rule = await create.Content.ReadFromJsonAsync<ApiEnvelope<AlertRuleSummary>>(
+            TestContext.Current.CancellationToken);
+
+        await client.PostAsync(
+            $"/api/v1/alerts/rules/{rule!.Data!.Id}/evaluate?tenantId={tenantId}",
+            null,
+            TestContext.Current.CancellationToken);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var delivery = await db.NotificationDeliveries.SingleAsync(
+            TestContext.Current.CancellationToken);
+        Assert.Equal("pending", delivery.Status);
+        Assert.Equal(0, delivery.AttemptCount);
+        Assert.NotNull(delivery.GroupKey);
+        Assert.Contains(rule.Data.Id.ToString(), delivery.PayloadJson);
     }
 
     private static async Task<Guid> SeedAsync(ApiWebApplicationFactory factory)
