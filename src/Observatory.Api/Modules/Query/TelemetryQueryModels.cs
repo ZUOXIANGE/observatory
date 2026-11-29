@@ -20,6 +20,11 @@ public sealed record TelemetryQueryResult(
     bool Truncated,
     string? Notice = null);
 
+public sealed record LogAttributeFilter(
+    string Key,
+    string Operator,
+    IReadOnlyList<string> Values);
+
 public interface ITelemetryQueryDriver
 {
     Task<OperationResult<TelemetryQueryResult>> ExecuteAsync(

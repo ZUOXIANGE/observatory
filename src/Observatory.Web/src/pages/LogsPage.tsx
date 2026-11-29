@@ -51,13 +51,20 @@ import { toQueryString } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
+import { LogAttributeExplorer } from "../components/LogAttributeExplorer";
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import type {
   LogAttributeFacet,
+  LogAttributeFilter,
   SavedSearch,
   TelemetryQueryResult,
   TelemetryRow
 } from "../types";
+import {
+  logAttributeFilterLabel,
+  normalizeSavedAttributeFilters,
+  serializeLogAttributeFilters
+} from "../logAttributes";
 import { parseTelemetryTime } from "../telemetryTime";
 import { formatTimestamp, timeRange } from "../utils";
 
@@ -70,14 +77,19 @@ export function LogsPage() {
   const [service, setService] = useState("");
   const [severity, setSeverity] = useState("");
   const [searchText, setSearchText] = useState("");
-  const [attributeKey, setAttributeKey] = useState("");
-  const [attributeValue, setAttributeValue] = useState("");
+  const [attributeFilters, setAttributeFilters] = useState<LogAttributeFilter[]>(
+    []
+  );
   const [hours, setHours] = useState(1);
   const [sortBy, setSortBy] = useState("timestamp");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [result, setResult] = useState<TelemetryQueryResult | null>(null);
   const [stats, setStats] = useState<TelemetryQueryResult | null>(null);
   const [attributeFacets, setAttributeFacets] = useState<LogAttributeFacet[]>([]);
+  const [attributeFacetsLoading, setAttributeFacetsLoading] = useState(false);
+  const [attributeExplorerOpen, setAttributeExplorerOpen] = useState(false);
+  const [editingAttributeFilter, setEditingAttributeFilter] =
+    useState<LogAttributeFilter | null>(null);
   const [histogramResult, setHistogramResult] =
     useState<TelemetryQueryResult | null>(null);
   const [facets, setFacets] = useState<TelemetryQueryResult | null>(null);
@@ -108,8 +120,7 @@ export function LogsPage() {
     service.trim(),
     severity,
     searchText.trim(),
-    attributeKey.trim(),
-    attributeValue.trim(),
+    attributeFilters,
     traceId.trim(),
     hours,
     sortBy,
@@ -137,8 +148,7 @@ export function LogsPage() {
         severity: severity || undefined,
         search: normalizedSearch || undefined,
         traceId: normalizedTraceId,
-        attributeKey: attributeKey.trim() || undefined,
-        attributeValue: attributeValue.trim() || undefined,
+        attributeFilters: serializeLogAttributeFilters(attributeFilters),
         sortBy,
         sortDirection,
         ...range
@@ -161,13 +171,9 @@ export function LogsPage() {
           `/api/v1/logs/stats${toQueryString(filters)}`
         )
       ]);
-      const nextAttributes = await request<LogAttributeFacet[]>(
-        `/api/v1/logs/attributes${toQueryString(filters)}`
-      );
       setResult(data);
       setHistogramResult(nextHistogram);
       setStats(nextStats);
-      setAttributeFacets(nextAttributes);
       setAppliedQueryKey(queryKey);
       setHistogramRange({
         from: Date.parse(range.from),
@@ -177,15 +183,13 @@ export function LogsPage() {
       setResult(null);
       setHistogramResult(null);
       setStats(null);
-      setAttributeFacets([]);
       setError(exception instanceof Error ? exception.message : "日志查询失败。");
     } finally {
       setLoading(false);
     }
   }, [
     activeTenant,
-    attributeKey,
-    attributeValue,
+    attributeFilters,
     hours,
     queryKey,
     request,
@@ -197,9 +201,53 @@ export function LogsPage() {
     traceId
   ]);
 
+  const loadAttributeFacets = useCallback(async () => {
+    if (!activeTenant) {
+      setAttributeFacets([]);
+      return;
+    }
+    setAttributeFacetsLoading(true);
+    try {
+      const range = timeRange(hours);
+      setAttributeFacets(
+        await request<LogAttributeFacet[]>(
+          `/api/v1/logs/attributes${toQueryString({
+            tenantId: activeTenant.id,
+            service: service.trim() || undefined,
+            severity: severity || undefined,
+            traceId: traceId.trim() || undefined,
+            search: searchText.trim() || undefined,
+            attributeFilters: serializeLogAttributeFilters(attributeFilters),
+            ...range
+          })}`
+        )
+      );
+    } catch {
+      setAttributeFacets([]);
+    } finally {
+      setAttributeFacetsLoading(false);
+    }
+  }, [
+    activeTenant,
+    attributeFilters,
+    hours,
+    request,
+    searchText,
+    service,
+    severity,
+    traceId
+  ]);
+
   useEffect(() => {
     void search();
   }, [activeTenant?.id, refreshKey]);
+
+  useEffect(() => {
+    if (!appliedQueryKey) {
+      return;
+    }
+    void loadAttributeFacets();
+  }, [appliedQueryKey]);
 
   useEffect(() => {
     if (!autoRefresh || hasPendingFilterChanges) {
@@ -279,6 +327,28 @@ export function LogsPage() {
     event.preventDefault();
     setRefreshKey((value) => value + 1);
   };
+  const applyAttributeFilter = (filter: LogAttributeFilter) => {
+    setAttributeFilters((current) => {
+      const existingIndex = current.findIndex(
+        (item) => item.key === filter.key
+      );
+      return existingIndex >= 0
+        ? current.map((item, index) =>
+            index === existingIndex ? filter : item
+          )
+        : [...current, filter].slice(0, 6);
+    });
+    setEditingAttributeFilter(null);
+    setAttributeExplorerOpen(false);
+    setRefreshKey((value) => value + 1);
+  };
+  const removeAttributeFilter = (key: string) => {
+    setAttributeFilters((current) =>
+      current.filter((item) => item.key !== key)
+    );
+    setEditingAttributeFilter(null);
+    setRefreshKey((value) => value + 1);
+  };
   const canSearch = true;
   const serviceOptions = useMemo(
     () =>
@@ -301,17 +371,6 @@ export function LogsPage() {
       ),
     [histogramRange, histogramResult, hours]
   );
-  const attributeKeys = useMemo(
-    () => attributeFacets.map((item) => item.key),
-    [attributeFacets]
-  );
-  const attributeValues = useMemo(
-    () =>
-      attributeFacets
-        .find((item) => item.key === attributeKey)
-        ?.values.map((item) => item.value) ?? [],
-    [attributeFacets, attributeKey]
-  );
   const statsValue = stats?.rows[0] ?? {};
 
   const loadMore = async () => {
@@ -332,8 +391,7 @@ export function LogsPage() {
           severity: severity || undefined,
           search: searchText.trim() || undefined,
           traceId: traceId.trim() || undefined,
-          attributeKey: attributeKey.trim() || undefined,
-          attributeValue: attributeValue.trim() || undefined,
+          attributeFilters: serializeLogAttributeFilters(attributeFilters),
           before: new Date(parseTelemetryTime(lastTimestamp)).toISOString(),
           sortBy,
           sortDirection,
@@ -396,8 +454,7 @@ export function LogsPage() {
             service,
             severity,
             searchText,
-            attributeKey,
-            attributeValue,
+            attributeFilters,
             traceId,
             hours,
             sortBy,
@@ -457,7 +514,10 @@ export function LogsPage() {
             <Tooltip title="重新查询">
               <IconButton
                 aria-label="重新查询"
-                onClick={() => setRefreshKey((value) => value + 1)}
+                onClick={() => {
+                  setRefreshKey((value) => value + 1);
+                  void loadAttributeFacets();
+                }}
                 sx={{ border: "1px solid", borderColor: "divider", bgcolor: "background.paper" }}
               >
                 <RefreshCw size={18} />
@@ -512,8 +572,6 @@ export function LogsPage() {
                     severity?: string;
                     searchText?: string;
                     traceId?: string;
-                    attributeKey?: string;
-                    attributeValue?: string;
                     hours?: number;
                     sortBy?: string;
                     sortDirection?: "asc" | "desc";
@@ -522,8 +580,10 @@ export function LogsPage() {
                   setSeverity(definition.severity ?? "");
                   setSearchText(definition.searchText ?? "");
                   setTraceId(definition.traceId ?? "");
-                  setAttributeKey(definition.attributeKey ?? "");
-                  setAttributeValue(definition.attributeValue ?? "");
+                  setAttributeFilters(
+                    normalizeSavedAttributeFilters(query.definition)
+                  );
+                  setEditingAttributeFilter(null);
                   setHours(definition.hours ?? 1);
                   setSortBy(definition.sortBy ?? "timestamp");
                   setSortDirection(definition.sortDirection ?? "desc");
@@ -653,94 +713,54 @@ export function LogsPage() {
                 gridColumn: { xs: "1 / -1", sm: "span 2", lg: "auto" }
               }}
             />
-            <Autocomplete
-              freeSolo
-              size="small"
-              options={attributeKeys}
-              value={attributeKey || null}
-              inputValue={attributeKey}
-              onChange={(_, value) => {
-                setAttributeKey(value ?? "");
-                setAttributeValue("");
-              }}
-              onInputChange={(_, value) => setAttributeKey(value)}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="属性字段"
-                  placeholder="例如 http.method"
-                />
-              )}
-            />
-            <Autocomplete
-              freeSolo
-              size="small"
-              options={attributeValues}
-              value={attributeValue || null}
-              inputValue={attributeValue}
-              onChange={(_, value) => setAttributeValue(value ?? "")}
-              onInputChange={(_, value) => setAttributeValue(value)}
-              disabled={!attributeKey.trim()}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="属性值"
-                  placeholder={attributeKey ? "匹配值" : "先选择字段"}
-                />
-              )}
-            />
           </Box>
 
-          {attributeFacets.length > 0 && (
-            <Box
-              component="details"
-              sx={{
-                border: "1px solid",
-                borderColor: "divider",
-                borderRadius: 1,
-                p: 1.25
+          <Stack
+            direction="row"
+            spacing={0.75}
+            alignItems="center"
+            flexWrap="wrap"
+            useFlexGap
+            sx={{
+              border: "1px solid",
+              borderColor: "divider",
+              borderRadius: 1,
+              p: 1.25
+            }}
+          >
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<Filter size={15} />}
+              onClick={() => {
+                setEditingAttributeFilter(null);
+                setAttributeExplorerOpen(true);
               }}
             >
-              <Typography
-                component="summary"
-                variant="body2"
-                sx={{ cursor: "pointer", fontWeight: 650 }}
-              >
-                属性字段树 · {attributeFacets.length} 个字段
+              属性条件
+            </Button>
+            {attributeFilters.length === 0 ? (
+              <Typography variant="caption" color="text.secondary">
+                搜索字段并选择一个或多个值
               </Typography>
-              <Stack spacing={1} sx={{ mt: 1 }}>
-                {attributeFacets.slice(0, 12).map((facet) => (
-                  <Box key={facet.key}>
-                    <Typography
-                      variant="caption"
-                      sx={{ fontWeight: 700, fontFamily: "monospace" }}
-                    >
-                      {facet.key}
-                    </Typography>
-                    <Stack
-                      direction="row"
-                      spacing={0.5}
-                      flexWrap="wrap"
-                      useFlexGap
-                      sx={{ mt: 0.5 }}
-                    >
-                      {facet.values.slice(0, 8).map((value) => (
-                        <Chip
-                          key={`${facet.key}:${value.value}`}
-                          size="small"
-                          label={`${value.value} · ${value.count}`}
-                          onClick={() => {
-                            setAttributeKey(facet.key);
-                            setAttributeValue(value.value);
-                          }}
-                        />
-                      ))}
-                    </Stack>
-                  </Box>
-                ))}
-              </Stack>
-            </Box>
-          )}
+            ) : (
+              attributeFilters.map((filter) => (
+                <Chip
+                  key={filter.key}
+                  size="small"
+                  color="primary"
+                  variant="outlined"
+                  label={logAttributeFilterLabel(filter)}
+                  onClick={() => {
+                    setEditingAttributeFilter(filter);
+                    setAttributeExplorerOpen(true);
+                  }}
+                  onDelete={() => removeAttributeFilter(filter.key)}
+                  sx={{ maxWidth: "100%" }}
+                />
+              ))
+            )}
+          </Stack>
 
           <Stack
             direction={{ xs: "column", sm: "row" }}
@@ -788,16 +808,6 @@ export function LogsPage() {
                   onDelete={() => setSearchText("")}
                 />
               )}
-              {attributeKey && (
-                <Chip
-                  size="small"
-                  label={`属性 ${attributeKey}=${attributeValue || "*"}`}
-                  onDelete={() => {
-                    setAttributeKey("");
-                    setAttributeValue("");
-                  }}
-                />
-              )}
               <Chip
                 size="small"
                 label={hoursLabel(hours)}
@@ -821,8 +831,10 @@ export function LogsPage() {
                 setSeverity("");
                 setSearchText("");
                 setTraceId("");
-                setAttributeKey("");
-                setAttributeValue("");
+                setHours(1);
+                setAttributeFilters([]);
+                setEditingAttributeFilter(null);
+                setAttributeExplorerOpen(false);
                 setSortBy("timestamp");
                 setSortDirection("desc");
                 setSelectedLog(null);
@@ -832,6 +844,7 @@ export function LogsPage() {
                 setStats(null);
                 setAppliedQueryKey("");
                 setError("");
+                setRefreshKey((value) => value + 1);
                 if (linkedTraceId) {
                   navigate("/logs", { replace: true });
                 }
@@ -1065,6 +1078,27 @@ export function LogsPage() {
           {result.notice}
         </Typography>
       )}
+      <LogAttributeExplorer
+        open={attributeExplorerOpen}
+        onClose={() => {
+          setAttributeExplorerOpen(false);
+          setEditingAttributeFilter(null);
+        }}
+        facets={attributeFacets}
+        facetsLoading={attributeFacetsLoading}
+        context={{
+          tenantId: activeTenant?.id ?? "",
+          service,
+          severity,
+          traceId,
+          search: searchText,
+          hours,
+          filters: attributeFilters
+        }}
+        seedFilter={editingAttributeFilter}
+        onApply={applyAttributeFilter}
+        onReloadFacets={() => void loadAttributeFacets()}
+      />
       <LogDetailDrawer
         row={selectedLog}
         contextResult={contextResult}

@@ -13,6 +13,7 @@ public static class TraceEndpoints
         group.MapGet("/logs/facets", LogFacetsAsync).RequireAuthorization();
         group.MapGet("/logs/stats", LogStatsAsync).RequireAuthorization();
         group.MapGet("/logs/attributes", LogAttributesAsync).RequireAuthorization();
+        group.MapGet("/logs/attributes/values", LogAttributeValuesAsync).RequireAuthorization();
         group.MapGet("/logs/context", LogContextAsync).RequireAuthorization();
         group.MapGet("/logs/histogram", LogHistogramAsync).RequireAuthorization();
         group.MapGet("/logs", LogsAsync).RequireAuthorization();
@@ -85,6 +86,7 @@ public static class TraceEndpoints
         string? search,
         string? attributeKey,
         string? attributeValue,
+        string? attributeFilters,
         int? intervalMinutes,
         DateTimeOffset? from,
         DateTimeOffset? to,
@@ -97,6 +99,17 @@ public static class TraceEndpoints
         if (user is null)
         {
             return Unauthorized();
+        }
+        var parsedFilters = LogAttributeFilterParser.Parse(
+            attributeFilters,
+            attributeKey,
+            attributeValue);
+        if (!parsedFilters.IsSuccess)
+        {
+            return Results.Ok(new ApiEnvelope<TelemetryQueryResult>(
+                parsedFilters.Code,
+                parsedFilters.Message,
+                null));
         }
 
         var result = await queryService.ExecuteTemplateAsync(
@@ -111,6 +124,7 @@ public static class TraceEndpoints
                     Search: search,
                     AttributeKey: attributeKey,
                     AttributeValue: attributeValue,
+                    AttributeFilters: parsedFilters.Value,
                     Interval: intervalMinutes?.ToString()),
                 new QueryTimeRange(from, to),
                 200),
@@ -126,6 +140,7 @@ public static class TraceEndpoints
         string? search,
         string? attributeKey,
         string? attributeValue,
+        string? attributeFilters,
         DateTimeOffset? from,
         DateTimeOffset? to,
         ClaimsPrincipal principal,
@@ -137,6 +152,17 @@ public static class TraceEndpoints
         if (user is null)
         {
             return Unauthorized();
+        }
+        var parsedFilters = LogAttributeFilterParser.Parse(
+            attributeFilters,
+            attributeKey,
+            attributeValue);
+        if (!parsedFilters.IsSuccess)
+        {
+            return Results.Ok(new ApiEnvelope<TelemetryQueryResult>(
+                parsedFilters.Code,
+                parsedFilters.Message,
+                null));
         }
 
         var result = await queryService.ExecuteTemplateAsync(
@@ -150,7 +176,8 @@ public static class TraceEndpoints
                     TraceId: traceId,
                     Search: search,
                     AttributeKey: attributeKey,
-                    AttributeValue: attributeValue),
+                    AttributeValue: attributeValue,
+                    AttributeFilters: parsedFilters.Value),
                 new QueryTimeRange(from, to)),
             cancellationToken);
         return Results.Ok(ApiEnvelope<TelemetryQueryResult>.From(result));
@@ -162,6 +189,9 @@ public static class TraceEndpoints
         string? severity,
         string? traceId,
         string? search,
+        string? attributeKey,
+        string? attributeValue,
+        string? attributeFilters,
         DateTimeOffset? from,
         DateTimeOffset? to,
         ClaimsPrincipal principal,
@@ -174,6 +204,17 @@ public static class TraceEndpoints
         {
             return Unauthorized();
         }
+        var parsedFilters = LogAttributeFilterParser.Parse(
+            attributeFilters,
+            attributeKey,
+            attributeValue);
+        if (!parsedFilters.IsSuccess)
+        {
+            return Results.Ok(new ApiEnvelope<IReadOnlyList<LogAttributeFacet>>(
+                parsedFilters.Code,
+                parsedFilters.Message,
+                null));
+        }
 
         var result = await queryService.ExecuteTemplateAsync(
             user,
@@ -184,9 +225,12 @@ public static class TraceEndpoints
                     Service: service,
                     Severity: severity,
                     TraceId: traceId,
-                    Search: search),
+                    Search: search,
+                    AttributeKey: attributeKey,
+                    AttributeValue: attributeValue,
+                    AttributeFilters: parsedFilters.Value),
                 new QueryTimeRange(from, to),
-                500),
+                1000),
             cancellationToken);
         if (!result.IsSuccess)
         {
@@ -197,10 +241,115 @@ public static class TraceEndpoints
         }
 
         var facets = BuildAttributeFacets(result.Value!.Rows);
+        if (facets.Count == 0)
+        {
+            return Results.Ok(new ApiEnvelope<IReadOnlyList<LogAttributeFacet>>(
+                BusinessCodes.Ok,
+                "ok",
+                facets));
+        }
+
+        var enriched = new List<LogAttributeFacet>(facets.Count);
+        foreach (var batch in facets.Chunk(40))
+        {
+            var counts = await queryService.ExecuteTemplateAsync(
+                user,
+                new TelemetryQueryRequest(
+                    "logs.attribute_counts",
+                    tenantId,
+                    new QueryVariables(
+                        Service: service,
+                        Severity: severity,
+                        TraceId: traceId,
+                        Search: search,
+                        AttributeKey: attributeKey,
+                        AttributeValue: attributeValue,
+                        AttributeFilters: parsedFilters.Value,
+                        AttributeKeys: batch.Select(item => item.Key).ToList()),
+                    new QueryTimeRange(from, to),
+                    1),
+                cancellationToken);
+            if (!counts.IsSuccess)
+            {
+                return Results.Ok(new ApiEnvelope<IReadOnlyList<LogAttributeFacet>>(
+                    counts.Code,
+                    counts.Message,
+                    null));
+            }
+
+            var countRow = counts.Value!.Rows.FirstOrDefault();
+            for (var index = 0; index < batch.Length; index++)
+            {
+                var facet = batch[index];
+                enriched.Add(countRow is null
+                    ? facet
+                    : facet with
+                    {
+                        Count = ReadLong(countRow, $"c{index}"),
+                        DistinctValueCount = ReadLong(countRow, $"d{index}"),
+                    });
+            }
+        }
+        facets = enriched;
         return Results.Ok(new ApiEnvelope<IReadOnlyList<LogAttributeFacet>>(
             BusinessCodes.Ok,
             "ok",
             facets));
+    }
+
+    private static async Task<IResult> LogAttributeValuesAsync(
+        Guid? tenantId,
+        string? service,
+        string? severity,
+        string? traceId,
+        string? search,
+        string? attributeKey,
+        string? attributeValue,
+        string? attributeFilters,
+        string? valueSearch,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        int? limit,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TelemetryQueryService queryService,
+        CancellationToken cancellationToken)
+    {
+        var user = await currentUsers.ResolveAsync(principal, cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+        var parsedFilters = LogAttributeFilterParser.Parse(
+            attributeFilters,
+            attributeKey,
+            attributeValue);
+        if (!parsedFilters.IsSuccess)
+        {
+            return Results.Ok(new ApiEnvelope<TelemetryQueryResult>(
+                parsedFilters.Code,
+                parsedFilters.Message,
+                null));
+        }
+
+        var result = await queryService.ExecuteTemplateAsync(
+            user,
+            new TelemetryQueryRequest(
+                "logs.attribute_values",
+                tenantId,
+                new QueryVariables(
+                    Service: service,
+                    Severity: severity,
+                    TraceId: traceId,
+                    Search: search,
+                    AttributeKey: attributeKey,
+                    AttributeValue: attributeValue,
+                    AttributeFilters: parsedFilters.Value,
+                    ValueSearch: valueSearch),
+                new QueryTimeRange(from, to),
+                limit ?? 200),
+            cancellationToken);
+        return Results.Ok(ApiEnvelope<TelemetryQueryResult>.From(result));
     }
 
     private static async Task<IResult> LogContextAsync(
@@ -243,6 +392,7 @@ public static class TraceEndpoints
         string? search,
         string? attributeKey,
         string? attributeValue,
+        string? attributeFilters,
         DateTimeOffset? before,
         string? sortBy,
         string? sortDirection,
@@ -259,6 +409,17 @@ public static class TraceEndpoints
         {
             return Unauthorized();
         }
+        var parsedFilters = LogAttributeFilterParser.Parse(
+            attributeFilters,
+            attributeKey,
+            attributeValue);
+        if (!parsedFilters.IsSuccess)
+        {
+            return Results.Ok(new ApiEnvelope<TelemetryQueryResult>(
+                parsedFilters.Code,
+                parsedFilters.Message,
+                null));
+        }
 
         var result = await queryService.ExecuteTemplateAsync(
             user,
@@ -272,6 +433,7 @@ public static class TraceEndpoints
                     Search: search,
                     AttributeKey: attributeKey,
                     AttributeValue: attributeValue,
+                    AttributeFilters: parsedFilters.Value,
                     BeforeTimestamp: before,
                     SortBy: sortBy,
                     SortDirection: sortDirection),
@@ -409,7 +571,9 @@ public static class TraceEndpoints
     private static IReadOnlyList<LogAttributeFacet> BuildAttributeFacets(
         IReadOnlyList<IReadOnlyDictionary<string, object?>> rows)
     {
-        var values = new Dictionary<string, Dictionary<string, int>>(
+        var values = new Dictionary<string, Dictionary<string, long>>(
+            StringComparer.OrdinalIgnoreCase);
+        var types = new Dictionary<string, HashSet<string>>(
             StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
         {
@@ -452,9 +616,15 @@ public static class TraceEndpoints
                     }
                     if (!values.TryGetValue(property.Name, out var counts))
                     {
-                        counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                        counts = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
                         values[property.Name] = counts;
                     }
+                    if (!types.TryGetValue(property.Name, out var detectedTypes))
+                    {
+                        detectedTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        types[property.Name] = detectedTypes;
+                    }
+                    detectedTypes.Add(InferJsonType(property.Value));
                     counts[value] = counts.GetValueOrDefault(value) + 1;
                 }
             }
@@ -471,6 +641,9 @@ public static class TraceEndpoints
             .OrderBy(item => item.Key)
             .Select(item => new LogAttributeFacet(
                 item.Key,
+                0,
+                0,
+                ResolveAttributeType(types.GetValueOrDefault(item.Key)),
                 item.Value
                     .OrderByDescending(value => value.Value)
                     .ThenBy(value => value.Key)
@@ -479,10 +652,42 @@ public static class TraceEndpoints
                     .ToList()))
             .ToList();
     }
+
+    private static string InferJsonType(JsonElement value) =>
+        value.ValueKind switch
+        {
+            JsonValueKind.Number => "number",
+            JsonValueKind.True or JsonValueKind.False => "boolean",
+            JsonValueKind.Object or JsonValueKind.Array => "json",
+            JsonValueKind.Null or JsonValueKind.Undefined => "null",
+            _ => "string",
+        };
+
+    private static string ResolveAttributeType(HashSet<string>? types)
+    {
+        var concrete = types?
+            .Where(type => !string.Equals(type, "null", StringComparison.Ordinal))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList() ?? [];
+        return concrete.Count switch
+        {
+            0 => "string",
+            1 => concrete[0],
+            _ => "mixed",
+        };
+    }
+
+    private static long ReadLong(IReadOnlyDictionary<string, object?> row, string key) =>
+        row.TryGetValue(key, out var value) && value is not null && value is not DBNull
+            ? Convert.ToInt64(value)
+            : 0;
 }
 
-public sealed record LogAttributeValue(string Value, int Count);
+public sealed record LogAttributeValue(string Value, long Count);
 
 public sealed record LogAttributeFacet(
     string Key,
+    long Count,
+    long DistinctValueCount,
+    string Type,
     IReadOnlyList<LogAttributeValue> Values);

@@ -73,9 +73,27 @@ export type LogAttributeValue = {
   count: number;
 };
 
+export type LogAttributeOperator =
+  | "eq"
+  | "ne"
+  | "contains"
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte";
+
 export type LogAttributeFacet = {
   key: string;
+  count: number;
+  distinctValueCount: number;
+  type: "string" | "number" | "boolean" | "json" | "mixed";
   values: LogAttributeValue[];
+};
+
+export type LogAttributeFilter = {
+  key: string;
+  operator: LogAttributeOperator;
+  values: string[];
 };
 
 export type MetricCatalogItem = {

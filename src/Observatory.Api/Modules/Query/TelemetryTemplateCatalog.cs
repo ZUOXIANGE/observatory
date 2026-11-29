@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Observatory.Api.Contracts;
 
 namespace Observatory.Api.Modules.Query;
@@ -19,7 +20,10 @@ public sealed record QueryVariables(
     string? ResourceValue = null,
     DateTimeOffset? BeforeTimestamp = null,
     string? SortBy = null,
-    string? SortDirection = null);
+    string? SortDirection = null,
+    IReadOnlyList<LogAttributeFilter>? AttributeFilters = null,
+    IReadOnlyList<string>? AttributeKeys = null,
+    string? ValueSearch = null);
 
 public sealed record QueryTimeRange(DateTimeOffset? From, DateTimeOffset? To);
 
@@ -48,12 +52,22 @@ public sealed class TelemetryTemplateCatalog
         QueryTimeRange timeRange,
         int requestedLimit)
     {
+        var filterValidation = ValidateLogAttributeFilters(variables.AttributeFilters);
+        if (!filterValidation.IsSuccess)
+        {
+            return OperationResult<RenderedQuery>.Failure(
+                filterValidation.Code,
+                filterValidation.Message);
+        }
+
         return templateId switch
         {
             "logs.search" => RenderLogSearch(variables, timeRange, requestedLimit),
             "logs.facets" => RenderLogFacets(timeRange, requestedLimit),
             "logs.stats" => RenderLogStats(variables, timeRange),
             "logs.attributes" => RenderLogAttributes(variables, timeRange, requestedLimit),
+            "logs.attribute_counts" => RenderLogAttributeCounts(variables, timeRange),
+            "logs.attribute_values" => RenderLogAttributeValues(variables, timeRange, requestedLimit),
             "logs.context" => RenderLogContext(variables, timeRange, requestedLimit),
             "logs.histogram" => RenderLogHistogram(variables, timeRange, requestedLimit),
             "logs.by_trace" => RenderLogsByTrace(variables, timeRange, requestedLimit),
@@ -99,12 +113,11 @@ public sealed class TelemetryTemplateCatalog
             ["Severity"] = EmptyToNull(variables.Severity),
             ["TraceId"] = EmptyToNull(variables.TraceId),
             ["Search"] = EmptyToNull(variables.Search),
-            ["AttributeKey"] = EmptyToNull(variables.AttributeKey),
-            ["AttributeValue"] = EmptyToNull(variables.AttributeValue),
             ["BeforeTimestamp"] = variables.BeforeTimestamp?.UtcDateTime ??
                 DateTime.UtcNow.AddYears(100),
             ["Limit"] = limit + 1,
         };
+        var attributePredicate = BuildLogAttributePredicate(parameters, variables);
         var sql = $"""
             SELECT timestamp AS ts, service_name, severity_text AS severity,
                    body AS message, trace_id, span_id, log_attributes AS attributes
@@ -115,7 +128,7 @@ public sealed class TelemetryTemplateCatalog
               AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
               AND (@TraceId IS NULL OR trace_id = @TraceId)
               AND (@Search IS NULL OR body @@ @Search)
-              AND (@AttributeKey IS NULL OR json_get_string(log_attributes, @AttributeKey) = @AttributeValue)
+              {attributePredicate}
               AND timestamp < @BeforeTimestamp
             ORDER BY {sortColumn} {sortDirection}
             LIMIT @Limit
@@ -143,10 +156,9 @@ public sealed class TelemetryTemplateCatalog
             ["Severity"] = EmptyToNull(variables.Severity),
             ["TraceId"] = EmptyToNull(variables.TraceId),
             ["Search"] = EmptyToNull(variables.Search),
-            ["AttributeKey"] = EmptyToNull(variables.AttributeKey),
-            ["AttributeValue"] = EmptyToNull(variables.AttributeValue),
         };
-        const string sql = """
+        var attributePredicate = BuildLogAttributePredicate(parameters, variables);
+        var sql = $"""
             SELECT COUNT(*) AS total,
                    SUM(CASE WHEN lower(severity_text) = 'error' THEN 1 ELSE 0 END) AS errors,
                    SUM(CASE WHEN lower(severity_text) IN ('warn', 'warning') THEN 1 ELSE 0 END) AS warnings,
@@ -158,7 +170,7 @@ public sealed class TelemetryTemplateCatalog
               AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
               AND (@TraceId IS NULL OR trace_id = @TraceId)
               AND (@Search IS NULL OR body @@ @Search)
-              AND (@AttributeKey IS NULL OR json_get_string(log_attributes, @AttributeKey) = @AttributeValue)
+              {attributePredicate}
             """;
         return OperationResult<RenderedQuery>.Success(
             new RenderedQuery("logs.stats", sql, parameters, LogTables));
@@ -186,7 +198,8 @@ public sealed class TelemetryTemplateCatalog
             ["Search"] = EmptyToNull(variables.Search),
             ["Limit"] = limit,
         };
-        const string sql = """
+        var attributePredicate = BuildLogAttributePredicate(parameters, variables);
+        var sql = $"""
             SELECT log_attributes AS attributes
             FROM opentelemetry_logs
             WHERE timestamp >= @From
@@ -195,11 +208,145 @@ public sealed class TelemetryTemplateCatalog
               AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
               AND (@TraceId IS NULL OR trace_id = @TraceId)
               AND (@Search IS NULL OR body @@ @Search)
+              {attributePredicate}
             ORDER BY timestamp DESC
             LIMIT @Limit
             """;
         return OperationResult<RenderedQuery>.Success(
             new RenderedQuery("logs.attributes", sql, parameters, LogTables));
+    }
+
+    private static OperationResult<RenderedQuery> RenderLogAttributeCounts(
+        QueryVariables variables,
+        QueryTimeRange timeRange)
+    {
+        var range = ValidateRange(timeRange, TimeSpan.FromDays(7));
+        if (!range.IsSuccess)
+        {
+            return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
+        }
+
+        var keys = variables.AttributeKeys?
+            .Select(key => key.Trim())
+            .Where(key => key.Length is > 0 and <= LogAttributeFilterParser.MaximumKeyLength)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(160)
+            .ToList() ?? [];
+        if (keys.Count == 0)
+        {
+            return OperationResult<RenderedQuery>.Failure(
+                BusinessCodes.QueryShapeRequired,
+                "至少需要一个属性字段。");
+        }
+
+        var parameters = new Dictionary<string, object?>
+        {
+            ["From"] = range.Value!.From!.Value.UtcDateTime,
+            ["To"] = range.Value.To!.Value.UtcDateTime,
+            ["Service"] = EmptyToNull(variables.Service),
+            ["Severity"] = EmptyToNull(variables.Severity),
+            ["TraceId"] = EmptyToNull(variables.TraceId),
+            ["Search"] = EmptyToNull(variables.Search),
+        };
+        var attributePredicate = BuildLogAttributePredicate(parameters, variables);
+        var projections = new List<string>(keys.Count * 2);
+        for (var index = 0; index < keys.Count; index++)
+        {
+            var pathParameter = $"AttributeCountPath{index}";
+            parameters[pathParameter] = JsonPathForFlatKey(keys[index]);
+            var needleParameter = $"AttributeCountNeedle{index}";
+            parameters[needleParameter] =
+                $"{JsonSerializer.Serialize(EscapeLikePattern(keys[index]))}:";
+            projections.Add(
+                $"SUM(CASE WHEN json_to_string(log_attributes) LIKE '%' || @{needleParameter} || '%' ESCAPE '\\' THEN 1 ELSE 0 END) AS c{index}");
+            projections.Add(
+                $"COUNT(DISTINCT json_get_string(log_attributes, @{pathParameter})) AS d{index}");
+        }
+
+        var sql = $"""
+            SELECT {string.Join(", ", projections)}
+            FROM opentelemetry_logs
+            WHERE timestamp >= @From
+              AND timestamp < @To
+              AND (@Service IS NULL OR service_name = @Service)
+              AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
+              AND (@TraceId IS NULL OR trace_id = @TraceId)
+              AND (@Search IS NULL OR body @@ @Search)
+              {attributePredicate}
+            """;
+        return OperationResult<RenderedQuery>.Success(
+            new RenderedQuery("logs.attribute_counts", sql, parameters, LogTables));
+    }
+
+    private static OperationResult<RenderedQuery> RenderLogAttributeValues(
+        QueryVariables variables,
+        QueryTimeRange timeRange,
+        int requestedLimit)
+    {
+        var range = ValidateRange(timeRange, TimeSpan.FromDays(7));
+        if (!range.IsSuccess)
+        {
+            return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
+        }
+
+        var key = variables.AttributeKey?.Trim();
+        if (string.IsNullOrEmpty(key) ||
+            key.Length > LogAttributeFilterParser.MaximumKeyLength ||
+            key.Any(char.IsControl))
+        {
+            return OperationResult<RenderedQuery>.Failure(
+                BusinessCodes.QueryShapeRequired,
+                "属性字段无效。");
+        }
+
+        var valueSearch = EmptyToNull(variables.ValueSearch);
+        if (valueSearch?.Length > LogAttributeFilterParser.MaximumValueLength)
+        {
+            return OperationResult<RenderedQuery>.Failure(
+                BusinessCodes.InvalidRequest,
+                "属性值搜索内容过长。");
+        }
+
+        var limit = ClampLimit(requestedLimit, 50, 500);
+        var parameters = new Dictionary<string, object?>
+        {
+            ["From"] = range.Value!.From!.Value.UtcDateTime,
+            ["To"] = range.Value.To!.Value.UtcDateTime,
+            ["Service"] = EmptyToNull(variables.Service),
+            ["Severity"] = EmptyToNull(variables.Severity),
+            ["TraceId"] = EmptyToNull(variables.TraceId),
+            ["Search"] = EmptyToNull(variables.Search),
+            ["AttributeValuePath"] = JsonPathForFlatKey(key),
+            ["ValueSearch"] = valueSearch,
+            ["Limit"] = limit + 1,
+        };
+        var attributePredicate = BuildLogAttributePredicate(
+            parameters,
+            variables,
+            excludedKey: key);
+        var sql = $"""
+            SELECT json_get_string(log_attributes, @AttributeValuePath) AS value,
+                   COUNT(*) AS total
+            FROM opentelemetry_logs
+            WHERE timestamp >= @From
+              AND timestamp < @To
+              AND (@Service IS NULL OR service_name = @Service)
+              AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
+              AND (@TraceId IS NULL OR trace_id = @TraceId)
+              AND (@Search IS NULL OR body @@ @Search)
+              AND json_get_string(log_attributes, @AttributeValuePath) IS NOT NULL
+              AND (
+                @ValueSearch IS NULL OR
+                json_get_string(log_attributes, @AttributeValuePath)
+                  LIKE '%' || @ValueSearch || '%'
+              )
+              {attributePredicate}
+            GROUP BY value
+            ORDER BY total DESC, value ASC
+            LIMIT @Limit
+            """;
+        return OperationResult<RenderedQuery>.Success(
+            new RenderedQuery("logs.attribute_values", sql, parameters, LogTables));
     }
 
     private static OperationResult<RenderedQuery> RenderLogContext(
@@ -298,10 +445,9 @@ public sealed class TelemetryTemplateCatalog
             ["Severity"] = EmptyToNull(variables.Severity),
             ["TraceId"] = EmptyToNull(variables.TraceId),
             ["Search"] = EmptyToNull(variables.Search),
-            ["AttributeKey"] = EmptyToNull(variables.AttributeKey),
-            ["AttributeValue"] = EmptyToNull(variables.AttributeValue),
             ["Limit"] = limit + 1,
         };
+        var attributePredicate = BuildLogAttributePredicate(parameters, variables);
         var sql = $"""
             SELECT date_bin(
                        INTERVAL '{intervalMinutes} minute',
@@ -318,7 +464,7 @@ public sealed class TelemetryTemplateCatalog
               AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
               AND (@TraceId IS NULL OR trace_id = @TraceId)
               AND (@Search IS NULL OR body @@ @Search)
-              AND (@AttributeKey IS NULL OR json_get_string(log_attributes, @AttributeKey) = @AttributeValue)
+              {attributePredicate}
             GROUP BY bucket
             ORDER BY bucket
             LIMIT @Limit
@@ -561,6 +707,118 @@ public sealed class TelemetryTemplateCatalog
         return OperationResult<RenderedQuery>.Success(
             new RenderedQuery("overview.summary", sql, parameters, LogTables));
     }
+
+    private static string BuildLogAttributePredicate(
+        Dictionary<string, object?> parameters,
+        QueryVariables variables,
+        string? excludedKey = null)
+    {
+        var clauses = new List<string>();
+        var legacyKey = EmptyToNull(variables.AttributeKey);
+        var legacyValue = EmptyToNull(variables.AttributeValue);
+        if (legacyKey is not null &&
+            legacyValue is not null &&
+            !string.Equals(legacyKey, excludedKey, StringComparison.OrdinalIgnoreCase))
+        {
+            parameters["LegacyAttributePath"] = JsonPathForFlatKey(legacyKey);
+            parameters["LegacyAttributeValue"] = legacyValue;
+            clauses.Add(
+                "json_get_string(log_attributes, @LegacyAttributePath) = @LegacyAttributeValue");
+        }
+
+        foreach (var filter in variables.AttributeFilters ?? [])
+        {
+            if (string.Equals(filter.Key, excludedKey, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var index = clauses.Count;
+            var pathParameter = $"AttributePath{index}";
+            parameters[pathParameter] = JsonPathForFlatKey(filter.Key);
+            var valueParameters = new List<string>(filter.Values.Count);
+            for (var valueIndex = 0; valueIndex < filter.Values.Count; valueIndex++)
+            {
+                var parameterName = $"AttributeValue{index}_{valueIndex}";
+                parameters[parameterName] = filter.Values[valueIndex];
+                valueParameters.Add($"@{parameterName}");
+            }
+
+            var expression = $"json_get_string(log_attributes, @{pathParameter})";
+            var clause = filter.Operator switch
+            {
+                "eq" =>
+                    $"{expression} IN ({string.Join(", ", valueParameters)})",
+                "ne" =>
+                    $"({expression} IS NOT NULL AND {expression} NOT IN ({string.Join(", ", valueParameters)}))",
+                "contains" =>
+                    $"({expression} IS NOT NULL AND ({string.Join(" OR ", valueParameters.Select(value => $"{expression} LIKE '%' || {value} || '%'"))}))",
+                "gt" or "gte" or "lt" or "lte" =>
+                    $"TRY_CAST({expression} AS DOUBLE) {ComparisonOperatorSql(filter.Operator)} {valueParameters[0]}",
+                _ => "1 = 0",
+            };
+            clauses.Add(clause);
+        }
+
+        return clauses.Count == 0
+            ? ""
+            : $"AND ({string.Join(") AND (", clauses)})";
+    }
+
+    private static OperationResult<bool> ValidateLogAttributeFilters(
+        IReadOnlyList<LogAttributeFilter>? filters)
+    {
+        if (filters is null || filters.Count == 0)
+        {
+            return OperationResult<bool>.Success(true);
+        }
+        if (filters.Count > LogAttributeFilterParser.MaximumFilters)
+        {
+            return OperationResult<bool>.Failure(
+                BusinessCodes.InvalidRequest,
+                $"最多支持 {LogAttributeFilterParser.MaximumFilters} 个属性字段条件。");
+        }
+
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var filter in filters)
+        {
+            if (string.IsNullOrWhiteSpace(filter.Key) ||
+                filter.Key.Length > LogAttributeFilterParser.MaximumKeyLength ||
+                filter.Key.Any(char.IsControl) ||
+                !keys.Add(filter.Key) ||
+                filter.Values.Count is < 1 or > LogAttributeFilterParser.MaximumValuesPerFilter ||
+                filter.Values.Any(value =>
+                    string.IsNullOrEmpty(value) ||
+                    value.Length > LogAttributeFilterParser.MaximumValueLength) ||
+                filter.Operator is not ("eq" or "ne" or "contains" or "gt" or "gte" or "lt" or "lte"))
+            {
+                return OperationResult<bool>.Failure(
+                    BusinessCodes.InvalidRequest,
+                    "属性筛选条件无效。");
+            }
+        }
+
+        return OperationResult<bool>.Success(true);
+    }
+
+    private static string ComparisonOperatorSql(string value) =>
+        value switch
+        {
+            "gt" => ">",
+            "gte" => ">=",
+            "lt" => "<",
+            "lte" => "<=",
+            _ => "=",
+        };
+
+    private static string JsonPathForFlatKey(string key) =>
+        $"$[{JsonSerializer.Serialize(key)}]";
+
+    private static string EscapeLikePattern(string value) =>
+        value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 
     private static OperationResult<QueryTimeRange> ValidateRange(
         QueryTimeRange range,

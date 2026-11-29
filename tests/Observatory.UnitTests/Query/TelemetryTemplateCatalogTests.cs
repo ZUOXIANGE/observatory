@@ -128,11 +128,111 @@ public sealed class TelemetryTemplateCatalogTests
 
         Assert.True(stats.IsSuccess, stats.Message);
         Assert.Contains("COUNT(DISTINCT service_name)", stats.Value!.Sql);
-        Assert.Equal("http.method", stats.Value.Parameters["AttributeKey"]);
+        Assert.Equal("$[\"http.method\"]", stats.Value.Parameters["LegacyAttributePath"]);
+        Assert.Equal("POST", stats.Value.Parameters["LegacyAttributeValue"]);
         Assert.True(attributes.IsSuccess, attributes.Message);
         Assert.Contains("log_attributes AS attributes", attributes.Value!.Sql);
         Assert.True(context.IsSuccess, context.Message);
         Assert.Contains("ORDER BY timestamp", context.Value!.Sql);
+    }
+
+    [Fact]
+    public void Log_attribute_filters_support_multiple_fields_and_operators()
+    {
+        var range = new QueryTimeRange(
+            DateTimeOffset.UtcNow.AddHours(-1),
+            DateTimeOffset.UtcNow);
+        var variables = new QueryVariables(
+            AttributeFilters:
+            [
+                new LogAttributeFilter(
+                    "http.request.method",
+                    "eq",
+                    ["GET", "POST"]),
+                new LogAttributeFilter(
+                    "http.response.status_code",
+                    "gte",
+                    ["400"]),
+                new LogAttributeFilter(
+                    "url.path",
+                    "contains",
+                    ["checkout"]),
+            ]);
+
+        var rendered = _catalog.Render("logs.search", variables, range, 100);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        Assert.Equal(
+            "$[\"http.request.method\"]",
+            rendered.Value!.Parameters["AttributePath0"]);
+        Assert.Contains("IN (@AttributeValue0_0, @AttributeValue0_1)", rendered.Value.Sql);
+        Assert.Contains("TRY_CAST", rendered.Value.Sql);
+        Assert.Contains("LIKE '%' || @AttributeValue2_0 || '%'", rendered.Value.Sql);
+        Assert.Contains(
+            rendered.Value.Parameters,
+            item => Equals(item.Value, "$[\"url.path\"]"));
+    }
+
+    [Fact]
+    public void Log_attribute_counts_and_values_are_parameterized()
+    {
+        var range = new QueryTimeRange(
+            DateTimeOffset.UtcNow.AddHours(-1),
+            DateTimeOffset.UtcNow);
+        var counts = _catalog.Render(
+            "logs.attribute_counts",
+            new QueryVariables(AttributeKeys: ["url.path", "http.request.method"]),
+            range,
+            1);
+        var values = _catalog.Render(
+            "logs.attribute_values",
+            new QueryVariables(
+                AttributeKey: "url.path",
+                ValueSearch: "checkout",
+                AttributeFilters:
+                [
+                    new LogAttributeFilter("url.path", "contains", ["cart"]),
+                    new LogAttributeFilter("http.request.method", "eq", ["GET"]),
+                ]),
+            range,
+            200);
+
+        Assert.True(counts.IsSuccess, counts.Message);
+        Assert.Contains("COUNT(DISTINCT json_get_string", counts.Value!.Sql);
+        Assert.Equal("$[\"url.path\"]", counts.Value.Parameters["AttributeCountPath0"]);
+        Assert.True(values.IsSuccess, values.Message);
+        Assert.Contains("GROUP BY value", values.Value!.Sql);
+        Assert.Equal(
+            "$[\"http.request.method\"]",
+            values.Value.Parameters["AttributePath0"]);
+        Assert.False(values.Value.Parameters.ContainsKey("AttributePath1"));
+        Assert.Equal("checkout", values.Value.Parameters["ValueSearch"]);
+    }
+
+    [Fact]
+    public void Batched_attribute_counts_stay_within_the_sql_guard()
+    {
+        var range = new QueryTimeRange(
+            DateTimeOffset.UtcNow.AddHours(-1),
+            DateTimeOffset.UtcNow);
+        var keys = Enumerable.Range(0, 40)
+            .Select(index => $"browser.metric.field_{index}%")
+            .ToList();
+        var rendered = _catalog.Render(
+            "logs.attribute_counts",
+            new QueryVariables(AttributeKeys: keys),
+            range,
+            1);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        var validation = new SqlGuard().Validate(
+            rendered.Value!.Sql,
+            rendered.Value.AllowedTables);
+        Assert.True(validation.IsAllowed, validation.Reason);
+        Assert.Contains("ESCAPE '\\'", rendered.Value.Sql);
+        Assert.Contains(
+            "\"browser.metric.field\\\\_0\\\\%\":",
+            Assert.IsType<string>(rendered.Value.Parameters["AttributeCountNeedle0"]));
     }
 
     [Fact]
