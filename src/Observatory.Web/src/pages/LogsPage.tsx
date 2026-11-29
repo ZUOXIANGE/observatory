@@ -38,7 +38,6 @@ import {
   ExternalLink,
   Filter,
   RefreshCw,
-  Radio,
   RotateCcw,
   Save,
   Search,
@@ -96,7 +95,8 @@ export function LogsPage() {
   const [saveVisibility, setSaveVisibility] =
     useState<"private" | "shared">("private");
   const [saving, setSaving] = useState(false);
-  const [liveTail, setLiveTail] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const [autoRefreshSeconds, setAutoRefreshSeconds] = useState(5);
   const [selectedLog, setSelectedLog] = useState<TelemetryRow | null>(null);
   const [contextResult, setContextResult] =
     useState<TelemetryQueryResult | null>(null);
@@ -115,6 +115,9 @@ export function LogsPage() {
     sortBy,
     sortDirection
   ]);
+  const hasPendingFilterChanges = Boolean(
+    appliedQueryKey && appliedQueryKey !== queryKey
+  );
 
   const search = useCallback(async () => {
     if (!activeTenant) {
@@ -199,14 +202,14 @@ export function LogsPage() {
   }, [activeTenant?.id, refreshKey]);
 
   useEffect(() => {
-    if (!liveTail) {
+    if (!autoRefresh || hasPendingFilterChanges) {
       return;
     }
     const timer = window.setInterval(() => {
       setRefreshKey((value) => value + 1);
-    }, 5000);
+    }, autoRefreshSeconds * 1000);
     return () => window.clearInterval(timer);
-  }, [liveTail]);
+  }, [autoRefresh, autoRefreshSeconds, hasPendingFilterChanges]);
 
   useEffect(() => {
     if (!linkedTraceId) {
@@ -277,9 +280,6 @@ export function LogsPage() {
     setRefreshKey((value) => value + 1);
   };
   const canSearch = true;
-  const hasPendingFilterChanges = Boolean(
-    appliedQueryKey && appliedQueryKey !== queryKey
-  );
   const serviceOptions = useMemo(
     () =>
       [
@@ -840,13 +840,27 @@ export function LogsPage() {
               清空
             </Button>
             <Button
-              variant={liveTail ? "contained" : "outlined"}
-              color={liveTail ? "success" : "primary"}
-              startIcon={<Radio size={16} />}
-              onClick={() => setLiveTail((value) => !value)}
+              variant={autoRefresh ? "contained" : "outlined"}
+              color={autoRefresh ? "success" : "primary"}
+              startIcon={<RefreshCw size={16} />}
+              onClick={() => setAutoRefresh((value) => !value)}
             >
-              {liveTail ? "实时跟随中" : "实时跟随"}
+              {autoRefresh ? "自动刷新中" : "自动刷新"}
             </Button>
+            <Select
+              size="small"
+              value={autoRefreshSeconds}
+              onChange={(event) =>
+                setAutoRefreshSeconds(Number(event.target.value))
+              }
+              inputProps={{ "aria-label": "自动刷新间隔" }}
+              sx={{ minWidth: 92, bgcolor: "background.paper" }}
+            >
+              <MenuItem value={5}>5 秒</MenuItem>
+              <MenuItem value={10}>10 秒</MenuItem>
+              <MenuItem value={30}>30 秒</MenuItem>
+              <MenuItem value={60}>60 秒</MenuItem>
+            </Select>
             <Button
               variant="outlined"
               startIcon={<Save size={16} />}
