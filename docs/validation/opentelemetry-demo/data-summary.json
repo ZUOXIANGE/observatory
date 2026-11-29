@@ -1,0 +1,294 @@
+{
+  "verifiedAt": "2026-11-28T15:44:42.2019272Z",
+  "repositories": {
+    "observatory": "1dea29dc7ae3fe2a42ac70ef051f9dc8546d4c6d",
+    "observatoryRemote": "https://github.com/ZUOXIANGE/observatory.git",
+    "opentelemetryDemo": "10b10b78725e2a7634b425573b1ffc06ae0d3bd2",
+    "opentelemetryDemoCommitDate": "2026-11-28T12:07:46Z"
+  },
+  "database": "t_demo_commerce",
+  "rows": {
+    "logsTotal": 30310,
+    "tracesTotal": 65788,
+    "traceMetricRowsTotal": 1375,
+    "logsLast30Minutes": 30730,
+    "tracesLast30Minutes": 66298,
+    "traceMetricRowsLast30Minutes": 1375
+  },
+  "logServicesLastHour": [
+    [
+      "frontend-web",
+      9953
+    ],
+    [
+      "frontend-proxy",
+      8597
+    ],
+    [
+      "product-catalog",
+      3869
+    ],
+    [
+      "frontend",
+      2131
+    ],
+    [
+      "load-generator",
+      1270
+    ],
+    [
+      "kafka",
+      1145
+    ],
+    [
+      "cart",
+      864
+    ],
+    [
+      null,
+      801
+    ],
+    [
+      "currency",
+      597
+    ],
+    [
+      "otelcol-contrib",
+      566
+    ],
+    [
+      "recommendation",
+      524
+    ],
+    [
+      "shipping",
+      237
+    ],
+    [
+      "ad",
+      212
+    ],
+    [
+      "checkout",
+      144
+    ],
+    [
+      "quote",
+      103
+    ],
+    [
+      "payment",
+      90
+    ],
+    [
+      "accounting",
+      27
+    ],
+    [
+      "fraud-detection",
+      23
+    ],
+    [
+      "email",
+      22
+    ]
+  ],
+  "traceServicesLastHour": [
+    [
+      "frontend",
+      18026
+    ],
+    [
+      "frontend-proxy",
+      16983
+    ],
+    [
+      "flagd",
+      10508
+    ],
+    [
+      "product-catalog",
+      6322
+    ],
+    [
+      "frontend-web",
+      4049
+    ],
+    [
+      "cart",
+      3507
+    ],
+    [
+      "image-provider",
+      2612
+    ],
+    [
+      "recommendation",
+      1522
+    ],
+    [
+      "load-generator",
+      1229
+    ],
+    [
+      "currency",
+      596
+    ],
+    [
+      "ad",
+      504
+    ],
+    [
+      "quote",
+      309
+    ],
+    [
+      "checkout",
+      302
+    ],
+    [
+      "shipping",
+      228
+    ],
+    [
+      "telemetry-docs",
+      141
+    ],
+    [
+      "email",
+      88
+    ],
+    [
+      "accounting",
+      71
+    ],
+    [
+      "payment",
+      52
+    ],
+    [
+      "fraud-detection",
+      49
+    ]
+  ],
+  "alerts": {
+    "rules": [
+      {
+        "id": "b71805ce-520e-4b1f-b6a5-c3110da71c80",
+        "tenantId": "10000000-0000-0000-0000-000000000001",
+        "name": "Checkout error logs",
+        "queryTemplateId": "logs.search",
+        "variablesJson": "{\"service\": \"checkout\", \"severity\": \"error\"}",
+        "severity": "critical",
+        "periodSeconds": 60,
+        "enabled": true,
+        "createdAt": "2026-11-28T20:36:08.630331+08:00",
+        "state": "ok",
+        "stateChangedAt": "2026-11-28T23:44:31.672151+08:00",
+        "lastEvaluatedAt": "2026-11-28T23:44:31.672151+08:00",
+        "lastValue": 0,
+        "comparison": "gt",
+        "threshold": 0,
+        "forSeconds": 0,
+        "repeatIntervalSeconds": 300,
+        "notifyOnResolve": true,
+        "notificationChannelsJson": "[]",
+        "labelsJson": "{}"
+      },
+      {
+        "id": "9a052aa6-a10b-4435-98d7-cfc0988878f7",
+        "tenantId": "10000000-0000-0000-0000-000000000001",
+        "name": "Demo load generator errors",
+        "queryTemplateId": "custom.sql",
+        "variablesJson": "{}",
+        "severity": "warning",
+        "periodSeconds": 60,
+        "enabled": true,
+        "createdAt": "2026-11-28T23:42:09.994275+08:00",
+        "state": "firing",
+        "stateChangedAt": "2026-11-28T23:42:12.06819+08:00",
+        "lastEvaluatedAt": "2026-11-28T23:44:31.647589+08:00",
+        "lastValue": 6,
+        "querySql": "SELECT COUNT(*) AS value FROM opentelemetry_logs WHERE timestamp >= now() - INTERVAL '1 hour' AND service_name = 'load-generator' AND lower(severity_text) = 'error'",
+        "comparison": "gt",
+        "threshold": 0,
+        "forSeconds": 0,
+        "repeatIntervalSeconds": 300,
+        "notifyOnResolve": true,
+        "notificationChannelsJson": "[]",
+        "labelsJson": "{\"source\": \"opentelemetry-demo\"}"
+      }
+    ],
+    "instances": [
+      {
+        "id": "63d36e73-5732-48b2-9764-02be6803c066",
+        "tenantId": "10000000-0000-0000-0000-000000000001",
+        "ruleId": "9a052aa6-a10b-4435-98d7-cfc0988878f7",
+        "ruleName": "Demo load generator errors",
+        "severity": "warning",
+        "status": "firing",
+        "value": 6,
+        "summary": "Demo load generator errors 触发：6 > 0",
+        "startedAt": "2026-11-28T23:42:12.06819+08:00",
+        "updatedAt": "2026-11-28T23:42:12.06819+08:00"
+      },
+      {
+        "id": "222026f7-e185-4013-af31-37835c01902d",
+        "tenantId": "10000000-0000-0000-0000-000000000001",
+        "ruleId": "b71805ce-520e-4b1f-b6a5-c3110da71c80",
+        "ruleName": "Checkout error logs",
+        "severity": "critical",
+        "status": "resolved",
+        "value": 1,
+        "summary": "Checkout error logs 触发：1 > 0",
+        "startedAt": "2026-11-28T21:58:21.445251+08:00",
+        "resolvedAt": "2026-11-28T22:03:06.153446+08:00",
+        "updatedAt": "2026-11-28T22:03:06.153446+08:00"
+      }
+    ]
+  },
+  "incidents": [
+    {
+      "id": "0cdb20f9-760a-4128-b8b4-5e52cca86cd7",
+      "tenantId": "10000000-0000-0000-0000-000000000001",
+      "title": "Demo load generator errors",
+      "severity": "warning",
+      "status": "open",
+      "source": "alert",
+      "labelsJson": "{\"source\": \"opentelemetry-demo\"}",
+      "eventCount": 1,
+      "createdAt": "2026-11-28T23:42:12.06819+08:00",
+      "updatedAt": "2026-11-28T23:42:12.06819+08:00"
+    },
+    {
+      "id": "5f11f30b-4288-4d1f-96c7-e9c9390a6fb0",
+      "tenantId": "10000000-0000-0000-0000-000000000001",
+      "title": "Checkout error logs",
+      "severity": "critical",
+      "status": "resolved",
+      "source": "alert",
+      "labelsJson": "{}",
+      "eventCount": 2,
+      "createdAt": "2026-11-28T21:58:21.445251+08:00",
+      "updatedAt": "2026-11-28T22:03:06.153446+08:00",
+      "resolvedAt": "2026-11-28T22:03:06.153446+08:00"
+    }
+  ],
+  "dashboards": [
+    {
+      "id": "e633c369-fe0b-48c1-901f-217643463991",
+      "tenantId": "10000000-0000-0000-0000-000000000001",
+      "name": "OpenTelemetry Demo · Commerce",
+      "version": 1,
+      "updatedAt": "2026-11-28T23:42:46.439672+08:00",
+      "folder": "OpenTelemetry Demo"
+    },
+    {
+      "id": "a9d1f53f-dbf8-413e-bb23-f2cd63f33f09",
+      "tenantId": "10000000-0000-0000-0000-000000000001",
+      "name": "Tenant overview",
+      "version": 1,
+      "updatedAt": "2026-11-28T20:36:08.630331+08:00"
+    }
+  ]
+}

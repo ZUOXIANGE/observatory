@@ -87,7 +87,7 @@ docker compose -f deploy/local/docker-compose.yml exec -T postgres `
 
 ### Npgsql 驱动失败
 
-GreptimeDB 1.3.1 与 Npgsql 10 的元数据查询不兼容，默认驱动已切为 `GreptimeHttp`。不要把 `Telemetry__Driver` 改为 `Npgsql` 作为生产方案，除非重新执行 G1 兼容性验证。
+GreptimeDB 1.3.1 与 Npgsql 10 的元数据查询不兼容，默认驱动已切为 `GreptimeHttp`。除非重新执行 G1 兼容性验证，否则不要把 `Telemetry__Driver` 改为 `Npgsql` 用于生产配置。
 
 ## 开发循环
 

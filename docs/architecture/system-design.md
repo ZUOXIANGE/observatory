@@ -1,7 +1,7 @@
-# 自建可观测平台技术方案
+# 观星台系统设计
 
 > **版本**：v3.2 · 2026-11-26（v3.1 评审修订，变更清单见 12.2）  
-> **状态**：方案定稿，可作为详细设计、排期与实施的输入  
+> **状态**：设计基线，可作为详细设计、交付计划与实施的输入
 > **规模基线**：20–100 个租户，日增 100 GB–1 TB  
 > **技术基线**：ASP.NET Core 10 · PostgreSQL · GreptimeDB · OpenTelemetry Collector · Vector · React + Perses · Quartz.NET 4.x（Redis 为可选缓存 backplane）  
 > **交付形态**：Kubernetes 上的私有化部署（amd64）
@@ -29,7 +29,7 @@
 
 ## 0. 一页速览
 
-### 0.1 方案要点
+### 0.1 设计要点
 
 1. **单一写入网关**：OTel Collector 是唯一写入 GreptimeDB 的组件。应用 SDK 只认一个端点；Vector 退回边缘采集与 VRL 预处理（traces 除外，见 3.7）；GreptimeDB 的地址、库名、写入凭证只存在于 Collector 配置中。租户区分靠 `routing` 读 resource 里的 `tenant_id`，**单一入站端口，租户不占端口**——这条路径的信任边界与代价见 3.3.1。
 2. **一套引擎承载三类信号**：GreptimeDB 用存算分离架构同时承担指标、日志、链路的写入、压缩、TTL 与查询；Flow 由引擎执行预聚合，控制面只维护"意图"。
@@ -291,7 +291,7 @@ GreptimeDB 把 OTLP/HTTP 作为三类信号的原生摄入协议，并在协议�
 |---|---|---|---|
 | `x-greptime-db-name` | 三种信号 | 指定目标库时必填 | 目标为租户库 `t_<short_id>`，没有第二份副本 |
 | `x-greptime-pipeline-name` | **traces 必填**；logs 可选 | traces 必填 | 指定预处理 pipeline，官方示例为 `greptime_trace_v1` |
-| `x-greptime-log-table-name` | logs 可选 | 否 | 覆盖默认日志表名；本方案在每个租户库内统一为 `logs`，让仪表盘 SQL 可跨租户复用 |
+| `x-greptime-log-table-name` | logs 可选 | 否 | 覆盖默认日志表名；本设计在每个租户库内统一为 `logs`，让仪表盘 SQL 可跨租户复用 |
 | `x-greptime-hints` | 三种信号可选 | 否 | 建表时附加表选项，例如 `ttl=168h` |
 
 如果让 Vector 或应用 SDK 各自携带这些头直推 GreptimeDB，header 值会散落在每一类采集器配置中，租户切换、pipeline 变更和表名策略调整都要多处同步。**由 Collector 统一持有这些头，控制面只需下发一份 Collector 配置，写入凭证与路由规则就收敛到一个组件。**
@@ -835,7 +835,7 @@ PromQL、Jaeger API 这类 GreptimeDB 专有 HTTP 接口没有 PostgreSQL 协议
 
 #### 5.1.5 排期前的前置验证
 
-1. **Npgsql 兼容性**：用 PostgreSQL 协议执行面板模板里的时序 SQL（含 `RANGE` / `ALIGN` / `FILL`）与 `SHOW` / `DESCRIBE`，并覆盖 Npgsql 默认的扩展查询（预处理语句 + 参数化）路径，确认结果集列名、时间戳精度与错误语义；同时验证 `SET statement_timeout` 是否被 GreptimeDB 识别（PG 协议的会话变量未必生效），不生效则改用服务端超时或查询取消。**必须同时定下兜底方案**：若扩展查询不受支持，退回 HTTP `/v1/sql`，由服务端模板渲染 + AST 校验保证安全（放弃预处理语句），路径切换只改 `QueryGateway` 的驱动实现，不改上层契约。
+1. **Npgsql 兼容性**：用 PostgreSQL 协议执行面板模板里的时序 SQL（含 `RANGE` / `ALIGN` / `FILL`）与 `SHOW` / `DESCRIBE`，并覆盖 Npgsql 默认的扩展查询（预处理语句 + 参数化）路径，确认结果集列名、时间戳精度与错误语义；同时验证 `SET statement_timeout` 是否被 GreptimeDB 识别（PG 协议的会话变量未必生效），不生效则改用服务端超时或查询取消。**必须同时确定备用路径**：若扩展查询不受支持，退回 HTTP `/v1/sql`，由服务端模板渲染 + AST 校验保证安全（放弃预处理语句），路径切换只改 `QueryGateway` 的驱动实现，不改上层契约。
 2. **SqlParserCS 覆盖率**：对全部内置模板 SQL 跑一遍 AST 解析，确定不可解析语法与 fallback 规则。
 3. **Identity + Argon2id**：登录、失败锁定、会话失效、管理员重置、Refresh 轮换全链路跑通。
 4. **Collector 租户路由形态**：在锁定版本上验证"单端口 + `routing` connector 按 `tenant_id` 分发 + `default_pipelines` 兜底"可用，测出单实例 20 个租户 × 3 信号的 pipeline 数与内存基线，并确认 `tenant_id` 缺失时确实落到 quarantine 而不是静默丢弃。
@@ -1649,7 +1649,7 @@ flowchart LR
     M5 --> M6["M6 容量与上线"]
 
     M1 -.- D1["三类信号可查<br/>伪造租户写入被拒"]
-    M2 -.- D2["非法 SQL 被拒<br/>嵌入方案结论明确"]
+    M2 -.- D2["非法 SQL 被拒<br/>嵌入路径结论明确"]
     M3 -.- D3["瀑布图 + 模板<br/>2000 span 首屏 ≤1s"]
     M4 -.- D4["60s 内触发<br/>批量评估不重复"]
     M5 -.- D5["租户只能看本租户<br/>配置回滚可控"]
@@ -1659,7 +1659,7 @@ flowchart LR
 | 里程碑 | 交付 | 验收标准 |
 |---|---|---|
 | M1 数据面闭环 | Operator 部署的单集群、每租户一库、Collector、2 个租户 | 三类信号可查；错误 trace 100% 保留；日志/链路表由控制面预建且倒排索引生效（`EXPLAIN` 验证走索引）；日志/链路跨租户查询被拒；`tenant_id` 缺失或未登记进 quarantine；**从业务 Pod 直连网关被 NetworkPolicy 拒绝**；单指标超 series 预算被 `transform` 丢弃并计数；管理员可对比 2 个租户的指标，超过 3 个被拒。**已知缺陷：伪造 `tenant_id` 的越权写入无法在网关层阻止，需在验收记录中显式签字确认（见 3.3.1）** |
-| M2 查询与嵌入验证 | 查询代理、SQL 校验、Perses 嵌入 spike | 非法 SQL 被拒；面板可渲染 GreptimeDB SQL 结果；嵌入方案结论明确 |
+| M2 查询与嵌入验证 | 查询代理、SQL 校验、Perses 嵌入 spike | 非法 SQL 被拒；面板可渲染 GreptimeDB SQL 结果；嵌入路径结论明确 |
 | M3 可视化 | 仪表盘模板、Dashboard API、自研 trace 瀑布图、内部 Jaeger 降级入口 | 5 个内置模板可用；瀑布图层级正确、错误高亮、深链可达；2000 span 首屏 ≤1 s；Jaeger 仅平台管理员可达 |
 | M4 告警与调度 | Quartz Job/Trigger 注册（按租户×周期合并）、状态机、通知渠道、Dashboard（管理员只读） | 错误率规则 60s 内触发；**2000 条规则下评估周期不超时，同组规则只发一次查询**；恢复通知正确；`NoData` 行为符合配置；**通知分组、静默与渠道限流生效**；双副本下同一规则不重复评估；重启不丢调度、不补跑历史窗口 |
 | M5 多租户运营 | RBAC、Collector 配置灰度、审计 | 租户管理员只能看本租户；配置回滚不影响其他副本 |
@@ -1729,7 +1729,7 @@ quadrantChart
 | 4 | 通知渠道 | 飞书、钉钉、企业微信、邮件、Webhook | 不做短信；通知适配器按这五类实现 |
 | 5 | SLA | 写入可见 ≤30 s、查询 P95 ≤3 s、告警触发 ≤60 s | 作为 M4/M6 验收口径，与 4.5 节扩容判据一致 |
 | 6 | 部署环境 | 已有 Kubernetes 与对象存储（S3/MinIO/OSS）；无 Kafka；不需要 arm64/信创 | P1 即上 K8s 与对象存储；Kafka 留到 P3；镜像只交付 amd64 |
-| 7 | 存储选型 | GreptimeDB 承载三类信号，不引入 OpenObserve 等替代方案 | 全文以 GreptimeDB 为唯一遥测存储基线 |
+| 7 | 存储选型 | GreptimeDB 承载三类信号，不引入 OpenObserve 等替代路线 | 全文以 GreptimeDB 为唯一遥测存储基线 |
 | 8 | 前端约束 | 全新 SPA，React 18 + MUI | 不继承既有工程；与 Perses 0.55.x 的 React 要求对齐 |
 | 9 | Jaeger 与 trace 视图 | 自研 trace 瀑布图为主视图，Jaeger 降级备份 | trace 详情接口与瀑布图组件成为 M3 交付项；Jaeger 仅内网、平台管理员可访问，默认缩容到 0 |
 | 10 | 存储部署形态 | GreptimeDB Operator 在 K8s 上管理单个集群，datanode 横向扩容 | 不手写 StatefulSet；扩缩容只改 CR；跨地域与多集群留到 P3 |
@@ -1752,7 +1752,7 @@ quadrantChart
 
 | # | 修订 | 位置 | 触发原因 |
 |---|---|---|---|
-| 1 | 写入侧维持**单端口 + `routing` 按 `tenant_id` 路由**；新增 3.3.1 显式登记其信任边界、5 条已知问题与 3 级加固路径 | 3.3.1 / 3.5 / 5.3 / 5.4 / 7.1 / 7.2 / 11 | 评估过"每租户 receiver + 独立端口"方案，因端口与运维面随租户线性增长被否决；风险改为写明而非消除 |
+| 1 | 写入侧维持**单端口 + `routing` 按 `tenant_id` 路由**；新增 3.3.1 显式登记其信任边界、5 条已知问题与 3 级加固路径 | 3.3.1 / 3.5 / 5.3 / 5.4 / 7.1 / 7.2 / 11 | 评估过"每租户 receiver + 独立端口"设计，因端口与运维面随租户线性增长被否决；风险改为写明而非消除 |
 | 2 | Vector 的 traces 必须先经 `otel-agent` | 3.1 / 3.7 | Vector 直连网关会打散 trace，`tail_sampling` 失效 |
 | 3 | `tail_sampling` 从全局共享改为每租户独立，采样率可按租户覆盖 | 3.5 / 3.6 | 共享采样器无租户公平性，大租户挤占 `num_traces` |
 | 4 | 新增外部自监控链路与黑盒探针 | 8.1 | 自监控循环依赖，GreptimeDB 故障时全程静默 |
@@ -1789,7 +1789,7 @@ quadrantChart
 | 11 | `audit_logs` 改为异步批量写入 | 5.9 | 逐条同步 INSERT 会先打满 PostgreSQL |
 | 12 | Npgsql 增加兜底驱动与 `statement_timeout` 验证，spike 改为门禁表 | 5.1.1 / 5.1.5 | 原文只有验证没有 Plan B |
 | 13 | 控制面目标框架改为 .NET 10 LTS | 2.3 / 5.1 | 11 为 STS，10 为 LTS，且 Quartz 仅 `net10.0` |
-| 14 | Perses 增加 fork 插件路线与升级回归契约 | 6.2 | 原方案只有自定义 Client 与 Plan B |
+| 14 | Perses 增加 fork 插件路线与升级回归契约 | 6.2 | 原设计只有自定义 Client 与 Plan B |
 | 15 | 明确 Jaeger UI 与平台共用存储，不是独立降级通道 | 6.6 | 避免被当成 GreptimeDB 故障时的替代入口 |
 | 16 | 心跳 span 打 `synthetic` 标；"无写入"告警按 `expects_traffic` 区分空转租户 | 8.1 / 8.2 | 合成数据污染基线、空转租户长期误报 |
 | 17 | 配置热加载提前到 P1.5 评估；补队列磁盘容量与过载分级丢弃 | 5.5 / 3.8 | 滚动重启会丢采样缓冲；过载统一拒收浪费信号 |

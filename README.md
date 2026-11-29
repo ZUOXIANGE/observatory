@@ -2,7 +2,7 @@
 
 ![观星台 Observatory](assets/branding/observatory-logo.svg)
 
-这是《自建可观测平台技术方案》的可运行实现，覆盖 A1-A8 与 A10：总览、数据流、日志、指标、链路、仪表盘、告警、事件和访问控制。基础数据面由 PostgreSQL、GreptimeDB 与 OpenTelemetry Collector 组成。
+观星台（Observatory）是面向多租户 OpenTelemetry 遥测的一体化可观测平台，提供总览、数据流、日志、指标、链路、仪表盘、告警、事件和访问控制。基础数据面由 PostgreSQL、GreptimeDB 与 OpenTelemetry Collector 组成。
 
 ## 已实现
 
@@ -96,6 +96,16 @@ docker run --rm `
   validate --config=/etc/otelcol/config.yaml
 ```
 
+完整的官方 OpenTelemetry Demo 端到端回归：
+
+```powershell
+.\deploy\testing\opentelemetry-demo\run-demo.ps1
+.\deploy\testing\opentelemetry-demo\verify-demo.ps1 -WaitMinutes 15
+```
+
+验证范围、数据证据和场景截图见
+[OpenTelemetry Demo 验证报告](docs/validation/opentelemetry-demo/README.md)。
+
 ## 工程结构
 
 ```text
@@ -105,7 +115,7 @@ tests/                          xUnit v3 单元与集成测试
 tools/Observatory.ConfigTool       生成 Collector 配置
 tools/Observatory.TelemetrySeeder  发送 OTLP 演示信号
 deploy/local                    Docker Compose 与 GreptimeDB 初始化
-docs/                           架构边界与本地 Runbook
+docs/                           产品、架构、交付、运维与验证文档
 ```
 
 ## 当前边界
@@ -122,6 +132,9 @@ docs/                           架构边界与本地 Runbook
 
 ## 文档与目录
 
-- [文档索引](docs/README.md)
+- [文档索引](docs/README.md)：按产品、架构、交付、运维和验证组织
+- [系统设计](docs/architecture/system-design.md)：容量、数据面、控制面、安全与演进设计
+- [产品范围](docs/product/scope.md)：能力边界与对标范围
+- [本地开发](docs/runbooks/local-development.md)：启动、调试与验证
 - [项目目录结构](docs/project-structure.md)
 

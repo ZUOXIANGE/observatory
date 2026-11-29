@@ -55,6 +55,49 @@ public sealed class IncidentFlowTests
     }
 
     [Fact]
+    public async Task Incident_list_applies_status_and_severity_filters()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var seeded = await SeedAsync(factory);
+        await AuthenticateAsync(client, "admin");
+
+        var warning = await PostAsync<IncidentDetail>(
+            client,
+            "/api/v1/incidents",
+            new CreateIncidentRequest(
+                seeded.TenantA,
+                "Warning incident",
+                null,
+                "warning",
+                "{}"));
+        var critical = await PostAsync<IncidentDetail>(
+            client,
+            "/api/v1/incidents",
+            new CreateIncidentRequest(
+                seeded.TenantA,
+                "Critical incident",
+                null,
+                "critical",
+                "{}"));
+
+        var filtered =
+            await client.GetFromJsonAsync<ApiEnvelope<IncidentSummary[]>>(
+                $"/api/v1/incidents?tenantId={seeded.TenantA}&status=open&severity=warning",
+                TestContext.Current.CancellationToken);
+
+        Assert.Contains(filtered!.Data!, item => item.Id == warning.Data!.Id);
+        Assert.DoesNotContain(filtered.Data!, item => item.Id == critical.Data!.Id);
+        Assert.All(
+            filtered.Data!,
+            item =>
+            {
+                Assert.Equal("open", item.Status);
+                Assert.Equal("warning", item.Severity);
+            });
+    }
+
+    [Fact]
     public async Task Tenant_cannot_access_another_tenants_incidents()
     {
         await using var factory = new ApiWebApplicationFactory();

@@ -11,7 +11,8 @@ public sealed record QueryVariables(
     string? Interval = null,
     string? Search = null,
     string? SpanName = null,
-    bool? ErrorOnly = null);
+    bool? ErrorOnly = null,
+    bool? OrderByDuration = null);
 
 public sealed record QueryTimeRange(DateTimeOffset? From, DateTimeOffset? To);
 
@@ -38,7 +39,10 @@ public sealed class TelemetryTemplateCatalog
         return templateId switch
         {
             "logs.search" => RenderLogSearch(variables, timeRange, requestedLimit),
+            "logs.facets" => RenderLogFacets(timeRange, requestedLimit),
+            "logs.histogram" => RenderLogHistogram(variables, timeRange, requestedLimit),
             "logs.by_trace" => RenderLogsByTrace(variables, timeRange, requestedLimit),
+            "traces.facets" => RenderTraceFacets(timeRange, requestedLimit),
             "traces.by_trace" => RenderTraceByTraceId(variables, requestedLimit),
             "traces.search" => RenderTraceSearch(variables, timeRange, requestedLimit),
             "overview.summary" => RenderOverview(timeRange),
@@ -98,6 +102,104 @@ public sealed class TelemetryTemplateCatalog
             new RenderedQuery("logs.search", sql, parameters, LogTables));
     }
 
+    private static OperationResult<RenderedQuery> RenderLogFacets(
+        QueryTimeRange timeRange,
+        int requestedLimit)
+    {
+        var range = ValidateRange(timeRange, TimeSpan.FromDays(7));
+        if (!range.IsSuccess)
+        {
+            return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
+        }
+
+        var limit = ClampLimit(requestedLimit, 500, 500);
+        var parameters = new Dictionary<string, object?>
+        {
+            ["From"] = range.Value!.From!.Value.UtcDateTime,
+            ["To"] = range.Value.To!.Value.UtcDateTime,
+            ["Limit"] = limit + 1,
+        };
+        const string sql = """
+            SELECT service_name, lower(severity_text) AS severity, COUNT(*) AS total
+            FROM opentelemetry_logs
+            WHERE timestamp >= @From
+              AND timestamp < @To
+              AND service_name IS NOT NULL
+              AND service_name <> ''
+            GROUP BY service_name, lower(severity_text)
+            ORDER BY total DESC
+            LIMIT @Limit
+            """;
+
+        return OperationResult<RenderedQuery>.Success(
+            new RenderedQuery("logs.facets", sql, parameters, LogTables));
+    }
+
+    private static OperationResult<RenderedQuery> RenderLogHistogram(
+        QueryVariables variables,
+        QueryTimeRange timeRange,
+        int requestedLimit)
+    {
+        var range = ValidateRange(timeRange, TimeSpan.FromDays(7));
+        if (!range.IsSuccess)
+        {
+            return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
+        }
+
+        if (string.IsNullOrWhiteSpace(variables.Service) &&
+            string.IsNullOrWhiteSpace(variables.Severity) &&
+            string.IsNullOrWhiteSpace(variables.TraceId) &&
+            string.IsNullOrWhiteSpace(variables.Search))
+        {
+            return OperationResult<RenderedQuery>.Failure(
+                BusinessCodes.QueryShapeRequired,
+                "日志直方图至少需要一个 service、severity、trace_id 或全文搜索条件。");
+        }
+
+        if (!int.TryParse(variables.Interval, out var intervalMinutes) ||
+            intervalMinutes is < 1 or > 1440)
+        {
+            return OperationResult<RenderedQuery>.Failure(
+                BusinessCodes.QueryShapeRequired,
+                "日志直方图时间桶必须为 1 到 1440 分钟。");
+        }
+
+        var limit = ClampLimit(requestedLimit, 100, 500);
+        var parameters = new Dictionary<string, object?>
+        {
+            ["From"] = range.Value!.From!.Value.UtcDateTime,
+            ["To"] = range.Value.To!.Value.UtcDateTime,
+            ["Service"] = EmptyToNull(variables.Service),
+            ["Severity"] = EmptyToNull(variables.Severity),
+            ["TraceId"] = EmptyToNull(variables.TraceId),
+            ["Search"] = EmptyToNull(variables.Search),
+            ["Limit"] = limit + 1,
+        };
+        var sql = $"""
+            SELECT date_bin(
+                       INTERVAL '{intervalMinutes} minute',
+                       timestamp,
+                       @From
+                   ) AS bucket,
+                   COUNT(*) AS total,
+                   SUM(CASE WHEN lower(severity_text) = 'error' THEN 1 ELSE 0 END) AS errors,
+                   SUM(CASE WHEN lower(severity_text) IN ('warn', 'warning') THEN 1 ELSE 0 END) AS warnings
+            FROM opentelemetry_logs
+            WHERE timestamp >= @From
+              AND timestamp < @To
+              AND (@Service IS NULL OR service_name = @Service)
+              AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
+              AND (@TraceId IS NULL OR trace_id = @TraceId)
+              AND (@Search IS NULL OR lower(body) LIKE '%' || lower(@Search) || '%')
+            GROUP BY bucket
+            ORDER BY bucket
+            LIMIT @Limit
+            """;
+
+        return OperationResult<RenderedQuery>.Success(
+            new RenderedQuery("logs.histogram", sql, parameters, LogTables));
+    }
+
     private static OperationResult<RenderedQuery> RenderLogsByTrace(
         QueryVariables variables,
         QueryTimeRange timeRange,
@@ -137,6 +239,39 @@ public sealed class TelemetryTemplateCatalog
 
         return OperationResult<RenderedQuery>.Success(
             new RenderedQuery("logs.by_trace", sql, parameters, LogTables));
+    }
+
+    private static OperationResult<RenderedQuery> RenderTraceFacets(
+        QueryTimeRange timeRange,
+        int requestedLimit)
+    {
+        var range = ValidateRange(timeRange, TimeSpan.FromDays(7));
+        if (!range.IsSuccess)
+        {
+            return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
+        }
+
+        var limit = ClampLimit(requestedLimit, 500, 500);
+        var parameters = new Dictionary<string, object?>
+        {
+            ["From"] = range.Value!.From!.Value.UtcDateTime,
+            ["To"] = range.Value.To!.Value.UtcDateTime,
+            ["Limit"] = limit + 1,
+        };
+        const string sql = """
+            SELECT service_name, COUNT(*) AS total
+            FROM opentelemetry_traces
+            WHERE timestamp >= @From
+              AND timestamp < @To
+              AND service_name IS NOT NULL
+              AND service_name <> ''
+            GROUP BY service_name
+            ORDER BY total DESC
+            LIMIT @Limit
+            """;
+
+        return OperationResult<RenderedQuery>.Success(
+            new RenderedQuery("traces.facets", sql, parameters, TraceTables));
     }
 
     private static OperationResult<RenderedQuery> RenderTraceByTraceId(
@@ -194,6 +329,9 @@ public sealed class TelemetryTemplateCatalog
         }
 
         var limit = ClampLimit(requestedLimit, 100, 500);
+        var orderBy = variables.OrderByDuration == true
+            ? "duration_nano DESC"
+            : "timestamp DESC";
         var parameters = new Dictionary<string, object?>
         {
             ["From"] = range.Value!.From!.Value.UtcDateTime,
@@ -205,7 +343,7 @@ public sealed class TelemetryTemplateCatalog
             ["MinDurationNano"] = (variables.MinDurationMs ?? 0) * 1_000_000,
             ["Limit"] = limit + 1,
         };
-        const string sql = """
+        var sql = $"""
             SELECT timestamp, trace_id, span_id, parent_span_id, span_name,
                    service_name, span_kind, duration_nano,
                    CASE
@@ -221,7 +359,7 @@ public sealed class TelemetryTemplateCatalog
               AND (@SpanName IS NULL OR lower(span_name) LIKE '%' || lower(@SpanName) || '%')
               AND (@ErrorOnly = false OR span_status_code IN ('ERROR', 'STATUS_CODE_ERROR'))
               AND duration_nano >= @MinDurationNano
-            ORDER BY timestamp DESC
+            ORDER BY {orderBy}
             LIMIT @Limit
             """;
 
@@ -255,7 +393,9 @@ public sealed class TelemetryTemplateCatalog
                    END AS dimension,
                    COUNT(*) AS value
             FROM opentelemetry_traces
-            WHERE timestamp >= @From AND timestamp < @To
+            WHERE timestamp >= @From
+              AND timestamp < @To
+              AND (parent_span_id IS NULL OR parent_span_id = '')
             GROUP BY span_status_code
             """;
 

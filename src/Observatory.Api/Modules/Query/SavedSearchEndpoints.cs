@@ -14,7 +14,8 @@ public sealed record SavedLogSearchDefinition(
     string Service,
     string Severity,
     string SearchText,
-    int Hours);
+    int Hours,
+    string TraceId = "");
 
 public sealed record SaveSavedSearchRequest(
     Guid TenantId,
@@ -38,7 +39,17 @@ public static class SavedSearchEndpoints
         new(StringComparer.OrdinalIgnoreCase) { "logs" };
 
     private static readonly HashSet<string> AllowedSeverities =
-        new(StringComparer.OrdinalIgnoreCase) { "", "error", "warn", "info" };
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            "",
+            "error",
+            "warn",
+            "warning",
+            "info",
+            "debug",
+            "trace",
+            "fatal",
+        };
 
     public static RouteGroupBuilder MapSavedSearchEndpoints(this RouteGroupBuilder group)
     {
@@ -284,10 +295,12 @@ public static class SavedSearchEndpoints
         var service = request.Definition.Service.Trim();
         var severity = request.Definition.Severity.Trim().ToLowerInvariant();
         var searchText = request.Definition.SearchText.Trim();
+        var traceId = request.Definition.TraceId.Trim();
         if (name.Length is < 2 or > 120 ||
             !AllowedSignals.Contains(signal) ||
             service.Length > 160 ||
             searchText.Length > 500 ||
+            traceId.Length > 64 ||
             request.Definition.Hours is < 1 or > 720 ||
             !AllowedSeverities.Contains(severity))
         {
@@ -297,7 +310,12 @@ public static class SavedSearchEndpoints
         return (
             name,
             signal,
-            new SavedLogSearchDefinition(service, severity, searchText, request.Definition.Hours),
+            new SavedLogSearchDefinition(
+                service,
+                severity,
+                searchText,
+                request.Definition.Hours,
+                traceId),
             null);
     }
 

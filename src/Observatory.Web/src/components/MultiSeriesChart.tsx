@@ -56,7 +56,9 @@ export function MultiSeriesChart({
   const plotWidth = width - left - right;
   const plotHeight = height - top - bottom;
   const x = (timestamp: number) =>
-    left + ((timestamp - minimumTime) / timeSpan) * plotWidth;
+    minimumTime === maximumTime
+      ? left + plotWidth / 2
+      : left + ((timestamp - minimumTime) / timeSpan) * plotWidth;
   const y = (value: number) =>
     top + (1 - (value - minimumValue) / valueSpan) * plotHeight;
 
@@ -124,18 +126,32 @@ export function MultiSeriesChart({
           const points = item.points
             .slice()
             .sort((a, b) => a.timestamp - b.timestamp)
-            .map((point) => `${x(point.timestamp)},${y(point.value)}`)
-            .join(" ");
           return (
-            <polyline
-              key={item.name}
-              points={points}
-              fill="none"
-              stroke={color}
-              strokeWidth="2.2"
-              strokeLinejoin="round"
-              strokeLinecap="round"
-            />
+            <g key={item.name}>
+              <polyline
+                points={points
+                  .map((point) => `${x(point.timestamp)},${y(point.value)}`)
+                  .join(" ")}
+                fill="none"
+                stroke={color}
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+              {points.map((point, pointIndex) => (
+                <circle
+                  key={`${item.name}-${point.timestamp}-${pointIndex}`}
+                  cx={x(point.timestamp)}
+                  cy={y(point.value)}
+                  r={allPoints.length > 80 ? 1.7 : 2.6}
+                  fill="#fffdf8"
+                  stroke={color}
+                  strokeWidth="1.6"
+                >
+                  <title>{`${item.name} · ${point.label}: ${formatNumber(point.value)}`}</title>
+                </circle>
+              ))}
+            </g>
           );
         })}
         <text x={left} y={height - 12} fill="#73807a" fontSize="11" textAnchor="start">

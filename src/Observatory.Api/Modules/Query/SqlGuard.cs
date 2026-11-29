@@ -15,6 +15,10 @@ public sealed record SqlValidationResult(bool IsAllowed, string Reason, bool IsS
 public sealed class SqlGuard
 {
     private const int MaxSqlLength = 20_000;
+    private const string AnyTablePrefix = "*";
+
+    public static readonly IReadOnlySet<string> TenantReadOnlyTablePrefixes =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { AnyTablePrefix };
 
     public SqlValidationResult Validate(
         string sql,
@@ -99,6 +103,7 @@ public sealed class SqlGuard
 
             var table = relation.Values[0].Value;
             if (ForbiddenNamespaces.Contains(table) ||
+                table.StartsWith("greptime_", StringComparison.OrdinalIgnoreCase) ||
                 !IsAllowedTable(table))
             {
                 Reason = $"表 {table} 未在租户白名单中。";
@@ -110,6 +115,7 @@ public sealed class SqlGuard
 
         private bool IsAllowedTable(string table) =>
             allowedTables.Contains(table) ||
+            (allowedTablePrefixes?.Contains(AnyTablePrefix) ?? false) ||
             (allowedTablePrefixes?.Any(prefix =>
                 table.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) ?? false);
 

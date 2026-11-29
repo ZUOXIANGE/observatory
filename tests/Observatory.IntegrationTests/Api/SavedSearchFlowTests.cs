@@ -26,7 +26,12 @@ public sealed class SavedSearchFlowTests
                 tenantId,
                 "Checkout errors",
                 "logs",
-                new SavedLogSearchDefinition("checkout", "error", "timeout", 6)),
+                new SavedLogSearchDefinition(
+                    "checkout",
+                    "error",
+                    "timeout",
+                    6,
+                    "4bf92f3577b34da6a3ce929d0e0e4736")),
             TestContext.Current.CancellationToken);
         var created = await create.Content.ReadFromJsonAsync<ApiEnvelope<SavedSearchSummary>>(
             TestContext.Current.CancellationToken);
@@ -34,6 +39,9 @@ public sealed class SavedSearchFlowTests
         Assert.Equal(BusinessCodes.Ok, created!.Code);
         Assert.Equal("checkout", created.Data!.Definition.Service);
         Assert.Equal(6, created.Data.Definition.Hours);
+        Assert.Equal(
+            "4bf92f3577b34da6a3ce929d0e0e4736",
+            created.Data.Definition.TraceId);
 
         var list = await client.GetFromJsonAsync<ApiEnvelope<IReadOnlyList<SavedSearchSummary>>>(
             $"/api/v1/saved-searches?tenantId={tenantId}&signal=logs",

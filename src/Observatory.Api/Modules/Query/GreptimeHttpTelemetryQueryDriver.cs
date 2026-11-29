@@ -10,6 +10,19 @@ public sealed class GreptimeHttpTelemetryQueryDriver(
     TelemetryOptions options,
     ILogger<GreptimeHttpTelemetryQueryDriver> logger) : ITelemetryQueryDriver
 {
+    private static readonly HashSet<string> TelemetryTableTemplates =
+        new(StringComparer.Ordinal)
+        {
+            "logs.search",
+            "logs.facets",
+            "logs.histogram",
+            "logs.by_trace",
+            "traces.facets",
+            "traces.search",
+            "traces.by_trace",
+            "overview.summary",
+        };
+
     public async Task<OperationResult<TelemetryQueryResult>> ExecuteAsync(
         string storageDatabase,
         string templateId,
@@ -49,13 +62,20 @@ public sealed class GreptimeHttpTelemetryQueryDriver(
             var content = await response.Content.ReadAsStringAsync(timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
+                var error = ReadError(content);
                 logger.LogWarning(
                     "GreptimeDB HTTP query failed with {StatusCode}: {Body}",
                     (int)response.StatusCode,
                     content);
+                if (TelemetryTableTemplates.Contains(templateId) &&
+                    error?.Contains("Table not found", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    return OperationResult<TelemetryQueryResult>.Success(
+                        new TelemetryQueryResult(templateId, [], [], false, null));
+                }
                 return OperationResult<TelemetryQueryResult>.Failure(
                     BusinessCodes.QueryRejected,
-                    ReadError(content) ?? "遥测数据库拒绝查询。");
+                    error ?? "遥测数据库拒绝查询。");
             }
 
             using var document = JsonDocument.Parse(content);

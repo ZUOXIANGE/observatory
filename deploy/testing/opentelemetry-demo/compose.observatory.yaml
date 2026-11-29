@@ -1,0 +1,7 @@
+services:
+  otel-collector:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports: !reset []
+    volumes:
+      - ../../deploy/testing/opentelemetry-demo/otelcol-config-observatory.yml:/etc/otelcol-config-extras.yml:ro

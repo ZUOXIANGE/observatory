@@ -1,0 +1,69 @@
+# Loaded last by the official demo Collector. Pipeline arrays replace the
+# upstream arrays, so every existing processor and exporter is repeated.
+processors:
+  resource/observatory:
+    attributes:
+      - key: tenant_id
+        value: 10000000-0000-0000-0000-000000000001
+        action: upsert
+  batch/observatory:
+    send_batch_size: 512
+    timeout: 5s
+
+exporters:
+  otlp_http/observatory:
+    endpoint: http://host.docker.internal:4318
+    compression: gzip
+    timeout: 10s
+    retry_on_failure:
+      enabled: true
+      initial_interval: 2s
+      max_interval: 30s
+      max_elapsed_time: 5m
+    sending_queue:
+      enabled: true
+      num_consumers: 4
+      queue_size: 5000
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors:
+        - resource_detection
+        - memory_limiter
+        - transform/sanitize_spans
+        - gen_ai_normalizer
+        - transform/redact_sensitive_data
+        - redaction
+        - resource/observatory
+        - batch/observatory
+      exporters: [debug, span_metrics, otlp_http/observatory]
+    metrics:
+      receivers:
+        - docker_stats
+        - http_check/frontend-proxy
+        - host_metrics
+        - nginx
+        - otlp
+        - redis
+        - postgresql
+        - prometheus/ad
+        - span_metrics
+        - kafkametrics
+      processors:
+        - resource_detection
+        - memory_limiter
+        - resource/observatory
+        - batch/observatory
+      exporters: [debug, otlp_http/observatory]
+    logs:
+      receivers: [otlp, postgresql]
+      processors:
+        - resource_detection
+        - memory_limiter
+        - transform/sanitize_logs
+        - transform/browser_events
+        - resource/observatory
+        - batch/observatory
+      exporters: [debug, otlp_http/observatory]

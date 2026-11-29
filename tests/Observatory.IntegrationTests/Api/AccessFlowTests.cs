@@ -87,6 +87,11 @@ public sealed class AccessFlowTests
         Assert.Equal(BusinessCodes.Ok, users!.Code);
         Assert.Equal(BusinessCodes.Ok, groups!.Code);
         Assert.Equal(BusinessCodes.Ok, audit!.Code);
+        var platformAdmins = users.Data!
+            .Where(item => item.IsPlatformAdmin)
+            .ToList();
+        var platformAdmin = Assert.Single(platformAdmins);
+        Assert.Equal(TenantRoleNames.Admin, platformAdmin.Role);
     }
 
     [Fact]

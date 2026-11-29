@@ -18,13 +18,6 @@ public static class TokenQueryEndpoints
             "opentelemetry_traces",
         };
 
-    private static readonly HashSet<string> AllowedTablePrefixes =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            "opentelemetry_",
-            "http_",
-        };
-
     public static RouteGroupBuilder MapTokenQueryEndpoints(this RouteGroupBuilder group)
     {
         group.MapPost("/query/token", ExecuteAsync).AllowAnonymous();
@@ -73,7 +66,10 @@ public static class TokenQueryEndpoints
             return Unauthorized();
         }
 
-        var validation = sqlGuard.Validate(request.Sql, AllowedTables, AllowedTablePrefixes);
+        var validation = sqlGuard.Validate(
+            request.Sql,
+            AllowedTables,
+            SqlGuard.TenantReadOnlyTablePrefixes);
         if (!validation.IsAllowed)
         {
             audit.Record(token.CreatedByUserId, token.TenantId, "token.query.sql", "telemetry",

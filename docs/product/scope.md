@@ -39,4 +39,4 @@ Collector 与 Vector 的数据采集链路仍属于基础架构的一部分，�
 - 通知渠道支持 HTTP(S) Webhook、Slack、Microsoft Teams、钉钉、飞书和 SMTP，并记录每次投递结果。
 - HTTP(S) 通知支持有界重试、超时控制、钉钉/飞书机器人签名和通用 Webhook HMAC。
 - 通知渠道配置中的密码、用户名、机器人密钥和 HMAC 密钥在 API 返回时脱敏；当前静态凭据仍以 JSON 存储在控制面 PostgreSQL，生产环境应结合数据库磁盘加密或外部密钥服务。
-- API Token 是只读查询 Token；写入侧身份鉴别仍沿用技术方案中的既有边界。
+- API Token 是只读查询 Token；写入侧身份鉴别仍沿用系统设计中的既有边界。

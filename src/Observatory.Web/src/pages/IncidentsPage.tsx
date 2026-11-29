@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -79,27 +79,34 @@ export function IncidentsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const loadVersion = useRef(0);
 
   const load = useCallback(async () => {
     if (!activeTenant) {
       return;
     }
+    const version = ++loadVersion.current;
     setLoading(true);
     setError("");
     try {
-      setIncidents(
-        await request<IncidentSummary[]>(
-          `/api/v1/incidents${toQueryString({
-            tenantId: activeTenant.id,
-            status,
-            severity
-          })}`
-        )
+      const rows = await request<IncidentSummary[]>(
+        `/api/v1/incidents${toQueryString({
+          tenantId: activeTenant.id,
+          status,
+          severity
+        })}`
       );
+      if (version === loadVersion.current) {
+        setIncidents(rows);
+      }
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : "事件加载失败。");
+      if (version === loadVersion.current) {
+        setError(exception instanceof Error ? exception.message : "事件加载失败。");
+      }
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) {
+        setLoading(false);
+      }
     }
   }, [activeTenant, request, severity, status]);
 
@@ -134,7 +141,13 @@ export function IncidentsPage() {
       />
 
       <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }}>
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25}>
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          spacing={1.25}
+          alignItems={{ xs: "stretch", sm: "center" }}
+          flexWrap="wrap"
+          useFlexGap
+        >
           <Select
             size="small"
             value={status}
@@ -161,7 +174,32 @@ export function IncidentsPage() {
             <MenuItem value="warning">Warning</MenuItem>
             <MenuItem value="info">Info</MenuItem>
           </Select>
+          {status && (
+            <Chip
+              size="small"
+              label={`状态 ${incidentStatusLabel(status)}`}
+              onDelete={() => setStatus("")}
+            />
+          )}
+          {severity && (
+            <Chip
+              size="small"
+              label={`级别 ${incidentSeverityLabel(severity)}`}
+              onDelete={() => setSeverity("")}
+            />
+          )}
           <Box sx={{ flex: 1 }} />
+          <Button
+            variant="text"
+            startIcon={<RotateCcw size={16} />}
+            disabled={!status && !severity}
+            onClick={() => {
+              setStatus("");
+              setSeverity("");
+            }}
+          >
+            清空条件
+          </Button>
           <Chip
             variant="outlined"
             color={incidents.some((item) => item.status !== "resolved") ? "warning" : "success"}
@@ -644,6 +682,16 @@ function severityColor(value: string): "error" | "warning" | "default" {
     return "warning";
   }
   return "default";
+}
+
+function incidentStatusLabel(value: string) {
+  return value === "acknowledged"
+    ? "Acknowledged"
+    : value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function incidentSeverityLabel(value: string) {
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function eventLabel(value: string) {

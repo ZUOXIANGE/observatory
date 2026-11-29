@@ -25,13 +25,6 @@ public sealed class TelemetryQueryService(
             "opentelemetry_traces",
         };
 
-    private static readonly HashSet<string> TenantQueryTablePrefixes =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            "opentelemetry_",
-            "http_",
-        };
-
     public async Task<OperationResult<TelemetryQueryResult>> ExecuteTemplateAsync(
         AuthenticatedUser user,
         TelemetryQueryRequest request,
@@ -98,7 +91,7 @@ public sealed class TelemetryQueryService(
         var validation = sqlGuard.Validate(
             request.Sql,
             TenantQueryTables,
-            TenantQueryTablePrefixes);
+            SqlGuard.TenantReadOnlyTablePrefixes);
         if (!validation.IsAllowed)
         {
             await RecordHistoryAsync(
@@ -164,7 +157,10 @@ public sealed class TelemetryQueryService(
             "opentelemetry_logs",
             "opentelemetry_traces",
         };
-        var validation = sqlGuard.Validate(request.Sql, tables, TenantQueryTablePrefixes);
+        var validation = sqlGuard.Validate(
+            request.Sql,
+            tables,
+            SqlGuard.TenantReadOnlyTablePrefixes);
         if (!validation.IsAllowed)
         {
             audit.Record(user.UserId, request.TenantId, "admin.query.sql", "telemetry", "rejected",

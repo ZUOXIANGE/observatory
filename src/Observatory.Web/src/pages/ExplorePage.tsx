@@ -53,10 +53,11 @@ LIMIT 100`
   },
   {
     label: "指标",
-    sql: `SELECT timestamp, metric_name, value, service_name
-FROM opentelemetry_metrics
-WHERE timestamp >= now() - INTERVAL '1 hour'
-ORDER BY timestamp DESC
+    sql: `SELECT greptime_timestamp, service_name, span_name, span_kind,
+       status_code, greptime_value AS call_count
+FROM traces_span_metrics_calls_total
+WHERE greptime_timestamp >= now() - INTERVAL '1 hour'
+ORDER BY greptime_timestamp DESC
 LIMIT 100`
   },
   {

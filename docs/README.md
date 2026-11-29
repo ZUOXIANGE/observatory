@@ -1,20 +1,27 @@
-# Documentation
+# 观星台文档
 
-## Product
+本目录按产品、架构、交付、运维和验证组织。建议先阅读产品范围与系统设计，再根据任务进入对应文档。
 
-- [Product scope and OpenObserve parity boundary](product/scope.md)
-- [Brand and logo usage](branding.md)
+## 产品
 
-## Architecture
+- [产品范围与能力边界](product/scope.md)
+- [品牌与 Logo](branding.md)
 
-- [MVP architecture and trust boundaries](architecture/mvp.md)
+## 架构
 
-## Delivery
+- [观星台系统设计](architecture/system-design.md)
+- [MVP 架构与信任边界](architecture/mvp.md)
 
-- [Implementation plan](planning/自建可观测平台实施计划.md)
-- [Technical solution](planning/自建可观测平台方案.md)
-- [MVP execution plan](superpowers/plans/2026-11-28-observability-platform-mvp.md)
+## 交付
 
-## Operations
+- [交付计划](planning/delivery-plan.md)
+- [MVP 执行计划](planning/mvp-execution-plan.md)
 
-- [Local development runbook](runbooks/local-development.md)
+## 运维
+
+- [本地开发手册](runbooks/local-development.md)
+- [项目目录结构](project-structure.md)
+
+## 验证
+
+- [OpenTelemetry Demo 端到端验证](validation/opentelemetry-demo/README.md)

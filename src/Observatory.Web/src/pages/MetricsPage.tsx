@@ -70,6 +70,11 @@ type MetricQuery = {
 
 const labels = ["A", "B", "C", "D"] as const;
 const defaultPromql = "sum(http_server_request_duration_milliseconds_count)";
+const preferredMetricTables = [
+  "traces_span_metrics_calls_total",
+  "demo_business_orders_total",
+  "demo_ad_requests_total"
+];
 
 export function MetricsPage() {
   const { activeTenant, request } = useAuth();
@@ -251,7 +256,10 @@ export function MetricsPage() {
       setMetricTables(names);
       if (names.length && !initializedRef.current) {
         initializedRef.current = true;
-        await selectTable(names[0], "metric-query-a");
+        await selectTable(
+          pickDefaultMetricTable(names) ?? names[0],
+          "metric-query-a"
+        );
       }
     } catch (exception) {
       setError(
@@ -752,6 +760,22 @@ function createQuery(label: (typeof labels)[number]): MetricQuery {
     error: "",
     loading: false
   };
+}
+
+export function pickDefaultMetricTable(tables: string[]) {
+  for (const preferred of preferredMetricTables) {
+    const match = tables.find(
+      (table) => table.toLowerCase() === preferred
+    );
+    if (match) {
+      return match;
+    }
+  }
+  return (
+    tables.find((table) => table.toLowerCase().startsWith("demo_")) ??
+    tables.find((table) => table.toLowerCase().startsWith("traces_")) ??
+    tables[0]
+  );
 }
 
 function MetricTable({ result }: { result: TelemetryQueryResult }) {

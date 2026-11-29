@@ -1,4 +1,4 @@
-# Observability Platform MVP Implementation Plan
+# Observatory MVP Execution Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** .NET 10, ASP.NET Core Minimal API, EF Core 10, Npgsql 10, Dapper, SqlParserCS, Argon2id, xUnit v3, React 18, TypeScript, MUI, Vite, Vitest, Playwright, Docker Compose, OTel Collector, GreptimeDB.
 
-**Spec:** `docs/planning/自建可观测平台方案.md`
+**Design:** [`docs/architecture/system-design.md`](../architecture/system-design.md)
 
 ## Global Constraints
 

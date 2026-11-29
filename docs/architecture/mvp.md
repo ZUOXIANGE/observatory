@@ -39,18 +39,18 @@ GreptimeDB v1.3.1
 
 ## 查询驱动决策
 
-方案原定优先验证 Npgsql PostgreSQL 协议。实测 GreptimeDB 1.3.1 时，Npgsql 10 在建立连接阶段执行的元数据查询被 GreptimeDB 规划器拒绝：
+系统设计中原定优先验证 Npgsql PostgreSQL 协议。实测 GreptimeDB 1.3.1 时，Npgsql 10 在建立连接阶段执行的元数据查询被 GreptimeDB 规划器拒绝：
 
 ```text
 P0000: Error during planning:
 Correlated scalar subquery must be aggregated to return at most one row
 ```
 
-因此按方案预设的 Plan B，默认查询驱动改为 GreptimeDB HTTP `/v1/sql`。模板 SQL 仍使用 `@Name` 占位符，执行前由 `GreptimeHttpSqlRenderer` 按强类型转换为 SQL 字面量；字符串会进行单引号转义。Npgsql 驱动代码保留，便于后续 GreptimeDB 兼容性改善后重新验证。
+因此按系统设计预设的 Plan B，默认查询驱动改为 GreptimeDB HTTP `/v1/sql`。模板 SQL 仍使用 `@Name` 占位符，执行前由 `GreptimeHttpSqlRenderer` 按强类型转换为 SQL 字面量；字符串会进行单引号转义。Npgsql 驱动代码保留，便于后续 GreptimeDB 兼容性改善后重新验证。
 
 ## 当前字段对齐
 
-GreptimeDB 1.3.1 的 OTLP 自动建表字段与方案抽象表模型存在差异，MVP 对齐如下：
+GreptimeDB 1.3.1 的 OTLP 自动建表字段与系统设计抽象表模型存在差异，MVP 对齐如下：
 
 | 信号 | 表 | 主要字段 |
 |---|---|---|
@@ -62,7 +62,7 @@ GreptimeDB 1.3.1 的 OTLP 自动建表字段与方案抽象表模型存在差异
 ## 数据面已知取舍
 
 - 本地 Compose 未提供 Agent 分片和一致性哈希，只验证 Collector routing 与真实 GreptimeDB 写入。
-- `tenant_id` 仍由 OTLP resource 属性自报，写入侧信任边界与方案 v3.2 的已知缺陷一致。
+- `tenant_id` 仍由 OTLP resource 属性自报，写入侧信任边界与系统设计 v3.2 的已知缺陷一致。
 - 本地 GreptimeDB 未配置静态账号分级；生产部署必须使用独立 `ro` 查询账号和网络策略。
 - Collector 配置按演示租户固定生成；租户生命周期变更后的灰度下发属于后续里程碑。
 

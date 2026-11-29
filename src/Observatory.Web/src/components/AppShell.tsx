@@ -274,7 +274,9 @@ export function AppShell() {
             mx: "auto"
           }}
         >
-          <Outlet />
+          <Box key={activeTenantId ?? "no-tenant"}>
+            <Outlet />
+          </Box>
           <Divider sx={{ mt: 5 }} />
           <Stack
             direction={{ xs: "column", sm: "row" }}

@@ -94,6 +94,7 @@ export function OverviewPage() {
           `/api/v1/traces${toQueryString({
             tenantId: tenant,
             service: "checkout",
+            orderByDuration: "true",
             ...range,
             limit: 8
           })}`

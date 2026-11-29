@@ -9,11 +9,105 @@ public static class TraceEndpoints
 {
     public static RouteGroupBuilder MapTelemetryEndpoints(this RouteGroupBuilder group)
     {
+        group.MapGet("/logs/facets", LogFacetsAsync).RequireAuthorization();
+        group.MapGet("/logs/histogram", LogHistogramAsync).RequireAuthorization();
         group.MapGet("/logs", LogsAsync).RequireAuthorization();
+        group.MapGet("/traces/facets", TraceFacetsAsync).RequireAuthorization();
         group.MapGet("/traces", SearchTracesAsync).RequireAuthorization();
         group.MapGet("/traces/{traceId}", TraceDetailAsync).RequireAuthorization();
         group.MapGet("/overview", OverviewAsync).RequireAuthorization();
         return group;
+    }
+
+    private static async Task<IResult> LogFacetsAsync(
+        Guid? tenantId,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TelemetryQueryService queryService,
+        CancellationToken cancellationToken)
+    {
+        var user = await currentUsers.ResolveAsync(principal, cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var result = await queryService.ExecuteTemplateAsync(
+            user,
+            new TelemetryQueryRequest(
+                "logs.facets",
+                tenantId,
+                new QueryVariables(),
+                new QueryTimeRange(from, to),
+                500),
+            cancellationToken);
+        return Results.Ok(ApiEnvelope<TelemetryQueryResult>.From(result));
+    }
+
+    private static async Task<IResult> TraceFacetsAsync(
+        Guid? tenantId,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TelemetryQueryService queryService,
+        CancellationToken cancellationToken)
+    {
+        var user = await currentUsers.ResolveAsync(principal, cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var result = await queryService.ExecuteTemplateAsync(
+            user,
+            new TelemetryQueryRequest(
+                "traces.facets",
+                tenantId,
+                new QueryVariables(),
+                new QueryTimeRange(from, to),
+                500),
+            cancellationToken);
+        return Results.Ok(ApiEnvelope<TelemetryQueryResult>.From(result));
+    }
+
+    private static async Task<IResult> LogHistogramAsync(
+        Guid? tenantId,
+        string? service,
+        string? severity,
+        string? traceId,
+        string? search,
+        int? intervalMinutes,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TelemetryQueryService queryService,
+        CancellationToken cancellationToken)
+    {
+        var user = await currentUsers.ResolveAsync(principal, cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var result = await queryService.ExecuteTemplateAsync(
+            user,
+            new TelemetryQueryRequest(
+                "logs.histogram",
+                tenantId,
+                new QueryVariables(
+                    Service: service,
+                    Severity: severity,
+                    TraceId: traceId,
+                    Search: search,
+                    Interval: intervalMinutes?.ToString()),
+                new QueryTimeRange(from, to),
+                200),
+            cancellationToken);
+        return Results.Ok(ApiEnvelope<TelemetryQueryResult>.From(result));
     }
 
     private static async Task<IResult> LogsAsync(
@@ -58,6 +152,7 @@ public static class TraceEndpoints
         string? spanKind,
         string? spanName,
         bool? errorOnly,
+        bool? orderByDuration,
         long? minDurationMs,
         DateTimeOffset? from,
         DateTimeOffset? to,
@@ -83,7 +178,8 @@ public static class TraceEndpoints
                     SpanKind: spanKind,
                     MinDurationMs: minDurationMs,
                     SpanName: spanName,
-                    ErrorOnly: errorOnly),
+                    ErrorOnly: errorOnly,
+                    OrderByDuration: orderByDuration),
                 new QueryTimeRange(from, to),
                 limit ?? 100),
             cancellationToken);

@@ -37,4 +37,26 @@ public sealed class SqlGuardTests
         Assert.True(result.IsAllowed, result.Reason);
         Assert.Equal(sql.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase), result.IsSelect);
     }
+
+    [Theory]
+    [InlineData("SELECT greptime_value FROM traces_span_metrics_calls_total LIMIT 10")]
+    [InlineData("SELECT greptime_value FROM demo_business_orders_total LIMIT 10")]
+    public void Allows_metric_tables_when_wildcard_prefix_is_enabled(string sql)
+    {
+        var result = _guard.Validate(sql, AllowedTables, new HashSet<string> { "*" });
+
+        Assert.True(result.IsAllowed, result.Reason);
+    }
+
+    [Fact]
+    public void Rejects_internal_greptime_tables_even_with_wildcard_prefix()
+    {
+        var result = _guard.Validate(
+            "SELECT * FROM greptime_physical_table",
+            AllowedTables,
+            new HashSet<string> { "*" });
+
+        Assert.False(result.IsAllowed);
+        Assert.Contains("greptime_physical_table", result.Reason, StringComparison.Ordinal);
+    }
 }

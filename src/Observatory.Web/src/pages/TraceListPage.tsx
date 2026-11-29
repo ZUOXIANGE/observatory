@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
+  Autocomplete,
   Box,
   Button,
   Chip,
@@ -20,7 +21,7 @@ import {
   Tooltip,
   Typography
 } from "@mui/material";
-import { RefreshCw, Search, Waypoints } from "lucide-react";
+import { RefreshCw, RotateCcw, Search, Waypoints } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toQueryString } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
@@ -39,14 +40,26 @@ export function TraceListPage() {
   const [hours, setHours] = useState(1);
   const [minDurationMs, setMinDurationMs] = useState("0");
   const [result, setResult] = useState<TelemetryQueryResult | null>(null);
+  const [facets, setFacets] = useState<TelemetryQueryResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [appliedQueryKey, setAppliedQueryKey] = useState("");
+  const queryKey = JSON.stringify([
+    activeTenant?.id ?? "",
+    service.trim(),
+    spanName.trim(),
+    spanKind,
+    errorOnly,
+    minDurationMs,
+    hours
+  ]);
 
   const search = useCallback(async () => {
     if (!activeTenant) {
       return;
     }
+    const normalizedService = service.trim();
     setLoading(true);
     setError("");
     const range = timeRange(hours);
@@ -54,8 +67,8 @@ export function TraceListPage() {
       const data = await request<TelemetryQueryResult>(
         `/api/v1/traces${toQueryString({
           tenantId: activeTenant.id,
-          service,
-          spanName,
+          service: normalizedService,
+          spanName: spanName.trim(),
           spanKind,
           errorOnly: errorOnly ? "true" : undefined,
           minDurationMs: Number(minDurationMs) || 0,
@@ -64,7 +77,9 @@ export function TraceListPage() {
         })}`
       );
       setResult(data);
+      setAppliedQueryKey(queryKey);
     } catch (exception) {
+      setResult(null);
       setError(exception instanceof Error ? exception.message : "链路查询失败。");
     } finally {
       setLoading(false);
@@ -74,6 +89,7 @@ export function TraceListPage() {
     errorOnly,
     hours,
     minDurationMs,
+    queryKey,
     request,
     service,
     spanKind,
@@ -82,14 +98,59 @@ export function TraceListPage() {
 
   useEffect(() => {
     void search();
-  }, [search, refreshKey]);
+  }, [activeTenant?.id, refreshKey]);
+
+  useEffect(() => {
+    if (!activeTenant) {
+      setFacets(null);
+      return;
+    }
+    let cancelled = false;
+    const loadFacets = async () => {
+      try {
+        const range = timeRange(hours);
+        const data = await request<TelemetryQueryResult>(
+          `/api/v1/traces/facets${toQueryString({
+            tenantId: activeTenant.id,
+            ...range
+          })}`
+        );
+        if (!cancelled) {
+          setFacets(data);
+        }
+      } catch {
+        if (!cancelled) {
+          setFacets(null);
+        }
+      }
+    };
+    void loadFacets();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTenant, hours, request, refreshKey]);
+
+  const serviceOptions = useMemo(
+    () =>
+      [
+        ...new Set(
+          (facets?.rows ?? [])
+            .map((row) => String(row.service_name ?? "").trim())
+            .filter(Boolean)
+        )
+      ].sort((left, right) => left.localeCompare(right)),
+    [facets]
+  );
+  const hasPendingFilterChanges = Boolean(
+    appliedQueryKey && appliedQueryKey !== queryKey
+  );
 
   return (
     <>
       <PageHeader
         eyebrow="DISTRIBUTED TRACES"
         title="链路"
-        description={`${activeTenant?.name ?? "未选择租户"} · 入口 Span 列表`}
+        description={`${activeTenant?.name ?? "未选择租户"} · 匹配 Span 列表`}
         actions={
           <Tooltip title="重新查询">
             <IconButton
@@ -108,6 +169,10 @@ export function TraceListPage() {
         variant="outlined"
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
+          if (!service.trim()) {
+            setError("请输入服务名。");
+            return;
+          }
           setRefreshKey((value) => value + 1);
         }}
         sx={{ p: 1.5, borderColor: "divider", mb: 2 }}
@@ -117,12 +182,26 @@ export function TraceListPage() {
           spacing={1.25}
           alignItems={{ xs: "stretch", md: "center" }}
         >
-          <TextField
-            label="服务名"
+          <Autocomplete
+            freeSolo
             size="small"
-            value={service}
-            onChange={(event) => setService(event.target.value)}
-            sx={{ minWidth: { md: 220 } }}
+            options={serviceOptions}
+            value={service || null}
+            inputValue={service}
+            onChange={(_, value) => setService(value ?? "")}
+            onInputChange={(_, value) => setService(value)}
+            sx={{ minWidth: { md: 220 }, flex: { md: "0 1 240px" } }}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label="服务名"
+                placeholder="选择或输入服务"
+                inputProps={{
+                  ...params.inputProps,
+                  "aria-label": "服务名"
+                }}
+              />
+            )}
           />
           <TextField
             label="Span 名称"
@@ -175,12 +254,42 @@ export function TraceListPage() {
             }
             label="仅错误"
           />
+          <Typography variant="caption" color="text.secondary">
+            {serviceOptions.length
+              ? `${serviceOptions.length} 个服务可选`
+              : "服务名支持直接输入"}
+          </Typography>
           <Box sx={{ flex: 1 }} />
+          {hasPendingFilterChanges && (
+            <Chip
+              size="small"
+              color="info"
+              variant="outlined"
+              label="条件已修改，点击查询生效"
+            />
+          )}
+          <Button
+            variant="text"
+            startIcon={<RotateCcw size={16} />}
+            onClick={() => {
+              setService("");
+              setSpanName("");
+              setSpanKind("");
+              setErrorOnly(false);
+              setMinDurationMs("0");
+              setHours(1);
+              setAppliedQueryKey("");
+              setResult(null);
+              setError("");
+            }}
+          >
+            清空条件
+          </Button>
           <Button
             type="submit"
             variant="contained"
             startIcon={<Search size={17} />}
-            disabled={loading}
+            disabled={loading || !service.trim()}
           >
             查询
           </Button>
@@ -217,7 +326,7 @@ export function TraceListPage() {
               <TableHead>
                 <TableRow>
                   <TableCell>时间</TableCell>
-                  <TableCell>入口 Span</TableCell>
+                  <TableCell>匹配 Span</TableCell>
                   <TableCell>服务</TableCell>
                   <TableCell>状态</TableCell>
                   <TableCell align="right">耗时</TableCell>

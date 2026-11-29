@@ -66,6 +66,43 @@ public sealed class TelemetryTemplateCatalogTests
     }
 
     [Fact]
+    public void Log_histogram_is_aggregated_in_the_tenant_database()
+    {
+        var rendered = _catalog.Render(
+            "logs.histogram",
+            new QueryVariables(Service: "frontend", Severity: "info", Interval: "5"),
+            new QueryTimeRange(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow),
+            200);
+        var validation = new SqlGuard().Validate(
+            rendered.Value!.Sql,
+            rendered.Value.AllowedTables);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        Assert.True(validation.IsAllowed, validation.Reason);
+        Assert.Contains("date_bin(", rendered.Value.Sql, StringComparison.Ordinal);
+        Assert.Contains("INTERVAL '5 minute'", rendered.Value.Sql, StringComparison.Ordinal);
+        Assert.Contains("GROUP BY bucket", rendered.Value.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Log_facets_are_scoped_to_the_current_tenant_and_time_window()
+    {
+        var rendered = _catalog.Render(
+            "logs.facets",
+            new QueryVariables(),
+            new QueryTimeRange(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow),
+            500);
+        var validation = new SqlGuard().Validate(
+            rendered.Value!.Sql,
+            rendered.Value.AllowedTables);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        Assert.True(validation.IsAllowed, validation.Reason);
+        Assert.Contains("GROUP BY service_name", rendered.Value.Sql, StringComparison.Ordinal);
+        Assert.Contains("lower(severity_text)", rendered.Value.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Trace_lookup_requires_trace_id()
     {
         var result = _catalog.Render(
@@ -98,5 +135,51 @@ public sealed class TelemetryTemplateCatalogTests
         Assert.True(validation.IsAllowed, validation.Reason);
         Assert.Equal("payment", rendered.Value.Parameters["SpanName"]);
         Assert.Equal(true, rendered.Value.Parameters["ErrorOnly"]);
+    }
+
+    [Fact]
+    public void Trace_search_can_order_by_duration_for_slow_trace_panels()
+    {
+        var rendered = _catalog.Render(
+            "traces.search",
+            new QueryVariables(Service: "checkout", OrderByDuration: true),
+            new QueryTimeRange(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow),
+            100);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        Assert.Contains("ORDER BY duration_nano DESC", rendered.Value!.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Trace_facets_are_scoped_to_the_current_time_window()
+    {
+        var rendered = _catalog.Render(
+            "traces.facets",
+            new QueryVariables(),
+            new QueryTimeRange(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow),
+            500);
+        var validation = new SqlGuard().Validate(
+            rendered.Value!.Sql,
+            rendered.Value.AllowedTables);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        Assert.True(validation.IsAllowed, validation.Reason);
+        Assert.Contains("GROUP BY service_name", rendered.Value.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Overview_counts_root_spans()
+    {
+        var rendered = _catalog.Render(
+            "overview.summary",
+            new QueryVariables(),
+            new QueryTimeRange(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow),
+            100);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        Assert.Contains(
+            "(parent_span_id IS NULL OR parent_span_id = '')",
+            rendered.Value!.Sql,
+            StringComparison.Ordinal);
     }
 }

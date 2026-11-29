@@ -419,8 +419,8 @@ function buildGraph(edges: ServiceEdge[], selectedService: string) {
 }
 
 function serviceGraphSql(hours: number) {
-  return `SELECT child.service_name AS source_service,
-       parent.service_name AS target_service,
+  return `SELECT parent.service_name AS source_service,
+       child.service_name AS target_service,
        COUNT(*) AS call_count,
        SUM(CASE
              WHEN child.span_status_code IN ('ERROR', 'STATUS_CODE_ERROR') THEN 1

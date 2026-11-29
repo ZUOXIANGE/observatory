@@ -190,11 +190,7 @@ public static class AlertRuleEndpoints
                     "opentelemetry_logs",
                     "opentelemetry_traces",
                 },
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    "opentelemetry_",
-                    "http_",
-                });
+                SqlGuard.TenantReadOnlyTablePrefixes);
             if (!validation.IsAllowed)
             {
                 return Results.Ok(new ApiEnvelope<object>(

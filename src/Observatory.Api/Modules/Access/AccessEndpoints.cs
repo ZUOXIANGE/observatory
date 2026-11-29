@@ -140,7 +140,9 @@ public static partial class AccessEndpoints
             .ToHashSet();
         var users = await db.Users
             .AsNoTracking()
-            .Where(item => userIds.Contains(item.Id))
+            .Where(item =>
+                userIds.Contains(item.Id) ||
+                (item.IsPlatformAdmin && item.IsActive))
             .OrderBy(item => item.UserName)
             .ToListAsync(cancellationToken);
         var groupNames = groups
@@ -164,7 +166,9 @@ public static partial class AccessEndpoints
             user.UserName,
             user.IsActive,
             user.IsPlatformAdmin,
-            roles.GetValueOrDefault(user.Id, string.Empty),
+            user.IsPlatformAdmin
+                ? TenantRoleNames.Admin
+                : roles.GetValueOrDefault(user.Id, string.Empty),
             groupNames.GetValueOrDefault(user.Id) ?? [],
             user.CreatedAt)).ToList();
         return Results.Ok(new ApiEnvelope<IReadOnlyList<AccessUserSummary>>(
@@ -282,6 +286,16 @@ public static partial class AccessEndpoints
                 null));
         }
 
+        if (await db.Users.AnyAsync(
+                item => item.Id == userId && item.IsPlatformAdmin,
+                cancellationToken))
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.InvalidRequest,
+                "平台管理员拥有全部租户访问权限，角色由平台管理员身份决定。",
+                null));
+        }
+
         var binding = await db.RoleBindings.SingleOrDefaultAsync(
             item => item.UserId == userId && item.TenantId == request.TenantId,
             cancellationToken);
@@ -338,6 +352,15 @@ public static partial class AccessEndpoints
             return Results.Ok(new ApiEnvelope<object>(
                 BusinessCodes.InvalidRequest,
                 "不能移除自己的租户访问权限。",
+                null));
+        }
+        if (await db.Users.AnyAsync(
+                item => item.Id == userId && item.IsPlatformAdmin,
+                cancellationToken))
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.InvalidRequest,
+                "平台管理员拥有全部租户访问权限，不能从单个租户中移除。",
                 null));
         }
 

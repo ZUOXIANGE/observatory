@@ -399,19 +399,30 @@ function UserTable({
                 </Typography>
               </TableCell>
               <TableCell>
-                <Select
-                  size="small"
-                  value={user.role}
-                  onChange={(event) => onRoleChange(user.id, event.target.value)}
-                  sx={{ minWidth: 150 }}
-                  inputProps={{ "aria-label": `角色 ${user.userName}` }}
+                <Tooltip
+                  title={
+                    user.isPlatformAdmin
+                      ? "平台管理员拥有全部租户的管理权限"
+                      : ""
+                  }
                 >
-                  {roles.map((role) => (
-                    <MenuItem key={role.value} value={role.value}>
-                      {role.label}
-                    </MenuItem>
-                  ))}
-                </Select>
+                  <span>
+                    <Select
+                      size="small"
+                      value={user.role}
+                      disabled={user.isPlatformAdmin}
+                      onChange={(event) => onRoleChange(user.id, event.target.value)}
+                      sx={{ minWidth: 150 }}
+                      inputProps={{ "aria-label": `角色 ${user.userName}` }}
+                    >
+                      {roles.map((role) => (
+                        <MenuItem key={role.value} value={role.value}>
+                          {role.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </span>
+                </Tooltip>
               </TableCell>
               <TableCell>
                 <Stack direction="row" gap={0.5} flexWrap="wrap" useFlexGap>
@@ -438,15 +449,28 @@ function UserTable({
               </TableCell>
               <TableCell>{formatTimestamp(user.createdAt)}</TableCell>
               <TableCell align="right">
-                <Tooltip title="从租户移除">
-                  <IconButton
-                    size="small"
-                    color="error"
-                    aria-label="从租户移除"
-                    onClick={() => onRemove(user)}
-                  >
-                    <UserMinus size={16} />
-                  </IconButton>
+                <Tooltip
+                  title={
+                    user.isPlatformAdmin
+                      ? "平台管理员不能从单个租户中移除"
+                      : "从租户移除"
+                  }
+                >
+                  <span>
+                    <IconButton
+                      size="small"
+                      color="error"
+                      aria-label={
+                        user.isPlatformAdmin
+                          ? "平台管理员不可移除"
+                          : "从租户移除"
+                      }
+                      disabled={user.isPlatformAdmin}
+                      onClick={() => onRemove(user)}
+                    >
+                      <UserMinus size={16} />
+                    </IconButton>
+                  </span>
                 </Tooltip>
               </TableCell>
             </TableRow>
