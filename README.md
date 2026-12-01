@@ -7,6 +7,7 @@
 ## 核心能力
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "ui-sans-serif, system-ui, sans-serif", "textColor": "#1F2937", "edgeLabelBackground": "#FFFFFF", "lineColor": "#8B95A5"}}}%%
 flowchart TB
     O["观星台 Observatory"]
 
@@ -44,12 +45,22 @@ flowchart TB
     O --> B
     O --> C
     O --> D
+
+    classDef root fill:#2563EB,stroke:#1D4ED8,color:#FFFFFF
+    classDef cap fill:#FFFFFF,stroke:#94A3B8,color:#1F2937
+    class O root
+    class A1,A2,A3,A4,A5,B1,B2,B3,B4,B5,C1,C2,C3,C4,D1,D2,D3,D4 cap
+    style A fill:#EEF4FF,stroke:#C7D2FE,color:#1E3A8A
+    style B fill:#ECFDF5,stroke:#A7F3D0,color:#065F46
+    style C fill:#FFF7ED,stroke:#FED7AA,color:#7C2D12
+    style D fill:#F5F3FF,stroke:#DDD6FE,color:#4C1D95
 ```
 
 
 ## 架构
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "ui-sans-serif, system-ui, sans-serif", "textColor": "#1F2937", "edgeLabelBackground": "#FFFFFF", "lineColor": "#8B95A5"}}}%%
 flowchart LR
     subgraph L["采集层"]
         APP["应用 / OpenTelemetry Demo"]
@@ -71,6 +82,24 @@ flowchart LR
     CP -->|只读 SQL| DB
     CP --> PG
     WEB -->|REST / JWT| CP
+
+    classDef appStyle fill:#E7F5FF,stroke:#74C0FC,color:#0B3D66
+    classDef srcStyle fill:#FFF4E6,stroke:#FFC078,color:#5C2E00
+    classDef vecStyle fill:#E6FCF5,stroke:#63E6BE,color:#044F3B
+    classDef colStyle fill:#FFF9DB,stroke:#FFD43B,color:#5C3D00
+    classDef dbStyle fill:#F3F0FF,stroke:#B197FC,color:#2B1B69
+    classDef cpStyle fill:#E7F5FF,stroke:#74C0FC,color:#0B3D66
+    classDef pgStyle fill:#FFF0F6,stroke:#F06595,color:#5C0F2E
+    classDef webStyle fill:#F1F3F5,stroke:#ADB5BD,color:#1F2937
+    class APP appStyle
+    class SRC srcStyle
+    class VEC vecStyle
+    class COL colStyle
+    class DB dbStyle
+    class CP cpStyle
+    class PG pgStyle
+    class WEB webStyle
+    style L fill:#F8F9FA,stroke:#ADB5BD,color:#1F2937
 ```
 
 基础数据面由 PostgreSQL、GreptimeDB、OpenTelemetry Collector 与 Vector 组成；Vector 负责文件、journald、主机指标、StatsD 等非 OTLP 源的边缘采集、VRL 脱敏与字段规范化，统一转换为 OTLP 后写入 Collector。控制面负责多租户、查询代理、Collector 配置编排、告警调度与审计。
