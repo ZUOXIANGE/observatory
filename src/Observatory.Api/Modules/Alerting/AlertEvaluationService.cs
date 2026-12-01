@@ -705,6 +705,7 @@ public sealed class AlertEvaluationService(
                     ["text"] = $"[{rule.Severity.ToUpperInvariant()}] {summary}",
                 },
             },
+            "wecom" => WeComNotification.BuildPayload(rule.Severity, rule.Name, summary),
             _ => new Dictionary<string, object?>
             {
                 ["type"] = recovery ? "alert.recovered" : "alert.firing",
@@ -789,28 +790,46 @@ public sealed class AlertEvaluationService(
                     CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
                 using var response = await client.SendAsync(message, timeout.Token);
-                if (response.IsSuccessStatusCode)
+                var responseBody = await response.Content.ReadAsStringAsync(timeout.Token);
+                if (response.IsSuccessStatusCode &&
+                    (type != "wecom" || WeComNotification.IsSuccessfulResponse(responseBody)))
                 {
                     return;
                 }
 
-                var responseBody = await response.Content.ReadAsStringAsync(timeout.Token);
                 var detail = responseBody.Length > 400
                     ? responseBody[..400]
                     : responseBody;
-                var statusCode = (int)response.StatusCode;
-                if (attempt >= retryCount || !IsRetryableStatus(statusCode))
+                if (response.IsSuccessStatusCode)
                 {
-                    throw new InvalidOperationException(
-                        $"Webhook 返回 HTTP {statusCode}：{detail}");
-                }
+                    // 企业微信机器人无论成功失败都返回 HTTP 200，只能靠响应体 errcode 判断。
+                    if (attempt >= retryCount)
+                    {
+                        throw new InvalidOperationException($"企业微信机器人返回错误：{detail}");
+                    }
 
-                logger.LogWarning(
-                    "Alert webhook for channel {ChannelId} returned HTTP {StatusCode}; retry {Attempt}/{RetryCount}.",
-                    channel.Id,
-                    statusCode,
-                    attempt + 1,
-                    retryCount);
+                    logger.LogWarning(
+                        "Alert WeCom channel {ChannelId} returned a business error; retry {Attempt}/{RetryCount}.",
+                        channel.Id,
+                        attempt + 1,
+                        retryCount);
+                }
+                else
+                {
+                    var statusCode = (int)response.StatusCode;
+                    if (attempt >= retryCount || !IsRetryableStatus(statusCode))
+                    {
+                        throw new InvalidOperationException(
+                            $"Webhook 返回 HTTP {statusCode}：{detail}");
+                    }
+
+                    logger.LogWarning(
+                        "Alert webhook for channel {ChannelId} returned HTTP {StatusCode}; retry {Attempt}/{RetryCount}.",
+                        channel.Id,
+                        statusCode,
+                        attempt + 1,
+                        retryCount);
+                }
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {

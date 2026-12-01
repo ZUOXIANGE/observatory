@@ -80,6 +80,7 @@ public static class AlertOperationsEndpoints
             "teams",
             "dingtalk",
             "feishu",
+            "wecom",
             "email",
         };
 

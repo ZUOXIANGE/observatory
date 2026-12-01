@@ -15,6 +15,7 @@
 ## 运维
 
 - [本地开发手册](runbooks/local-development.md)
+- [启动与验证检查清单](runbooks/startup-verification.md)
 - [生产运维、灾备与容量验证](runbooks/production-operations.md)
 - [项目目录结构](project-structure.md)
 

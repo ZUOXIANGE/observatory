@@ -1,5 +1,7 @@
 # 本地开发 Runbook
 
+完整的启动与端到端验证步骤见 [启动与验证检查清单](startup-verification.md)。
+
 ## 启动
 
 ```powershell

@@ -31,7 +31,7 @@ mindmap
       9 类内置模板与 5 类面板
       版本保存与回滚
       Quartz 告警与静默
-      Webhook / Slack / Teams / 钉钉 / 飞书 / SMTP
+      Webhook / Slack / Teams / 钉钉 / 飞书 / 企业微信 / SMTP
       事件协作与时间线
     控制面与运维
       Argon2id 与 Refresh Token 轮换
@@ -214,6 +214,7 @@ docs/                               产品、架构、运维与验证文档
 - [系统设计](docs/architecture/system-design.md)：容量、数据面、控制面、安全与演进设计
 - [产品范围](docs/product/scope.md)：能力边界与对标范围
 - [本地开发 Runbook](docs/runbooks/local-development.md)：启动、调试与验证
+- [启动与验证检查清单](docs/runbooks/startup-verification.md)：平台与 OpenTelemetry Demo 的端到端启动验证
 - [生产运维 Runbook](docs/runbooks/production-operations.md)：灾备、故障演练与容量验证
 - [Kubernetes 部署](deploy/kubernetes/README.md)
 - [项目目录结构](docs/project-structure.md)

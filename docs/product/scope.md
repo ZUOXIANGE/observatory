@@ -13,7 +13,7 @@
 - SQL 查询工作台提供个人执行历史、耗时、返回行数、截断状态、失败摘要、历史 SQL 回填和清空。
 - A5 链路与服务图：Trace 列表、瀑布图、Span 详情、服务依赖关系。
 - A6 仪表盘：内置租户总览、服务 RED、日志分析、链路性能、运行时与依赖、QPS 分析、接口性能、数据库与消息、Collector 自监控共 9 个模板；时序图、数值、横向条形图、仪表盘和表格五类面板；A-D 多查询 SQL、标量/时序公式、服务与接口变量、常用面板预设、拖动换位、缩放、导入导出、分享和版本保存；旧单 SQL 面板自动兼容。
-- A7 告警：Quartz 评估、阈值状态机、重复与恢复通知、Webhook/Slack/Teams/钉钉/飞书/SMTP、即时评估、静默。
+- A7 告警：Quartz 评估、阈值状态机、重复与恢复通知、Webhook/Slack/Teams/钉钉/飞书/企业微信/SMTP、即时评估、静默。
 - A8 事件：创建、确认、评论、解决、重新打开和时间线。
 - A10 访问控制：用户、用户组、租户角色继承、审计、只读查询 API Token。
 
@@ -46,7 +46,7 @@ Collector 与 Vector 的数据采集链路仍属于基础架构的一部分，�
 ## 当前实现边界
 
 - Quartz 使用 PostgreSQL AdoJobStore、聚簇锁和自动 schema provisioning；多个控制面副本共享同一调度状态。
-- 通知渠道支持 HTTP(S) Webhook、Slack、Microsoft Teams、钉钉、飞书和 SMTP，并记录每次投递结果。
+- 通知渠道支持 HTTP(S) Webhook、Slack、Microsoft Teams、钉钉、飞书、企业微信机器人和 SMTP，并记录每次投递结果。
 - HTTP(S) 通知支持有界重试、超时控制、钉钉/飞书机器人签名和通用 Webhook HMAC。
 - 通知渠道配置中的密码、用户名、机器人密钥和 HMAC 密钥在 API 返回时脱敏；当前静态凭据仍以 JSON 存储在控制面 PostgreSQL，生产环境应结合数据库磁盘加密或外部密钥服务。
 - API Token 是只读查询 Token；写入侧身份鉴别仍沿用系统设计中的既有边界。

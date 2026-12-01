@@ -1197,6 +1197,7 @@ function CreateChannelDialog({
             <MenuItem value="teams">Microsoft Teams</MenuItem>
             <MenuItem value="dingtalk">钉钉 Webhook</MenuItem>
             <MenuItem value="feishu">飞书 Webhook</MenuItem>
+            <MenuItem value="wecom">企业微信机器人</MenuItem>
             <MenuItem value="email">SMTP Email</MenuItem>
           </Select>
           {type === "email" ? (
@@ -1267,11 +1268,17 @@ function CreateChannelDialog({
                         ? "钉钉 Webhook URL"
                         : type === "feishu"
                           ? "飞书 Webhook URL"
-                          : "Webhook URL"
+                          : type === "wecom"
+                            ? "企业微信机器人 Webhook URL"
+                            : "Webhook URL"
                 }
                 value={url}
                 onChange={(event) => setUrl(event.target.value)}
-                placeholder="https://example.com/alerts"
+                placeholder={
+                  type === "wecom"
+                    ? "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..."
+                    : "https://example.com/alerts"
+                }
                 fullWidth
               />
               {(type === "dingtalk" || type === "feishu") && (
