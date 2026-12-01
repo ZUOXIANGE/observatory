@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
+using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Modules.Query;
 
 namespace Observatory.Api.Modules.Alerting;
@@ -27,6 +28,7 @@ public sealed record AlertDryRunResult(
     string Sql,
     DateTimeOffset EvaluatedAt);
 
+[RegisterScoped]
 public sealed class AlertEvaluationService(
     PlatformDbContext db,
     SqlGuard sqlGuard,

@@ -2,9 +2,11 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Text;
+using Observatory.Api.Infrastructure.DependencyInjection;
 
 namespace Observatory.Api.Infrastructure.Observability;
 
+[RegisterSingleton]
 public sealed class PlatformMetrics
 {
     public const string MeterName = "Observatory.Platform";

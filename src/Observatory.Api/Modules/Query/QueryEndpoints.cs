@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Modules.Identity;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Query;
@@ -18,9 +19,12 @@ public sealed record QueryHistorySummary(
     string? Error,
     DateTimeOffset ExecutedAt);
 
-public static class QueryEndpoints
+public sealed class QueryEndpoints : IEndpoint
 {
-    public static RouteGroupBuilder MapQueryEndpoints(this RouteGroupBuilder group)
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapQueryEndpoints(app.MapGroup("/api/v1"));
+
+    private static RouteGroupBuilder MapQueryEndpoints(RouteGroupBuilder group)
     {
         group.MapPost("/query", ExecuteTemplateAsync).RequireAuthorization();
         group.MapPost("/query/sql", ExecuteTenantSqlAsync).RequireAuthorization();

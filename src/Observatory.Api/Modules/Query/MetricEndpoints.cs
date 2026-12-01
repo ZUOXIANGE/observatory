@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Identity;
 
 namespace Observatory.Api.Modules.Query;
@@ -21,8 +22,11 @@ public sealed record MetricMetadata(
     IReadOnlyList<string> TagKeys,
     IReadOnlyList<string> SuggestedQueries);
 
-public static partial class MetricEndpoints
+public sealed partial class MetricEndpoints : IEndpoint
 {
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapMetricEndpoints(app.MapGroup("/api/v1"));
+
     private static readonly HashSet<string> TelemetryTables =
         new(StringComparer.OrdinalIgnoreCase)
         {
@@ -32,7 +36,7 @@ public static partial class MetricEndpoints
             "opentelemetry_traces_services",
         };
 
-    public static RouteGroupBuilder MapMetricEndpoints(this RouteGroupBuilder group)
+    private static RouteGroupBuilder MapMetricEndpoints(RouteGroupBuilder group)
     {
         group.MapGet("/metrics/catalog", CatalogAsync).RequireAuthorization();
         group.MapGet("/metrics/{table}/metadata", MetadataAsync).RequireAuthorization();

@@ -6,6 +6,7 @@ using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Identity;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Alerting;
@@ -70,8 +71,11 @@ public sealed record NotificationDeliverySummary(
     DateTimeOffset? DeadLetteredAt,
     Guid? GroupedIntoDeliveryId);
 
-public static class AlertOperationsEndpoints
+public sealed class AlertOperationsEndpoints : IEndpoint
 {
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapAlertOperationsEndpoints(app.MapGroup("/api/v1/alerts"));
+
     private static readonly HashSet<string> ChannelTypes =
         new(StringComparer.OrdinalIgnoreCase)
         {
@@ -84,7 +88,7 @@ public static class AlertOperationsEndpoints
             "email",
         };
 
-    public static RouteGroupBuilder MapAlertOperationsEndpoints(this RouteGroupBuilder group)
+    private static RouteGroupBuilder MapAlertOperationsEndpoints(RouteGroupBuilder group)
     {
         group.MapPost("/rules/{ruleId:guid}/evaluate", EvaluateAsync).RequireAuthorization();
         group.MapGet("/instances", ListInstancesAsync).RequireAuthorization();

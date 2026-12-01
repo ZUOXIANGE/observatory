@@ -6,6 +6,7 @@ using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Identity;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Incidents;
@@ -94,8 +95,11 @@ public sealed record IncidentDetail(
     IReadOnlyList<IncidentMemberSummary> Watchers,
     IReadOnlyList<IncidentEventSummary> Events);
 
-public static class IncidentEndpoints
+public sealed class IncidentEndpoints : IEndpoint
 {
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapIncidentEndpoints(app.MapGroup("/api/v1/incidents"));
+
     private static readonly HashSet<string> Severities =
         new(StringComparer.OrdinalIgnoreCase) { "info", "warning", "critical" };
 
@@ -105,7 +109,7 @@ public static class IncidentEndpoints
     private static readonly HashSet<string> Priorities =
         new(StringComparer.OrdinalIgnoreCase) { "P1", "P2", "P3", "P4" };
 
-    public static RouteGroupBuilder MapIncidentEndpoints(this RouteGroupBuilder group)
+    private static RouteGroupBuilder MapIncidentEndpoints(RouteGroupBuilder group)
     {
         group.MapGet("/", ListAsync).RequireAuthorization();
         group.MapGet("/{incidentId:guid}", GetAsync).RequireAuthorization();

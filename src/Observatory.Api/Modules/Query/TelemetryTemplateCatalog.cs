@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.DependencyInjection;
 
 namespace Observatory.Api.Modules.Query;
 
@@ -34,6 +35,7 @@ public sealed record RenderedQuery(
     IReadOnlyDictionary<string, object?> Parameters,
     IReadOnlySet<string> AllowedTables);
 
+[RegisterSingleton]
 public sealed class TelemetryTemplateCatalog
 {
     private static readonly HashSet<string> LogTables =

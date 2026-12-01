@@ -4,15 +4,19 @@ using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Audit;
 
 namespace Observatory.Api.Modules.Query;
 
 public sealed record TokenSqlRequest(string Sql, int Limit = 100);
 
-public static class TokenQueryEndpoints
+public sealed class TokenQueryEndpoints : IEndpoint
 {
-    public static RouteGroupBuilder MapTokenQueryEndpoints(this RouteGroupBuilder group)
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapTokenQueryEndpoints(app.MapGroup("/api/v1"));
+
+    private static RouteGroupBuilder MapTokenQueryEndpoints(RouteGroupBuilder group)
     {
         group.MapPost("/query/token", ExecuteAsync).AllowAnonymous();
         return group;

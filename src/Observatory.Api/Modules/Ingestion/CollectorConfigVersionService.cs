@@ -6,10 +6,12 @@ using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
+using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Modules.Audit;
 
 namespace Observatory.Api.Modules.Ingestion;
 
+[Option(IngestionOptions.SectionName)]
 public sealed class IngestionOptions
 {
     public const string SectionName = "Ingestion";
@@ -25,6 +27,7 @@ public sealed record CollectorConfigVersionSummary(
     string Status,
     DateTimeOffset CreatedAt);
 
+[RegisterScoped]
 public sealed class CollectorConfigVersionService(
     PlatformDbContext db,
     CollectorConfigRenderer renderer,

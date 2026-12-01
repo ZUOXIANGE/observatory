@@ -5,16 +5,20 @@ using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Identity;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Streams;
 
-public static class StreamEndpoints
+public sealed class StreamEndpoints : IEndpoint
 {
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapStreamEndpoints(app.MapGroup("/api/v1/streams"));
+
     private static readonly HashSet<string> AllowedSignals =
         new(StringComparer.OrdinalIgnoreCase) { "logs", "traces", "metrics" };
 
-    public static RouteGroupBuilder MapStreamEndpoints(this RouteGroupBuilder group)
+    private static RouteGroupBuilder MapStreamEndpoints(RouteGroupBuilder group)
     {
         group.MapGet("", ListAsync).RequireAuthorization();
         group.MapGet("/{streamName}", GetAsync).RequireAuthorization();

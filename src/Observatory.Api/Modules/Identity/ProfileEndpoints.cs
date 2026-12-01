@@ -2,6 +2,7 @@ using System.Net.Mail;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Modules.Audit;
 
@@ -29,9 +30,12 @@ public sealed record ChangePasswordRequest(string CurrentPassword, string NewPas
 
 public sealed record ChangePasswordResponse(int RevokedSessions);
 
-public static class ProfileEndpoints
+public sealed class ProfileEndpoints : IEndpoint
 {
-    public static RouteGroupBuilder MapProfileEndpoints(this RouteGroupBuilder group)
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapProfileEndpoints(app.MapGroup("/api/v1/profile"));
+
+    private static RouteGroupBuilder MapProfileEndpoints(RouteGroupBuilder group)
     {
         group.MapGet("/", GetAsync).RequireAuthorization();
         group.MapPatch("/", UpdateAsync).RequireAuthorization();

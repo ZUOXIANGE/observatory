@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Infrastructure.Persistence;
+using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Modules.Query;
 
 namespace Observatory.Api.Infrastructure.Observability;
@@ -10,6 +11,7 @@ public sealed record ReadinessReport(
     bool Ready,
     IReadOnlyList<ReadinessCheck> Checks);
 
+[RegisterScoped]
 public sealed class PlatformReadinessService(
     PlatformDbContext db,
     IHttpClientFactory httpClientFactory,

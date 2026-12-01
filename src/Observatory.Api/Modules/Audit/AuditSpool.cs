@@ -1,7 +1,9 @@
 using System.Text.Json;
+using Observatory.Api.Infrastructure.DependencyInjection;
 
 namespace Observatory.Api.Modules.Audit;
 
+[Option(AuditOptions.SectionName)]
 public sealed class AuditOptions
 {
     public const string SectionName = "Audit";
@@ -14,6 +16,7 @@ public sealed class AuditOptions
 
 public sealed record AuditSpoolItem(string Path, AuditEntry Entry);
 
+[RegisterSingleton]
 public sealed class AuditSpool(AuditOptions options)
 {
     private readonly object _appendLock = new();

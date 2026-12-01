@@ -6,6 +6,7 @@ using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Ingestion;
+using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Modules.Query;
 
 namespace Observatory.Api.Modules.Tenancy;
@@ -96,6 +97,7 @@ public static class TenantQuotaEvaluator
         string Unit);
 }
 
+[RegisterScoped]
 public sealed class TenantQuotaService(
     PlatformDbContext db,
     ITenantUsageProbe usageProbe,

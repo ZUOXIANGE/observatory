@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Observatory.Api.Infrastructure.DependencyInjection;
 
 namespace Observatory.Api.Modules.Ingestion;
 
@@ -9,6 +10,7 @@ public sealed record CollectorTenant(
     int TraceSamplePercent,
     bool QuotaExceeded = false);
 
+[RegisterSingleton]
 public sealed partial class CollectorConfigRenderer
 {
     public string Render(IEnumerable<CollectorTenant> source)

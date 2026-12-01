@@ -1,13 +1,17 @@
 using System.Security.Claims;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Observatory.Api.Modules.Identity;
 
-public static class IdentityEndpoints
+public sealed class IdentityEndpoints : IEndpoint
 {
-    public static RouteGroupBuilder MapAuthenticationEndpoints(this RouteGroupBuilder group)
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapAuthenticationEndpoints(app.MapGroup("/api/v1/auth"));
+
+    private static RouteGroupBuilder MapAuthenticationEndpoints(RouteGroupBuilder group)
     {
         group.MapPost("/login", LoginAsync)
             .AllowAnonymous();

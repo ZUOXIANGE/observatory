@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Observatory.Api.Infrastructure.DependencyInjection;
 
 namespace Observatory.Api.Modules.Query;
 
+[RegisterSingleton]
 public sealed class TenantQueryGate
 {
     private readonly SemaphoreSlim _global;

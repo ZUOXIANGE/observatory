@@ -1,3 +1,5 @@
+using Observatory.Api.Infrastructure.DependencyInjection;
+
 namespace Observatory.Api.Modules.Audit;
 
 public sealed record AuditEntry(
@@ -10,6 +12,7 @@ public sealed record AuditEntry(
     string? Detail,
     DateTimeOffset CreatedAt);
 
+[RegisterSingleton]
 public sealed class AuditBuffer(AuditSpool spool, TimeProvider clock)
 {
     public void Record(

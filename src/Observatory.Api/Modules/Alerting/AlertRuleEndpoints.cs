@@ -6,6 +6,7 @@ using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Identity;
 using Observatory.Api.Modules.Query;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Alerting;
@@ -52,8 +53,11 @@ public sealed record AlertRuleSummary(
     string LabelsJson,
     string NoDataPolicy);
 
-public static class AlertRuleEndpoints
+public sealed class AlertRuleEndpoints : IEndpoint
 {
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapAlertRuleEndpoints(app.MapGroup("/api/v1/alerts"));
+
     private static readonly HashSet<string> AllowedTemplates =
         new(StringComparer.Ordinal)
         {
@@ -71,7 +75,7 @@ public static class AlertRuleEndpoints
     private static readonly HashSet<string> NoDataPolicies =
         new(StringComparer.OrdinalIgnoreCase) { "ignore", "notify", "resolve" };
 
-    public static RouteGroupBuilder MapAlertRuleEndpoints(this RouteGroupBuilder group)
+    private static RouteGroupBuilder MapAlertRuleEndpoints(RouteGroupBuilder group)
     {
         group.MapGet("/rules", ListAsync).RequireAuthorization();
         group.MapPost("/rules", CreateAsync).RequireAuthorization();

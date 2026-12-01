@@ -8,20 +8,18 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using Observatory.Api.Infrastructure.Persistence;
+using Observatory.Api.Infrastructure.DependencyInjection;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Infrastructure.Observability;
+using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Contracts;
 using Observatory.Api.Modules.Audit;
-using Observatory.Api.Modules.Access;
 using Observatory.Api.Modules.Alerting;
-using Observatory.Api.Modules.Dashboard;
 using Observatory.Api.Modules.Identity;
 using Observatory.Api.Modules.Ingestion;
-using Observatory.Api.Modules.Incidents;
 using Observatory.Api.Modules.Query;
 using Observatory.Api.Modules.Streams;
 using Observatory.Api.Modules.Tenancy;
-using Observatory.Api.Modules.TraceView;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -93,29 +91,18 @@ if (!builder.Environment.IsEnvironment("Testing"))
         options.UseNpgsql(builder.Configuration.GetConnectionString("Platform")));
 }
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<PlatformMetrics>();
+builder.Services.AddScannedServices();
+builder.Services.AddScannedOptions(builder.Configuration);
 builder.Services.AddPlatformObservability(
     builder.Configuration,
     builder.Environment.EnvironmentName);
 builder.Services.AddHttpClient("alert-notifications");
 builder.Services.AddHttpClient("platform-readiness");
-builder.Services.AddScoped<PlatformReadinessService>();
 builder.Services.AddSingleton<IOptions<AuthOptions>>(Options.Create(authOptions));
 builder.Services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
-builder.Services.AddSingleton<TelemetryTemplateCatalog>();
-builder.Services.AddSingleton<SqlGuard>();
-builder.Services.AddSingleton<TraceAssembler>();
-builder.Services.AddSingleton<CollectorConfigRenderer>();
-builder.Services.Configure<AuditOptions>(
-    builder.Configuration.GetSection(AuditOptions.SectionName));
-builder.Services.Configure<IngestionOptions>(
-    builder.Configuration.GetSection(IngestionOptions.SectionName));
 builder.Services.AddSingleton(serviceProvider =>
     serviceProvider.GetRequiredService<IOptions<AuditOptions>>().Value);
-builder.Services.AddSingleton<AuditSpool>();
-builder.Services.AddSingleton<AuditBuffer>();
 builder.Services.AddHostedService<AuditFlushService>();
-builder.Services.AddScoped<CollectorConfigVersionService>();
 
 var telemetryOptions = new TelemetryOptions();
 builder.Configuration.GetSection(TelemetryOptions.SectionName).Bind(telemetryOptions);
@@ -145,16 +132,7 @@ else
         .AddHttpClient<IStreamCatalogDriver, GreptimeStreamCatalogDriver>();
 }
 
-builder.Services.AddScoped<AuthService>();
-builder.Services.AddSingleton<AuthRateLimiter>();
-builder.Services.AddScoped<CurrentUserService>();
-builder.Services.AddScoped<TenantAccessService>();
-builder.Services.AddScoped<TenantQuotaService>();
-builder.Services.AddScoped<TelemetryQueryService>();
-builder.Services.AddSingleton<TenantQueryGate>();
-builder.Services.AddSingleton<TenantTableCatalogCache>();
 builder.Services.AddHttpClient<PromqlQueryService>();
-builder.Services.AddScoped<AlertEvaluationService>();
 if (!builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddHostedService<AlertSchedulerHostedService>();
@@ -324,22 +302,7 @@ app.MapGet("/metrics", (PlatformMetrics metrics) =>
         metrics.RenderPrometheus(),
         "text/plain; version=0.0.4; charset=utf-8");
 }).AllowAnonymous();
-app.MapGroup("/api/v1/auth").MapAuthenticationEndpoints();
-app.MapGroup("/api/v1/profile").MapProfileEndpoints();
-app.MapGroup("/api/v1/tenants").MapTenantEndpoints();
-app.MapGroup("/api/v1").MapQueryEndpoints();
-app.MapGroup("/api/v1").MapMetricEndpoints();
-app.MapGroup("/api/v1").MapTokenQueryEndpoints();
-app.MapGroup("/api/v1/saved-searches").MapSavedSearchEndpoints();
-app.MapGroup("/api/v1").MapTelemetryEndpoints();
-app.MapGroup("/api/v1/dashboards").MapDashboardEndpoints();
-var alertEndpoints = app.MapGroup("/api/v1/alerts");
-alertEndpoints.MapAlertRuleEndpoints();
-alertEndpoints.MapAlertOperationsEndpoints();
-app.MapGroup("/api/v1/incidents").MapIncidentEndpoints();
-app.MapGroup("/api/v1/access").MapAccessEndpoints();
-app.MapGroup("/api/v1/ingestion").MapIngestionConfigEndpoints();
-app.MapGroup("/api/v1/streams").MapStreamEndpoints();
+app.MapEndpoints();
 app.MapFallback("/api/{**path}", () => Results.Ok(
     new ApiEnvelope<object>(BusinessCodes.NotFound, "接口不存在。", null)));
 

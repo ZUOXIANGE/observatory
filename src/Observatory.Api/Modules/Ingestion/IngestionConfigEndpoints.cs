@@ -5,15 +5,19 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.Persistence;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Identity;
 
 namespace Observatory.Api.Modules.Ingestion;
 
 public sealed record CollectorConfigPreview(string Config, string Sha256);
 
-public static class IngestionConfigEndpoints
+public sealed class IngestionConfigEndpoints : IEndpoint
 {
-    public static RouteGroupBuilder MapIngestionConfigEndpoints(this RouteGroupBuilder group)
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapIngestionConfigEndpoints(app.MapGroup("/api/v1/ingestion"));
+
+    private static RouteGroupBuilder MapIngestionConfigEndpoints(RouteGroupBuilder group)
     {
         group.MapGet("/config-preview", PreviewAsync).RequireAuthorization();
         group.MapGet("/config-versions", ListVersionsAsync).RequireAuthorization();

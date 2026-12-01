@@ -8,6 +8,7 @@ using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Identity;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Access;
@@ -82,9 +83,12 @@ public sealed record AuditLogSummary(
     string? DetailJson,
     DateTimeOffset CreatedAt);
 
-public static partial class AccessEndpoints
+public sealed partial class AccessEndpoints : IEndpoint
 {
-    public static RouteGroupBuilder MapAccessEndpoints(this RouteGroupBuilder group)
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapAccessEndpoints(app.MapGroup("/api/v1/access"));
+
+    private static RouteGroupBuilder MapAccessEndpoints(RouteGroupBuilder group)
     {
         group.MapGet("/users", ListUsersAsync).RequireAuthorization();
         group.MapPost("/users", CreateUserAsync).RequireAuthorization();

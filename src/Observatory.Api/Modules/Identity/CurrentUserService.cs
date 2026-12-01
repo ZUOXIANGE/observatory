@@ -1,9 +1,11 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Infrastructure.Persistence;
 
 namespace Observatory.Api.Modules.Identity;
 
+[RegisterScoped]
 public sealed class CurrentUserService(PlatformDbContext db, TimeProvider clock)
 {
     public async Task<AuthenticatedUser?> ResolveAsync(

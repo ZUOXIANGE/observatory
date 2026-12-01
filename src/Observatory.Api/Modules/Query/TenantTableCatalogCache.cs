@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Modules.Streams;
 
 namespace Observatory.Api.Modules.Query;
 
+[RegisterSingleton]
 public sealed class TenantTableCatalogCache(
     IStreamCatalogDriver catalog,
     TelemetryOptions options,

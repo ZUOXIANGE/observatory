@@ -6,6 +6,7 @@ using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Identity;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Dashboard;
@@ -47,9 +48,12 @@ public sealed record DashboardDiffLine(
     int? NewLine,
     string Text);
 
-public static class DashboardEndpoints
+public sealed class DashboardEndpoints : IEndpoint
 {
-    public static RouteGroupBuilder MapDashboardEndpoints(this RouteGroupBuilder group)
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapDashboardEndpoints(app.MapGroup("/api/v1/dashboards"));
+
+    private static RouteGroupBuilder MapDashboardEndpoints(RouteGroupBuilder group)
     {
         group.MapGet("/", ListAsync).RequireAuthorization();
         group.MapGet("/{dashboardId:guid}", GetAsync).RequireAuthorization();

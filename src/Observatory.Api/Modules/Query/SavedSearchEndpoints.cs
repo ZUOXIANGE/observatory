@@ -6,6 +6,7 @@ using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Identity;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Query;
@@ -29,15 +30,18 @@ public sealed record SavedSearchSummary(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
 
-public static class SavedSearchEndpoints
+public sealed class SavedSearchEndpoints : IEndpoint
 {
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapSavedSearchEndpoints(app.MapGroup("/api/v1/saved-searches"));
+
     private static readonly HashSet<string> AllowedSignals =
         new(StringComparer.OrdinalIgnoreCase) { "logs", "traces", "metrics" };
 
     private static readonly HashSet<string> AllowedVisibility =
         new(StringComparer.OrdinalIgnoreCase) { "private", "shared" };
 
-    public static RouteGroupBuilder MapSavedSearchEndpoints(this RouteGroupBuilder group)
+    private static RouteGroupBuilder MapSavedSearchEndpoints(RouteGroupBuilder group)
     {
         group.MapGet("", ListAsync).RequireAuthorization();
         group.MapPost("", CreateAsync).RequireAuthorization();

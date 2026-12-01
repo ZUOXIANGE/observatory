@@ -2,13 +2,17 @@ using System.Security.Claims;
 using System.Text.Json;
 using Observatory.Api.Contracts;
 using Observatory.Api.Modules.Identity;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Query;
 
 namespace Observatory.Api.Modules.TraceView;
 
-public static class TraceEndpoints
+public sealed class TraceEndpoints : IEndpoint
 {
-    public static RouteGroupBuilder MapTelemetryEndpoints(this RouteGroupBuilder group)
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapTelemetryEndpoints(app.MapGroup("/api/v1"));
+
+    private static RouteGroupBuilder MapTelemetryEndpoints(RouteGroupBuilder group)
     {
         group.MapGet("/logs/facets", LogFacetsAsync).RequireAuthorization();
         group.MapGet("/logs/stats", LogStatsAsync).RequireAuthorization();

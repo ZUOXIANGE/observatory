@@ -1,7 +1,9 @@
 using System.Globalization;
+using Observatory.Api.Infrastructure.DependencyInjection;
 
 namespace Observatory.Api.Modules.TraceView;
 
+[RegisterSingleton]
 public sealed class TraceAssembler
 {
     public TraceResponse Assemble(

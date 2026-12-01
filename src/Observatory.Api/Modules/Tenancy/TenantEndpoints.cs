@@ -7,6 +7,7 @@ using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Modules.Identity;
 using Observatory.Api.Modules.Audit;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Ingestion;
 
 namespace Observatory.Api.Modules.Tenancy;
@@ -51,9 +52,12 @@ public sealed record IngestCheckResponse(
     Guid TenantId,
     IReadOnlyList<IngestCheckStep> Steps);
 
-public static partial class TenantEndpoints
+public sealed partial class TenantEndpoints : IEndpoint
 {
-    public static RouteGroupBuilder MapTenantEndpoints(this RouteGroupBuilder group)
+    public static void MapEndpoint(IEndpointRouteBuilder app) =>
+        MapTenantEndpoints(app.MapGroup("/api/v1/tenants"));
+
+    private static RouteGroupBuilder MapTenantEndpoints(RouteGroupBuilder group)
     {
         group.MapGet("/", ListAsync).RequireAuthorization();
         group.MapPost("/", CreateAsync).RequireAuthorization();

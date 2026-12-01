@@ -3,6 +3,7 @@ using SqlParser.Ast;
 using SqlParser.Dialects;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Observatory.Api.Infrastructure.DependencyInjection;
 
 namespace Observatory.Api.Modules.Query;
 
@@ -14,6 +15,7 @@ public sealed record SqlValidationResult(bool IsAllowed, string Reason, bool IsS
     public static SqlValidationResult Reject(string reason) => new(false, reason);
 }
 
+[RegisterSingleton]
 public sealed partial class SqlGuard
 {
     private const int MaxSqlLength = 20_000;

@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using Observatory.Api.Infrastructure.DependencyInjection;
 
 namespace Observatory.Api.Modules.Identity;
 
+[RegisterSingleton]
 public sealed class AuthRateLimiter(TimeProvider clock)
 {
     private const int PermitLimit = 10;

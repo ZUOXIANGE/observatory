@@ -7,10 +7,12 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.Persistence;
+using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 
 namespace Observatory.Api.Modules.Identity;
 
+[RegisterScoped]
 public sealed class AuthService(
     PlatformDbContext db,
     IPasswordHasher passwordHasher,

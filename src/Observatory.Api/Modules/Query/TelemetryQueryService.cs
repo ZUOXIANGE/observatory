@@ -5,10 +5,12 @@ using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Identity;
+using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Query;
 
+[RegisterScoped]
 public sealed class TelemetryQueryService(
     TenantAccessService tenantAccess,
     TelemetryTemplateCatalog templates,
