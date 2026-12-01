@@ -33,16 +33,16 @@ public sealed class TraceAssembler
             var isOrphan = parentSpanId is not null && !identifiers.Contains(parentSpanId);
 
             return new TraceSpan(
-                StringValue(item, "trace_id") ?? traceId,
+                NullIfWhiteSpace(StringValue(item, "trace_id")) ?? traceId,
                 spanId,
                 parentSpanId,
-                StringValue(item, "span_name") ?? spanId,
-                StringValue(item, "service_name") ?? "unknown",
+                NullIfWhiteSpace(StringValue(item, "span_name")) ?? spanId,
+                NullIfWhiteSpace(StringValue(item, "service_name")) ?? "unknown",
                 NormalizeSpanKind(StringValue(item, "span_kind")),
                 timestamp,
                 durationNano,
                 timestamp.AddTicks(durationNano / 100),
-                StringValue(item, "status_code") ?? "UNSET",
+                NullIfWhiteSpace(StringValue(item, "status_code")) ?? "UNSET",
                 StringValue(item, "status_message"),
                 StringValue(item, "span_attributes"),
                 StringValue(item, "span_events"),

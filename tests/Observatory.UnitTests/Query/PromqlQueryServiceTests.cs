@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Reflection;
 using System.Text;
@@ -50,7 +51,9 @@ public sealed class PromqlQueryServiceTests
                 Encoding.UTF8.GetBytes("query-user:query-password")),
             handler.Authorization);
         Assert.Null(operation.Value!.Rows[0]["value"]);
-        Assert.Equal(1.5, Convert.ToDouble(operation.Value.Rows[1]["value"]));
+        Assert.Equal(1.5, Convert.ToDouble(
+            operation.Value.Rows[1]["value"],
+            CultureInfo.InvariantCulture));
         Assert.Contains("非有限", operation.Value.Notice, StringComparison.Ordinal);
     }
 

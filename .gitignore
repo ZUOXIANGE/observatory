@@ -25,4 +25,5 @@ test-results/
 .tmp-*/
 .screenshots/
 .workbuddy/
+.husky/_/
 

@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 using Observatory.Api.Contracts;
 using Observatory.Api.Modules.Query;
 
-namespace Observatory.Api.Modules.Streams;
+namespace Observatory.Api.Modules.Ingestion;
 
 public sealed partial class GreptimeStreamCatalogDriver(
     HttpClient client,
@@ -170,13 +170,11 @@ public sealed partial class GreptimeStreamCatalogDriver(
             var endpoint = options.Endpoint.TrimEnd('/') +
                            "/v1/sql?db=" +
                            Uri.EscapeDataString(storageDatabase);
-            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
-            {
-                Content = new FormUrlEncodedContent(
-                [
-                    new KeyValuePair<string, string>("sql", sql),
-                ]),
-            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            request.Content = new FormUrlEncodedContent(
+            [
+                new KeyValuePair<string, string>("sql", sql),
+            ]);
             request.Headers.Add(
                 "X-Greptime-Timeout",
                 $"{Math.Max(options.CommandTimeoutSeconds, 1)}s");

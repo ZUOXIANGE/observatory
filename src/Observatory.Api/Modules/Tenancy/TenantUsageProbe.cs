@@ -226,15 +226,13 @@ public sealed partial class GreptimeTenantUsageProbe(
             var endpoint = options.AdminEndpoint.TrimEnd('/') +
                            "/v1/sql?db=" +
                            Uri.EscapeDataString(database);
-            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
-            {
-                Content = new FormUrlEncodedContent(
-                [
-                    new KeyValuePair<string, string>(
-                        "sql",
-                        string.Join(";\n", statements)),
-                ]),
-            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            request.Content = new FormUrlEncodedContent(
+            [
+                new KeyValuePair<string, string>(
+                    "sql",
+                    string.Join(";\n", statements)),
+            ]);
             request.Headers.Add(
                 "X-Greptime-Timeout",
                 $"{Math.Max(options.UsageProbeTimeoutSeconds, 5)}s");

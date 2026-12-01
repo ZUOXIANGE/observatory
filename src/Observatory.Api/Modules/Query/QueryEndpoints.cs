@@ -1,9 +1,9 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Modules.Identity;
-using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Query;

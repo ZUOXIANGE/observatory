@@ -70,10 +70,10 @@ public sealed class NotificationDeliveryWorker(
         }
 
         foreach (var group in dueCandidates.GroupBy(item => new
-                 {
-                     item.GroupKey,
-                     item.ChannelId,
-                 }))
+        {
+            item.GroupKey,
+            item.ChannelId,
+        }))
         {
             var claimed = await db.NotificationDeliveries
                 .Where(item =>

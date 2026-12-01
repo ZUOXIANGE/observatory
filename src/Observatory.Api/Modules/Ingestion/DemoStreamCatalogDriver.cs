@@ -1,6 +1,6 @@
 using Observatory.Api.Contracts;
 
-namespace Observatory.Api.Modules.Streams;
+namespace Observatory.Api.Modules.Ingestion;
 
 public sealed class DemoStreamCatalogDriver : IStreamCatalogDriver
 {

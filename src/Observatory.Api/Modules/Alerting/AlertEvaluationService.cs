@@ -6,9 +6,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
-using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Modules.Query;
 
 namespace Observatory.Api.Modules.Alerting;
@@ -752,10 +752,8 @@ public sealed class AlertEvaluationService(
         {
             try
             {
-                using var message = new HttpRequestMessage(HttpMethod.Post, url)
-                {
-                    Content = new ByteArrayContent(body),
-                };
+                using var message = new HttpRequestMessage(HttpMethod.Post, url);
+                message.Content = new ByteArrayContent(body);
                 message.Content.Headers.ContentType =
                     new System.Net.Http.Headers.MediaTypeHeaderValue("application/json")
                     {
@@ -898,30 +896,27 @@ public sealed class AlertEvaluationService(
             throw new InvalidOperationException("邮件通知渠道没有有效收件人。");
         }
 
-        using var message = new MailMessage
-        {
-            From = new MailAddress(from),
-            Subject = $"[{rule.Severity.ToUpperInvariant()}] {(recovery ? $"{rule.Name} 已恢复" : instance.Summary)}",
-            Body = recovery
-                ? $"<p>告警 <strong>{WebUtility.HtmlEncode(rule.Name)}</strong> 已恢复。</p>"
-                : $"""
-                   <p><strong>{WebUtility.HtmlEncode(rule.Name)}</strong> 已触发。</p>
-                   <p>{WebUtility.HtmlEncode(instance.Summary)}</p>
-                   <p>规则 ID：{rule.Id}</p>
-                   """,
-            IsBodyHtml = true,
-        };
+        using var message = new MailMessage();
+        message.From = new MailAddress(from);
+        message.Subject =
+            $"[{rule.Severity.ToUpperInvariant()}] {(recovery ? $"{rule.Name} 已恢复" : instance.Summary)}";
+        message.Body = recovery
+            ? $"<p>告警 <strong>{WebUtility.HtmlEncode(rule.Name)}</strong> 已恢复。</p>"
+            : $"""
+               <p><strong>{WebUtility.HtmlEncode(rule.Name)}</strong> 已触发。</p>
+               <p>{WebUtility.HtmlEncode(instance.Summary)}</p>
+               <p>规则 ID：{rule.Id}</p>
+               """;
+        message.IsBodyHtml = true;
         foreach (var recipient in recipients)
         {
             message.To.Add(recipient!);
         }
 
-        using var smtp = new SmtpClient(host, port)
-        {
-            EnableSsl = !config.TryGetProperty("enableSsl", out var ssl) ||
-                        ssl.ValueKind != JsonValueKind.False,
-            DeliveryMethod = SmtpDeliveryMethod.Network,
-        };
+        using var smtp = new SmtpClient(host, port);
+        smtp.EnableSsl = !config.TryGetProperty("enableSsl", out var ssl) ||
+                         ssl.ValueKind != JsonValueKind.False;
+        smtp.DeliveryMethod = SmtpDeliveryMethod.Network;
         var username = config.TryGetProperty("username", out var usernameElement)
             ? usernameElement.GetString()
             : null;

@@ -1,8 +1,8 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Observatory.Api.Contracts;
-using Observatory.Api.Modules.Identity;
 using Observatory.Api.Infrastructure.Endpoints;
+using Observatory.Api.Modules.Identity;
 using Observatory.Api.Modules.Query;
 
 namespace Observatory.Api.Modules.TraceView;
@@ -680,7 +680,7 @@ public sealed class TraceEndpoints : IEndpoint
         }
 
         return values
-            .OrderBy(item => item.Key)
+            .OrderBy(item => item.Key, StringComparer.Ordinal)
             .Select(item => new LogAttributeFacet(
                 item.Key,
                 0,
@@ -688,7 +688,7 @@ public sealed class TraceEndpoints : IEndpoint
                 ResolveAttributeType(types.GetValueOrDefault(item.Key)),
                 item.Value
                     .OrderByDescending(value => value.Value)
-                    .ThenBy(value => value.Key)
+                    .ThenBy(value => value.Key, StringComparer.Ordinal)
                     .Take(20)
                     .Select(value => new LogAttributeValue(value.Key, value.Value))
                     .ToList()))

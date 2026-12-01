@@ -1,6 +1,6 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Observatory.Api.Contracts;
@@ -78,12 +78,10 @@ public sealed class AuthenticationFlowTests
         Assert.Equal("admin", before.Data!.UserName);
         Assert.Null(before.Data.DisplayName);
 
-        using var update = new HttpRequestMessage(HttpMethod.Patch, "/api/v1/profile")
-        {
-            Content = JsonContent.Create(new UpdateProfileRequest(
-                "Observatory Admin",
-                "admin@example.com"))
-        };
+        using var update = new HttpRequestMessage(HttpMethod.Patch, "/api/v1/profile");
+        update.Content = JsonContent.Create(new UpdateProfileRequest(
+            "Observatory Admin",
+            "admin@example.com"));
         var updateResponse = await client.SendAsync(
             update,
             TestContext.Current.CancellationToken);

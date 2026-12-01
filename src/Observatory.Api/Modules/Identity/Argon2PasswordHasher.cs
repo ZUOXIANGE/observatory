@@ -32,7 +32,7 @@ public sealed class Argon2PasswordHasher : IPasswordHasher
 
     public bool Verify(string hash, string password)
     {
-        if (string.IsNullOrWhiteSpace(hash) || password is null)
+        if (string.IsNullOrWhiteSpace(hash))
         {
             return false;
         }

@@ -1,14 +1,14 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Identity;
-using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Tenancy;
 
-namespace Observatory.Api.Modules.Streams;
+namespace Observatory.Api.Modules.Ingestion;
 
 public sealed class StreamEndpoints : IEndpoint
 {

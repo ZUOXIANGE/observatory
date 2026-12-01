@@ -77,7 +77,7 @@ public static class LogAttributeFilterParser
             }
 
             var values = item.Values?
-                .Select(value => value?.Trim() ?? "")
+                .Select(value => value.Trim())
                 .Where(value => value.Length > 0)
                 .Distinct(StringComparer.Ordinal)
                 .ToList() ?? [];

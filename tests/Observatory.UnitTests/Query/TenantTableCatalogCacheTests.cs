@@ -1,6 +1,6 @@
 using Observatory.Api.Contracts;
+using Observatory.Api.Modules.Ingestion;
 using Observatory.Api.Modules.Query;
-using Observatory.Api.Modules.Streams;
 
 namespace Observatory.UnitTests.Query;
 

@@ -2,11 +2,11 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Ingestion;
-using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Modules.Query;
 
 namespace Observatory.Api.Modules.Tenancy;

@@ -4,8 +4,8 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Observatory.Api.Contracts;
-using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Endpoints;
+using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Modules.Identity;
 
 namespace Observatory.Api.Modules.Ingestion;

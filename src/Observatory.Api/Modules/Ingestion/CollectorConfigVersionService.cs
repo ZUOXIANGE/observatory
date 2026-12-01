@@ -3,10 +3,10 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
-using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Modules.Audit;
 
 namespace Observatory.Api.Modules.Ingestion;

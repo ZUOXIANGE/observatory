@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -8,7 +7,8 @@ var tenantId = args.Length > 1
     ? args[1]
     : "10000000-0000-0000-0000-000000000001";
 
-using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+using var http = new HttpClient();
+http.Timeout = TimeSpan.FromSeconds(10);
 var jsonOptions = new JsonSerializerOptions
 {
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -73,7 +73,7 @@ var traces = new
                 new
                 {
                     scope = new { name = "observatory.demo", version = "0.1.0" },
-                    spans = new object[]
+                    spans = new[]
                     {
                         Span(
                             traceId,

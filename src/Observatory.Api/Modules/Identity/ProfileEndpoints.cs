@@ -236,7 +236,7 @@ public sealed class ProfileEndpoints : IEndpoint
                 var sources = group
                     .Select(item => item.ViaGroup ? "用户组" : "直接授权")
                     .Distinct()
-                    .OrderBy(item => item)
+                    .OrderBy(item => item, StringComparer.Ordinal)
                     .ToArray();
                 return new UserTenantMembershipResponse(
                     group.Key.TenantId,
@@ -244,7 +244,7 @@ public sealed class ProfileEndpoints : IEndpoint
                     role,
                     string.Join(" / ", sources));
             })
-            .OrderBy(item => item.TenantName)
+            .OrderBy(item => item.TenantName, StringComparer.Ordinal)
             .ToArray();
 
         return new UserProfileResponse(

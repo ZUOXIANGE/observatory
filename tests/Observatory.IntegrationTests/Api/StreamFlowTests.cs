@@ -6,7 +6,7 @@ using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Identity;
-using Observatory.Api.Modules.Streams;
+using Observatory.Api.Modules.Ingestion;
 
 namespace Observatory.IntegrationTests.Api;
 

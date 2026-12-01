@@ -1,3 +1,4 @@
+using System.Globalization;
 using Observatory.Api.Modules.Identity;
 
 namespace Observatory.UnitTests.Identity;
@@ -7,7 +8,7 @@ public sealed class AuthRateLimiterTests
     [Fact]
     public void Partitions_login_attempts_by_normalized_user_name()
     {
-        var clock = new ManualTimeProvider(DateTimeOffset.Parse("2026-11-30T00:00:00Z"));
+        var clock = new ManualTimeProvider(DateTimeOffset.Parse("2026-11-30T00:00:00Z", CultureInfo.InvariantCulture));
         var limiter = new AuthRateLimiter(clock);
 
         for (var index = 0; index < 10; index++)
@@ -28,7 +29,7 @@ public sealed class AuthRateLimiterTests
     [Fact]
     public void Allows_attempts_again_in_the_next_window()
     {
-        var clock = new ManualTimeProvider(DateTimeOffset.Parse("2026-11-30T00:00:00Z"));
+        var clock = new ManualTimeProvider(DateTimeOffset.Parse("2026-11-30T00:00:00Z", CultureInfo.InvariantCulture));
         var limiter = new AuthRateLimiter(clock);
         for (var index = 0; index < 10; index++)
         {
@@ -44,7 +45,7 @@ public sealed class AuthRateLimiterTests
     [Fact]
     public void Different_users_do_not_share_an_upstream_ip_partition()
     {
-        var clock = new ManualTimeProvider(DateTimeOffset.Parse("2026-11-30T00:00:00Z"));
+        var clock = new ManualTimeProvider(DateTimeOffset.Parse("2026-11-30T00:00:00Z", CultureInfo.InvariantCulture));
         var limiter = new AuthRateLimiter(clock);
 
         for (var index = 0; index < 25; index++)
@@ -55,10 +56,14 @@ public sealed class AuthRateLimiterTests
         }
     }
 
-    private sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
+    private sealed class ManualTimeProvider : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => now;
+        private DateTimeOffset _now;
 
-        public void Advance(TimeSpan duration) => now += duration;
+        public ManualTimeProvider(DateTimeOffset now) => _now = now;
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan duration) => _now += duration;
     }
 }

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://alirezanet.github.io/Husky.Net/schema.json",
+  "tasks": [
+    {
+      "name": "dotnet-format",
+      "group": "pre-commit",
+      "command": "dotnet",
+      "args": ["format", "--include", "${staged}", "--no-restore"],
+      "include": ["**/*.cs"],
+      "output": "always"
+    }
+  ]
+}

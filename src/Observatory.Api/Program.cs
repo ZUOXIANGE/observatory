@@ -1,5 +1,5 @@
-using System.Text;
 using System.Net;
+using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -8,17 +8,16 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
-using Observatory.Api.Contracts;
-using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Alerting;
+using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Identity;
 using Observatory.Api.Modules.Ingestion;
 using Observatory.Api.Modules.Query;
-using Observatory.Api.Modules.Streams;
 using Observatory.Api.Modules.Tenancy;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -98,7 +97,7 @@ builder.Services.AddPlatformObservability(
     builder.Environment.EnvironmentName);
 builder.Services.AddHttpClient("alert-notifications");
 builder.Services.AddHttpClient("platform-readiness");
-builder.Services.AddSingleton<IOptions<AuthOptions>>(Options.Create(authOptions));
+builder.Services.AddSingleton(Options.Create(authOptions));
 builder.Services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
 builder.Services.AddSingleton(serviceProvider =>
     serviceProvider.GetRequiredService<IOptions<AuditOptions>>().Value);

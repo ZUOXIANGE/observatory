@@ -4,11 +4,11 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Identity;
-using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Access;
@@ -158,7 +158,9 @@ public sealed partial class AccessEndpoints : IEndpoint
             .GroupBy(item => item.UserId)
             .ToDictionary(
                 group => group.Key,
-                group => group.Select(item => item.Name).OrderBy(name => name).ToList());
+                group => group.Select(item => item.Name)
+                    .OrderBy(name => name, StringComparer.Ordinal)
+                    .ToList());
         var roles = bindings
             .GroupBy(item => item.UserId)
             .ToDictionary(

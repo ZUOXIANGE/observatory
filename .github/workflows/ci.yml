@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  HUSKY: 0
+
 jobs:
   backend:
     name: Backend
@@ -18,6 +21,8 @@ jobs:
         with:
           dotnet-version: 10.0.404
       - run: dotnet restore Observatory.slnx
+      - name: Verify formatting
+        run: dotnet format Observatory.slnx --no-restore --verify-no-changes
       - run: dotnet build Observatory.slnx --no-restore
       - run: dotnet test Observatory.slnx --no-build
 

@@ -70,7 +70,7 @@ public static class DatabaseBootstrap
 
             db.Users.Add(admin);
             db.Tenants.AddRange(demoTenant, platformTenant);
-            db.Dashboards.Add(new Infrastructure.Persistence.Entities.Dashboard
+            db.Dashboards.Add(new Dashboard
             {
                 Id = Guid.NewGuid(),
                 TenantId = demoTenant.Id,
@@ -82,7 +82,7 @@ public static class DatabaseBootstrap
                 CreatedAt = now,
                 UpdatedAt = now,
             });
-            db.AlertRules.Add(new Infrastructure.Persistence.Entities.AlertRule
+            db.AlertRules.Add(new AlertRule
             {
                 Id = Guid.NewGuid(),
                 TenantId = demoTenant.Id,

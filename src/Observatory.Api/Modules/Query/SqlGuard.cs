@@ -1,9 +1,9 @@
-using SqlParser;
-using SqlParser.Ast;
-using SqlParser.Dialects;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Observatory.Api.Infrastructure.DependencyInjection;
+using SqlParser;
+using SqlParser.Ast;
+using SqlParser.Dialects;
 
 namespace Observatory.Api.Modules.Query;
 

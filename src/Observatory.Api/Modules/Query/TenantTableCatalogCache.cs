@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.DependencyInjection;
-using Observatory.Api.Modules.Streams;
+using Observatory.Api.Modules.Ingestion;
 
 namespace Observatory.Api.Modules.Query;
 

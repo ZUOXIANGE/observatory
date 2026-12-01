@@ -2,9 +2,9 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
-using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Audit;
 
 namespace Observatory.Api.Modules.Query;

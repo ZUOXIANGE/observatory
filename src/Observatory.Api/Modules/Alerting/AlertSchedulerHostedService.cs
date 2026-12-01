@@ -1,6 +1,6 @@
+using Microsoft.Extensions.Options;
 using Quartz;
 using Quartz.Impl;
-using Microsoft.Extensions.Options;
 
 namespace Observatory.Api.Modules.Alerting;
 

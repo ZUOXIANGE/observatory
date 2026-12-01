@@ -2,12 +2,12 @@ using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.Endpoints;
+using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
-using Observatory.Api.Infrastructure.Observability;
-using Observatory.Api.Modules.Identity;
 using Observatory.Api.Modules.Audit;
-using Observatory.Api.Infrastructure.Endpoints;
+using Observatory.Api.Modules.Identity;
 using Observatory.Api.Modules.Ingestion;
 
 namespace Observatory.Api.Modules.Tenancy;
@@ -86,7 +86,8 @@ public sealed partial class TenantEndpoints : IEndpoint
         var query = db.Tenants.AsNoTracking().Where(item => item.IsActive);
         if (!user.IsPlatformAdmin)
         {
-            query = query.Where(item => user.TenantIds.Contains(item.Id));
+            var tenantIds = user.TenantIds.ToArray();
+            query = query.Where(item => tenantIds.Contains(item.Id));
         }
 
         var tenants = await query

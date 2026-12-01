@@ -1,0 +1,79 @@
+# 代码风格与格式的唯一事实来源。
+# 只放能被工具校验的规则；架构/业务约定不放这里。
+# root = true 阻止向上继承用户级或系统级配置。
+root = true
+
+[*]
+# 仓库文件均无 BOM，仓库内规范化行尾为 LF（git core.autocrlf 负责检出转换）
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# 结构化文本与前端源码统一 2 空格，减少无意义的格式 diff
+[*.{json,jsonc,yml,yaml,xml,csproj,props,targets,slnx,config}]
+indent_size = 2
+
+[*.{js,jsx,mjs,cjs,ts,tsx,css,scss,less,html}]
+indent_size = 2
+
+# Markdown 的硬换行（行尾双空格）有语义，不能裁剪
+[*.md]
+trim_trailing_whitespace = false
+
+# ---------------------------------------------------------------- C#
+[*.cs]
+
+# ---- 命名空间与 using ----
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_using_directive_placement = outside_namespace:warning
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+
+# ---- 语法偏好（团队一致优先于个人喜好）----
+csharp_prefer_braces = true:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_prefer_simple_using_statement = true:suggestion
+csharp_style_expression_bodied_methods = when_on_single_line:suggestion
+csharp_style_expression_bodied_properties = when_on_single_line:suggestion
+csharp_style_prefer_primary_constructors = true:suggestion
+
+# ---- 不写 this.（空值引用类型与静态成员除外）----
+dotnet_style_qualification_for_field = false:warning
+dotnet_style_qualification_for_property = false:warning
+dotnet_style_qualification_for_method = false:warning
+dotnet_style_qualification_for_event = false:warning
+
+# ---- 现代语法 ----
+csharp_style_prefer_pattern_matching = true:suggestion
+csharp_style_prefer_not_pattern = true:suggestion
+csharp_style_prefer_extended_property_pattern = true:suggestion
+dotnet_style_prefer_conditional_expression_over_assignment = true:suggestion
+
+# ---- 关键分析器（其余保持 SDK 默认，不逐条抄写）----
+dotnet_diagnostic.IDE0005.severity = warning    # 多余的 using
+dotnet_diagnostic.CA2007.severity = none        # ASP.NET Core 无同步上下文，无需 ConfigureAwait
+dotnet_diagnostic.CA1062.severity = none        # 参数空检查已由 nullable 承担
+dotnet_diagnostic.CA1002.severity = none        # 泛型集合类型（EF 实体导航属性常用）
+dotnet_diagnostic.CA1848.severity = silent      # 高频日志建议源生成 LoggerMessage（暂不强制）
+
+# ---- 测试项目放宽 ----
+[tests/**/*.cs]
+dotnet_diagnostic.CA1707.severity = none        # 允许下划线命名：Method_Should_Do
+dotnet_diagnostic.CA1861.severity = none        # 常量数组
+dotnet_diagnostic.CA1305.severity = none        # IFormatProvider
+dotnet_diagnostic.CA5394.severity = none        # 弱随机数（测试造数据）
+dotnet_diagnostic.IDE0005.severity = suggestion
+
+# ---- EF Core 迁移与生成代码不参与风格检查 ----
+[**/Migrations/*.cs]
+generated_code = true
+
+[**/*.Designer.cs]
+generated_code = true
+
+[**/*.g.cs]
+generated_code = true

@@ -37,13 +37,11 @@ public sealed class GreptimeHttpTelemetryQueryDriver(
             var endpoint = options.Endpoint.TrimEnd('/') +
                            "/v1/sql?db=" +
                            Uri.EscapeDataString(storageDatabase);
-            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
-            {
-                Content = new FormUrlEncodedContent(
-                [
-                    new KeyValuePair<string, string>("sql", renderedSql),
-                ]),
-            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            request.Content = new FormUrlEncodedContent(
+            [
+                new KeyValuePair<string, string>("sql", renderedSql),
+            ]);
             request.Headers.Add(
                 "X-Greptime-Timeout",
                 $"{Math.Max(options.CommandTimeoutSeconds, 1)}s");

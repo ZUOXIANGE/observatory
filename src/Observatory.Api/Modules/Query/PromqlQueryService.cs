@@ -1,11 +1,9 @@
 using System.Globalization;
-using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.Observability;
-using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Identity;
 using Observatory.Api.Modules.Tenancy;

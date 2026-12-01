@@ -2,11 +2,10 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Infrastructure.Persistence;
-using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Identity;
 using Observatory.Api.Modules.Query;
-using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Alerting;

@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Observatory.Api.Infrastructure.Persistence;
-using Observatory.Api.Modules.Identity;
 
 namespace Observatory.IntegrationTests.Api;
 

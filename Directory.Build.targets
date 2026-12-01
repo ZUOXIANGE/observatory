@@ -1,0 +1,18 @@
+<Project>
+
+  <PropertyGroup>
+    <HuskyRoot Condition="'$(HuskyRoot)' == ''">$(MSBuildThisFileDirectory)</HuskyRoot>
+  </PropertyGroup>
+
+  <!-- restore 后自动安装 Git 钩子；CI 设置 HUSKY=0 跳过 -->
+  <Target Name="Husky" AfterTargets="Restore" Condition="'$(HUSKY)' != 0">
+    <Exec Command="dotnet tool restore"
+          StandardOutputImportance="Low"
+          StandardErrorImportance="High" />
+    <Exec Command="dotnet husky install"
+          WorkingDirectory="$(HuskyRoot)"
+          StandardOutputImportance="Low"
+          StandardErrorImportance="High" />
+  </Target>
+
+</Project>

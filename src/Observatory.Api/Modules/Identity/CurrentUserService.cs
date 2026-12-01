@@ -53,7 +53,7 @@ public sealed class CurrentUserService(PlatformDbContext db, TimeProvider clock)
             .ToListAsync(cancellationToken);
         var combinedRoles = bindings
             .Select(item => new { item.TenantId, item.Role })
-            .Concat(groupRoles.Select(item => new { item.TenantId, Role = item.Role }))
+            .Concat(groupRoles.Select(item => new { item.TenantId, item.Role }))
             .ToList();
         var tenantIds = combinedRoles.Select(item => item.TenantId).ToHashSet();
         var roles = combinedRoles

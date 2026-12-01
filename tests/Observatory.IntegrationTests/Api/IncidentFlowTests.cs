@@ -199,10 +199,8 @@ public sealed class IncidentFlowTests
         string path,
         object payload)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Patch, path)
-        {
-            Content = JsonContent.Create(payload)
-        };
+        using var request = new HttpRequestMessage(HttpMethod.Patch, path);
+        request.Content = JsonContent.Create(payload);
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         var body = await response.Content.ReadFromJsonAsync<ApiEnvelope<T>>(
             TestContext.Current.CancellationToken);

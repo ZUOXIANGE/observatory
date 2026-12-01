@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 
 namespace Observatory.Api.Modules.Query;
@@ -72,10 +71,15 @@ public static class LogCursorCodec
                 normalized.Length + (4 - normalized.Length % 4) % 4,
                 '=');
             var payload = Convert.FromBase64String(normalized);
-            cursor = JsonSerializer.Deserialize<LogCursor>(payload)!;
-            return cursor is not null &&
-                   cursor.SortBy is "timestamp" or "service_name" or "severity_text" &&
-                   cursor.SortDirection is "ASC" or "DESC";
+            var decoded = JsonSerializer.Deserialize<LogCursor>(payload);
+            if (decoded is null)
+            {
+                return false;
+            }
+
+            cursor = decoded;
+            return decoded.SortBy is "timestamp" or "service_name" or "severity_text" &&
+                   decoded.SortDirection is "ASC" or "DESC";
         }
         catch (Exception exception) when (
             exception is FormatException or JsonException or NotSupportedException)

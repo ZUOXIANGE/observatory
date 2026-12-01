@@ -1,6 +1,5 @@
-using Microsoft.EntityFrameworkCore;
-using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.DependencyInjection;
+using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Modules.Query;
 
 namespace Observatory.Api.Infrastructure.Observability;

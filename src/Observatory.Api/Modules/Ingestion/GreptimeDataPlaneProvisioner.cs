@@ -196,13 +196,11 @@ public sealed partial class GreptimeDataPlaneProvisioner(
             var endpoint = options.AdminEndpoint.TrimEnd('/') +
                            "/v1/sql?db=" +
                            Uri.EscapeDataString(database);
-            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
-            {
-                Content = new FormUrlEncodedContent(
-                [
-                    new KeyValuePair<string, string>("sql", sql),
-                ]),
-            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            request.Content = new FormUrlEncodedContent(
+            [
+                new KeyValuePair<string, string>("sql", sql),
+            ]);
             request.Headers.Add(
                 "X-Greptime-Timeout",
                 $"{Math.Max(options.CommandTimeoutSeconds, 1)}s");

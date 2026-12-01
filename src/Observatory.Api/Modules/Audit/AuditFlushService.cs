@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Observability;
+using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 
 namespace Observatory.Api.Modules.Audit;
@@ -34,24 +34,24 @@ public sealed class AuditFlushService(
                 var existing = (await db.AuditLogs
                     .Where(item => eventIds.Contains(item.EventId))
                     .Select(item => item.EventId)
-                    .ToListAsync<Guid>(stoppingToken))
+                    .ToListAsync(stoppingToken))
                     .ToHashSet();
                 db.AuditLogs.AddRange(batch
                     .Where(item => !existing.Contains(item.Entry.EventId))
                     .Select(item => new AuditLog
-                {
-                    EventId = item.Entry.EventId,
-                    UserId = item.Entry.UserId,
-                    TenantId = item.Entry.TenantId,
-                    Action = item.Entry.Action,
-                    ResourceType = item.Entry.ResourceType,
-                    Outcome = item.Entry.Outcome,
-                    DetailJson = item.Entry.Detail is null
+                    {
+                        EventId = item.Entry.EventId,
+                        UserId = item.Entry.UserId,
+                        TenantId = item.Entry.TenantId,
+                        Action = item.Entry.Action,
+                        ResourceType = item.Entry.ResourceType,
+                        Outcome = item.Entry.Outcome,
+                        DetailJson = item.Entry.Detail is null
                         ? null
                         : System.Text.Json.JsonSerializer.Serialize(
                             new { detail = item.Entry.Detail }),
-                    CreatedAt = item.Entry.CreatedAt,
-                }));
+                        CreatedAt = item.Entry.CreatedAt,
+                    }));
                 await db.SaveChangesAsync(stoppingToken);
                 buffer.Acknowledge(batch);
             }

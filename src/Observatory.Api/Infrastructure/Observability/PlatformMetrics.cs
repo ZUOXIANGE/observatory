@@ -149,8 +149,9 @@ public sealed class PlatformMetrics
         lock (_lock)
         {
             text.AppendLine("# TYPE observatory_query_total counter");
-            foreach (var item in _queries.OrderBy(item => item.Key.Kind)
-                         .ThenBy(item => item.Key.Outcome))
+            foreach (var item in _queries
+                         .OrderBy(item => item.Key.Kind, StringComparer.Ordinal)
+                         .ThenBy(item => item.Key.Outcome, StringComparer.Ordinal))
             {
                 text.Append("observatory_query_total{kind=\"")
                     .Append(Escape(item.Key.Kind))
@@ -161,8 +162,9 @@ public sealed class PlatformMetrics
             }
 
             text.AppendLine("# TYPE observatory_query_duration_seconds summary");
-            foreach (var item in _querySeconds.OrderBy(item => item.Key.Kind)
-                         .ThenBy(item => item.Key.Outcome))
+            foreach (var item in _querySeconds
+                         .OrderBy(item => item.Key.Kind, StringComparer.Ordinal)
+                         .ThenBy(item => item.Key.Outcome, StringComparer.Ordinal))
             {
                 var labels =
                     $"kind=\"{Escape(item.Key.Kind)}\",outcome=\"{Escape(item.Key.Outcome)}\"";
@@ -213,7 +215,7 @@ public sealed class PlatformMetrics
         IReadOnlyDictionary<string, long> values)
     {
         text.Append("# TYPE ").Append(name).AppendLine(" counter");
-        foreach (var item in values.OrderBy(item => item.Key))
+        foreach (var item in values.OrderBy(item => item.Key, StringComparer.Ordinal))
         {
             text.Append(name)
                 .Append("{outcome=\"")
