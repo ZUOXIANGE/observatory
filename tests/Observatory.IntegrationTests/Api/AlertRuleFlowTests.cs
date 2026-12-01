@@ -191,7 +191,7 @@ public sealed class AlertRuleFlowTests
     }
 
     [Fact]
-    public async Task Email_notification_channel_redacts_smtp_credentials()
+    public async Task Email_notification_channel_returns_smtp_configuration()
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
@@ -220,8 +220,8 @@ public sealed class AlertRuleFlowTests
             .ReadFromJsonAsync<ApiEnvelope<NotificationChannelSummary>>(
                 TestContext.Current.CancellationToken);
         Assert.Equal(BusinessCodes.Ok, createdBody!.Code);
-        Assert.DoesNotContain("super-secret", createdBody.Data!.ConfigJson);
-        Assert.DoesNotContain("smtp-user", createdBody.Data.ConfigJson);
+        Assert.Contains("super-secret", createdBody.Data!.ConfigJson);
+        Assert.Contains("smtp-user", createdBody.Data.ConfigJson);
 
         var disabled = await client.PatchAsync(
             $"/api/v1/alerts/channels/{createdBody.Data.Id}/enabled?tenantId={tenantId}&enabled=false",
@@ -235,12 +235,12 @@ public sealed class AlertRuleFlowTests
             $"/api/v1/alerts/channels?tenantId={tenantId}",
             TestContext.Current.CancellationToken);
         Assert.Equal(BusinessCodes.Ok, list!.Code);
-        Assert.DoesNotContain("super-secret", list.Data![0].ConfigJson);
+        Assert.Contains("super-secret", list.Data![0].ConfigJson);
         Assert.False(list.Data[0].Enabled);
     }
 
     [Fact]
-    public async Task Webhook_channel_redacts_signing_secrets()
+    public async Task Webhook_channel_returns_signing_secrets()
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
@@ -257,9 +257,7 @@ public sealed class AlertRuleFlowTests
                 {
                   "url": "https://example.com/alerts",
                   "signingSecret": "hmac-secret",
-                  "secret": "robot-secret",
-                  "retryCount": 3,
-                  "timeoutSeconds": 10
+                  "secret": "robot-secret"
                 }
                 """),
             TestContext.Current.CancellationToken);
@@ -267,9 +265,8 @@ public sealed class AlertRuleFlowTests
             TestContext.Current.CancellationToken);
 
         Assert.Equal(BusinessCodes.Ok, body!.Code);
-        Assert.DoesNotContain("hmac-secret", body.Data!.ConfigJson);
-        Assert.DoesNotContain("robot-secret", body.Data.ConfigJson);
-        Assert.Contains("retryCount", body.Data.ConfigJson);
+        Assert.Contains("hmac-secret", body.Data!.ConfigJson);
+        Assert.Contains("robot-secret", body.Data.ConfigJson);
     }
 
     [Fact]
@@ -286,7 +283,7 @@ public sealed class AlertRuleFlowTests
                 tenantId,
                 "Outbox webhook",
                 "webhook",
-                """{"url":"https://example.invalid/alerts","retryCount":0}"""),
+                """{"url":"https://example.invalid/alerts"}"""),
             TestContext.Current.CancellationToken);
         var channel = await channelResponse.Content
             .ReadFromJsonAsync<ApiEnvelope<NotificationChannelSummary>>(
@@ -347,7 +344,7 @@ public sealed class AlertRuleFlowTests
                 tenantId,
                 "Disabled webhook",
                 "webhook",
-                """{"url":"https://example.invalid/alerts","retryCount":0}"""),
+                """{"url":"https://example.invalid/alerts"}"""),
             TestContext.Current.CancellationToken);
         var channel = await created.Content
             .ReadFromJsonAsync<ApiEnvelope<NotificationChannelSummary>>(
@@ -367,6 +364,89 @@ public sealed class AlertRuleFlowTests
 
         Assert.Equal(BusinessCodes.InvalidRequest, body!.Code);
         Assert.Contains("已停用", body.Msg);
+    }
+
+    [Fact]
+    public async Task Channel_detail_and_update_preserve_secrets()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var tenantId = await SeedAsync(factory);
+        await AuthenticateAsync(client);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/v1/alerts/channels",
+            new CreateNotificationChannelRequest(
+                tenantId,
+                "Editable webhook",
+                "webhook",
+                """{"url":"https://example.com/alerts","signingSecret":"hmac-secret"}"""),
+            TestContext.Current.CancellationToken);
+        var channel = await created.Content
+            .ReadFromJsonAsync<ApiEnvelope<NotificationChannelSummary>>(
+                TestContext.Current.CancellationToken);
+        Assert.Equal(BusinessCodes.Ok, channel!.Code);
+
+        var detail = await client.GetFromJsonAsync<ApiEnvelope<NotificationChannelSummary>>(
+            $"/api/v1/alerts/channels/{channel.Data!.Id}?tenantId={tenantId}",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(BusinessCodes.Ok, detail!.Code);
+        Assert.Contains("hmac-secret", detail.Data!.ConfigJson);
+
+        var updated = await client.PutAsJsonAsync(
+            $"/api/v1/alerts/channels/{channel.Data.Id}",
+            new UpdateNotificationChannelRequest(
+                tenantId,
+                "Renamed webhook",
+                "webhook",
+                """{"url":"https://example.com/renamed","signingSecret":""}"""),
+            TestContext.Current.CancellationToken);
+        var updatedBody = await updated.Content
+            .ReadFromJsonAsync<ApiEnvelope<NotificationChannelSummary>>(
+                TestContext.Current.CancellationToken);
+        Assert.Equal(BusinessCodes.Ok, updatedBody!.Code);
+        Assert.Equal("Renamed webhook", updatedBody.Data!.Name);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var stored = await db.NotificationChannels.SingleAsync(
+            item => item.Id == channel.Data.Id,
+            TestContext.Current.CancellationToken);
+        Assert.Equal("Renamed webhook", stored.Name);
+        Assert.Contains("https://example.com/renamed", stored.ConfigJson);
+        Assert.Contains("hmac-secret", stored.ConfigJson);
+    }
+
+    [Fact]
+    public async Task Test_endpoint_rejects_overlong_custom_message()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var tenantId = await SeedAsync(factory);
+        await AuthenticateAsync(client);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/v1/alerts/channels",
+            new CreateNotificationChannelRequest(
+                tenantId,
+                "Message length webhook",
+                "webhook",
+                """{"url":"https://example.invalid/alerts"}"""),
+            TestContext.Current.CancellationToken);
+        var channel = await created.Content
+            .ReadFromJsonAsync<ApiEnvelope<NotificationChannelSummary>>(
+                TestContext.Current.CancellationToken);
+        Assert.Equal(BusinessCodes.Ok, channel!.Code);
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/v1/alerts/channels/{channel.Data!.Id}/test?tenantId={tenantId}",
+            new TestNotificationChannelRequest(new string('a', 501)),
+            TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<ApiEnvelope<object>>(
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(BusinessCodes.InvalidRequest, body!.Code);
+        Assert.Contains("500", body.Msg);
     }
 
     private static async Task<Guid> SeedAsync(ApiWebApplicationFactory factory)

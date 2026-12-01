@@ -644,6 +644,7 @@ public sealed class AlertEvaluationService(
     public async Task SendTestAsync(
         NotificationChannel channel,
         Guid tenantId,
+        string? message,
         CancellationToken cancellationToken)
     {
         if (!channel.Enabled)
@@ -671,7 +672,9 @@ public sealed class AlertEvaluationService(
             RuleId = rule.Id,
             Status = "test",
             Value = 0,
-            Summary = $"{channel.Name} 测试消息：通知渠道连通性正常。",
+            Summary = string.IsNullOrWhiteSpace(message)
+                ? $"{channel.Name} 测试消息：通知渠道连通性正常。"
+                : message,
             StartedAt = now,
             UpdatedAt = now,
         };

@@ -31,6 +31,7 @@ import {
 import {
   BellPlus,
   BellRing,
+  Eye,
   FlaskConical,
   History,
   Pencil,
@@ -141,11 +142,11 @@ export function AlertsPage() {
   const [deliveries, setDeliveries] = useState<NotificationDelivery[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [testingChannelId, setTestingChannelId] = useState<string | null>(null);
   const [ruleDialog, setRuleDialog] = useState(false);
   const [editingRule, setEditingRule] = useState<AlertRule | null>(null);
   const [channelDialog, setChannelDialog] = useState(false);
+  const [editingChannel, setEditingChannel] = useState<NotificationChannel | null>(null);
+  const [detailChannel, setDetailChannel] = useState<NotificationChannel | null>(null);
   const [silenceDialog, setSilenceDialog] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -262,23 +263,31 @@ export function AlertsPage() {
     }
   };
 
-  const testChannel = async (channel: NotificationChannel) => {
+  const loadChannelDetail = async (channel: NotificationChannel) => {
     if (!activeTenant) {
-      return;
+      return null;
     }
-    setTestingChannelId(channel.id);
+    return request<NotificationChannel>(
+      `/api/v1/alerts/channels/${channel.id}?tenantId=${activeTenant.id}`,
+    );
+  };
+
+  const openChannelDetail = async (channel: NotificationChannel) => {
     setError("");
-    setNotice("");
     try {
-      await request<{ channelId: string }>(
-        `/api/v1/alerts/channels/${channel.id}/test?tenantId=${activeTenant.id}`,
-        { method: "POST" },
-      );
-      setNotice(`测试消息已发送至「${channel.name}」，请检查渠道是否收到。`);
+      setDetailChannel(await loadChannelDetail(channel));
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : "测试消息发送失败。");
-    } finally {
-      setTestingChannelId(null);
+      setError(exception instanceof Error ? exception.message : "通知渠道详情加载失败。");
+    }
+  };
+
+  const editChannel = async (channel: NotificationChannel) => {
+    setError("");
+    try {
+      setEditingChannel(await loadChannelDetail(channel));
+      setChannelDialog(true);
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "通知渠道详情加载失败。");
     }
   };
 
@@ -330,11 +339,6 @@ export function AlertsPage() {
       />
 
       {error && <ErrorState message={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
-      {notice && (
-        <Alert severity="success" onClose={() => setNotice("")}>
-          {notice}
-        </Alert>
-      )}
       {loading && rules.length === 0 && <LoadingState label="正在加载告警" />}
 
       <Paper variant="outlined" sx={{ overflow: "hidden" }}>
@@ -376,11 +380,14 @@ export function AlertsPage() {
           <ChannelsWorkspace
             channels={channels}
             deliveries={deliveries}
-            testingChannelId={testingChannelId}
-            onCreate={() => setChannelDialog(true)}
+            onCreate={() => {
+              setEditingChannel(null);
+              setChannelDialog(true);
+            }}
             onDelete={(channel) => void deleteChannel(channel)}
             onToggle={(channel) => void toggleChannel(channel)}
-            onTest={(channel) => void testChannel(channel)}
+            onDetail={(channel) => void openChannelDetail(channel)}
+            onEdit={(channel) => void editChannel(channel)}
           />
         )}
         {tab === 3 && (
@@ -406,14 +413,20 @@ export function AlertsPage() {
           setRefreshKey((value) => value + 1);
         }}
       />
-      <CreateChannelDialog
+      <ChannelFormDialog
         open={channelDialog}
-        onClose={() => setChannelDialog(false)}
-        onCreated={() => {
+        channel={editingChannel}
+        onClose={() => {
           setChannelDialog(false);
+          setEditingChannel(null);
+        }}
+        onSaved={() => {
+          setChannelDialog(false);
+          setEditingChannel(null);
           setRefreshKey((value) => value + 1);
         }}
       />
+      <ChannelDetailDialog channel={detailChannel} onClose={() => setDetailChannel(null)} />
       <CreateSilenceDialog
         open={silenceDialog}
         rules={rules}
@@ -600,19 +613,19 @@ function HistoryTable({ rows }: { rows: AlertInstance[] }) {
 function ChannelsWorkspace({
   channels,
   deliveries,
-  testingChannelId,
   onCreate,
   onDelete,
   onToggle,
-  onTest,
+  onDetail,
+  onEdit,
 }: {
   channels: NotificationChannel[];
   deliveries: NotificationDelivery[];
-  testingChannelId: string | null;
   onCreate: () => void;
   onDelete: (channel: NotificationChannel) => void;
   onToggle: (channel: NotificationChannel) => void;
-  onTest: (channel: NotificationChannel) => void;
+  onDetail: (channel: NotificationChannel) => void;
+  onEdit: (channel: NotificationChannel) => void;
 }) {
   return (
     <>
@@ -668,17 +681,23 @@ function ChannelsWorkspace({
                   </TableCell>
                   <TableCell>{formatTimestamp(channel.createdAt)}</TableCell>
                   <TableCell align="right">
-                    <Tooltip title="发送测试消息">
-                      <span>
-                        <IconButton
-                          size="small"
-                          aria-label="发送测试消息"
-                          disabled={!channel.enabled || testingChannelId === channel.id}
-                          onClick={() => onTest(channel)}
-                        >
-                          <FlaskConical size={16} />
-                        </IconButton>
-                      </span>
+                    <Tooltip title="查看详情">
+                      <IconButton
+                        size="small"
+                        aria-label="查看通知渠道详情"
+                        onClick={() => onDetail(channel)}
+                      >
+                        <Eye size={16} />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title="编辑渠道">
+                      <IconButton
+                        size="small"
+                        aria-label="编辑通知渠道"
+                        onClick={() => onEdit(channel)}
+                      >
+                        <Pencil size={16} />
+                      </IconButton>
                     </Tooltip>
                     <IconButton
                       size="small"
@@ -1115,14 +1134,16 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
   );
 }
 
-function CreateChannelDialog({
+function ChannelFormDialog({
   open,
+  channel,
   onClose,
-  onCreated,
+  onSaved,
 }: {
   open: boolean;
+  channel: NotificationChannel | null;
   onClose: () => void;
-  onCreated: () => void;
+  onSaved: () => void;
 }) {
   const { activeTenant, request } = useAuth();
   const [name, setName] = useState("");
@@ -1140,6 +1161,34 @@ function CreateChannelDialog({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    let config: Record<string, unknown> = {};
+    if (channel) {
+      try {
+        config = JSON.parse(channel.configJson) as Record<string, unknown>;
+      } catch {
+        config = {};
+      }
+    }
+    setError("");
+    setSaving(false);
+    setName(channel?.name ?? "");
+    setType(channel?.type ?? "webhook");
+    setUrl(typeof config.url === "string" ? config.url : "");
+    setHost(typeof config.host === "string" ? config.host : "");
+    setPort(typeof config.port === "number" ? String(config.port) : "587");
+    setFrom(typeof config.from === "string" ? config.from : "");
+    setTo(Array.isArray(config.to) ? config.to.join(", ") : "");
+    setUsername(typeof config.username === "string" ? config.username : "");
+    setPassword(typeof config.password === "string" ? config.password : "");
+    setSecret(typeof config.secret === "string" ? config.secret : "");
+    setSigningSecret(typeof config.signingSecret === "string" ? config.signingSecret : "");
+    setEnableSsl(config.enableSsl === false ? "false" : "true");
+  }, [open, channel]);
+
   const submit = async () => {
     if (!activeTenant) {
       return;
@@ -1147,47 +1196,41 @@ function CreateChannelDialog({
     setSaving(true);
     setError("");
     try {
-      await request<NotificationChannel>("/api/v1/alerts/channels", {
-        method: "POST",
-        body: JSON.stringify({
-          tenantId: activeTenant.id,
-          name,
-          type,
-          configJson: JSON.stringify(
-            type === "email"
-              ? {
-                  host,
-                  port: Number(port),
-                  from,
-                  to: to
-                    .split(",")
-                    .map((value) => value.trim())
-                    .filter(Boolean),
-                  username: username || undefined,
-                  password: password || undefined,
-                  enableSsl: enableSsl === "true",
-                }
-              : {
-                  url,
-                  secret:
-                    type === "dingtalk" || type === "feishu" ? secret || undefined : undefined,
-                  signingSecret: type === "webhook" ? signingSecret || undefined : undefined,
-                },
-          ),
-        }),
-      });
-      setName("");
-      setUrl("");
-      setHost("");
-      setFrom("");
-      setTo("");
-      setUsername("");
-      setPassword("");
-      setSecret("");
-      setSigningSecret("");
-      onCreated();
+      await request<NotificationChannel>(
+        channel ? `/api/v1/alerts/channels/${channel.id}` : "/api/v1/alerts/channels",
+        {
+          method: channel ? "PUT" : "POST",
+          body: JSON.stringify({
+            tenantId: activeTenant.id,
+            name,
+            type,
+            configJson: JSON.stringify(
+              type === "email"
+                ? {
+                    host,
+                    port: Number(port),
+                    from,
+                    to: to
+                      .split(",")
+                      .map((value) => value.trim())
+                      .filter(Boolean),
+                    username: username || undefined,
+                    password: password || undefined,
+                    enableSsl: enableSsl === "true",
+                  }
+                : {
+                    url,
+                    secret:
+                      type === "dingtalk" || type === "feishu" ? secret || undefined : undefined,
+                    signingSecret: type === "webhook" ? signingSecret || undefined : undefined,
+                  },
+            ),
+          }),
+        },
+      );
+      onSaved();
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : "通知渠道创建失败。");
+      setError(exception instanceof Error ? exception.message : "通知渠道保存失败。");
     } finally {
       setSaving(false);
     }
@@ -1195,7 +1238,7 @@ function CreateChannelDialog({
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>新建通知渠道</DialogTitle>
+      <DialogTitle>{channel ? "编辑通知渠道" : "新建通知渠道"}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
@@ -1264,6 +1307,7 @@ function CreateChannelDialog({
                   label="SMTP 用户名"
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
+                  helperText={channel ? "留空表示保持原值" : undefined}
                   fullWidth
                 />
                 <TextField
@@ -1271,6 +1315,7 @@ function CreateChannelDialog({
                   type="password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
+                  helperText={channel ? "留空表示保持原值" : undefined}
                   fullWidth
                 />
               </Stack>
@@ -1306,7 +1351,7 @@ function CreateChannelDialog({
                   type="password"
                   value={secret}
                   onChange={(event) => setSecret(event.target.value)}
-                  helperText="填写后自动按对应平台规则追加签名"
+                  helperText={channel ? "留空表示保持原值" : "填写后自动按对应平台规则追加签名"}
                   fullWidth
                 />
               )}
@@ -1316,7 +1361,11 @@ function CreateChannelDialog({
                   type="password"
                   value={signingSecret}
                   onChange={(event) => setSigningSecret(event.target.value)}
-                  helperText="发送 X-Observatory-Timestamp 与 X-Observatory-Signature"
+                  helperText={
+                    channel
+                      ? "留空表示保持原值"
+                      : "发送 X-Observatory-Timestamp 与 X-Observatory-Signature"
+                  }
                   fullWidth
                 />
               )}
@@ -1337,11 +1386,193 @@ function CreateChannelDialog({
           }
           onClick={() => void submit()}
         >
-          {saving ? "正在保存" : "创建渠道"}
+          {saving ? "正在保存" : channel ? "保存修改" : "创建渠道"}
         </Button>
       </DialogActions>
     </Dialog>
   );
+}
+
+function ChannelDetailDialog({
+  channel,
+  onClose,
+}: {
+  channel: NotificationChannel | null;
+  onClose: () => void;
+}) {
+  const [testDialogOpen, setTestDialogOpen] = useState(false);
+
+  const close = () => {
+    setTestDialogOpen(false);
+    onClose();
+  };
+
+  useEffect(() => {
+    setTestDialogOpen(false);
+  }, [channel]);
+
+  return (
+    <>
+      <Dialog open={channel !== null} onClose={close} fullWidth maxWidth="sm">
+        <DialogTitle>通知渠道详情</DialogTitle>
+        <DialogContent>
+          {channel && (
+            <Stack spacing={1.5} sx={{ pt: 1 }}>
+              <Typography variant="body2">名称：{channel.name}</Typography>
+              <Typography variant="body2">类型：{channel.type}</Typography>
+              <Stack direction="row" spacing={1} alignItems="center">
+                <Typography variant="body2">状态：</Typography>
+                <Chip
+                  size="small"
+                  color={channel.enabled ? "success" : "default"}
+                  label={channel.enabled ? "已启用" : "已停用"}
+                />
+              </Stack>
+              <Typography variant="body2">
+                创建时间：{formatTimestamp(channel.createdAt)}
+              </Typography>
+              <Typography variant="body2" sx={{ wordBreak: "break-all" }}>
+                ID：{channel.id}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                配置
+              </Typography>
+              <Box
+                component="pre"
+                sx={{
+                  m: 0,
+                  p: 1.5,
+                  borderRadius: 1,
+                  bgcolor: "action.hover",
+                  fontSize: 12,
+                  overflowX: "auto",
+                }}
+              >
+                {formatChannelConfig(channel.configJson)}
+              </Box>
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={close}>关闭</Button>
+          <Button
+            variant="contained"
+            startIcon={<FlaskConical size={16} />}
+            disabled={!channel?.enabled}
+            onClick={() => setTestDialogOpen(true)}
+          >
+            发送测试消息
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <SendTestDialog
+        open={testDialogOpen && channel !== null}
+        channel={channel}
+        onClose={() => setTestDialogOpen(false)}
+      />
+    </>
+  );
+}
+
+function SendTestDialog({
+  open,
+  channel,
+  onClose,
+}: {
+  open: boolean;
+  channel: NotificationChannel | null;
+  onClose: () => void;
+}) {
+  const { activeTenant, request } = useAuth();
+  const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState<{
+    severity: "success" | "error";
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    setMessage("");
+    setSending(false);
+    setResult(null);
+  }, [open, channel]);
+
+  const send = async () => {
+    if (!activeTenant || !channel) {
+      return;
+    }
+    setSending(true);
+    setResult(null);
+    try {
+      await request<{ channelId: string }>(
+        `/api/v1/alerts/channels/${channel.id}/test?tenantId=${activeTenant.id}`,
+        {
+          method: "POST",
+          body: JSON.stringify({ message: message.trim() || null }),
+        },
+      );
+      setResult({ severity: "success", message: "测试消息已发送，请检查渠道是否收到。" });
+    } catch (exception) {
+      setResult({
+        severity: "error",
+        message: exception instanceof Error ? exception.message : "测试消息发送失败。",
+      });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>发送测试消息</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          <Typography variant="body2" color="text.secondary">
+            渠道：{channel?.name ?? "—"}
+          </Typography>
+          <TextField
+            label="自定义消息内容"
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            placeholder={
+              channel
+                ? `${channel.name} 测试消息：通知渠道连通性正常。`
+                : "测试消息：通知渠道连通性正常。"
+            }
+            helperText="留空则使用默认测试消息，最多 500 个字符"
+            multiline
+            minRows={3}
+            inputProps={{ maxLength: 500 }}
+            autoFocus
+            fullWidth
+          />
+          {result && <Alert severity={result.severity}>{result.message}</Alert>}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>关闭</Button>
+        <Button
+          variant="contained"
+          startIcon={<FlaskConical size={16} />}
+          disabled={sending}
+          onClick={() => void send()}
+        >
+          {sending ? "正在发送" : "发送"}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function formatChannelConfig(json: string) {
+  try {
+    return JSON.stringify(JSON.parse(json), null, 2);
+  } catch {
+    return json;
+  }
 }
 
 function CreateSilenceDialog({

@@ -208,8 +208,6 @@ $created = Invoke-RestMethod -Method Post -Uri 'http://localhost:5080/api/v1/ale
         type = 'wecom'
         configJson = (@{
             url = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=00000000-0000-0000-0000-000000000000'
-            retryCount = 2
-            timeoutSeconds = 8
         } | ConvertTo-Json -Compress)
     } | ConvertTo-Json)
 $created.code

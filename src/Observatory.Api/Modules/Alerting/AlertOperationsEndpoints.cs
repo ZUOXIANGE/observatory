@@ -18,6 +18,14 @@ public sealed record CreateNotificationChannelRequest(
     string Type,
     string ConfigJson);
 
+public sealed record UpdateNotificationChannelRequest(
+    Guid TenantId,
+    string Name,
+    string Type,
+    string ConfigJson);
+
+public sealed record TestNotificationChannelRequest(string? Message);
+
 public sealed record NotificationChannelSummary(
     Guid Id,
     Guid TenantId,
@@ -83,7 +91,9 @@ public sealed class AlertOperationsEndpoints : IEndpoint
         group.MapGet("/instances", ListInstancesAsync).RequireAuthorization();
         group.MapGet("/deliveries", ListDeliveriesAsync).RequireAuthorization();
         group.MapGet("/channels", ListChannelsAsync).RequireAuthorization();
+        group.MapGet("/channels/{channelId:guid}", GetChannelAsync).RequireAuthorization();
         group.MapPost("/channels", CreateChannelAsync).RequireAuthorization();
+        group.MapPut("/channels/{channelId:guid}", UpdateChannelAsync).RequireAuthorization();
         group.MapPatch("/channels/{channelId:guid}/enabled", SetChannelEnabledAsync)
             .RequireAuthorization();
         group.MapPost("/channels/{channelId:guid}/test", TestChannelAsync)
@@ -254,7 +264,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
                 item.TenantId,
                 item.Name,
                 item.Type,
-                RedactChannelConfig(item.ConfigJson),
+                item.ConfigJson,
                 item.Enabled,
                 item.CreatedAt))
             .ToListAsync(cancellationToken);
@@ -332,7 +342,137 @@ public sealed class AlertOperationsEndpoints : IEndpoint
                 channel.TenantId,
                 channel.Name,
                 channel.Type,
-                RedactChannelConfig(channel.ConfigJson),
+                channel.ConfigJson,
+                channel.Enabled,
+                channel.CreatedAt)));
+    }
+
+    private static async Task<IResult> GetChannelAsync(
+        Guid channelId,
+        Guid tenantId,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TenantAccessService tenantAccess,
+        PlatformDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var context = await ResolveContextAsync(
+            principal,
+            tenantId,
+            currentUsers,
+            tenantAccess,
+            cancellationToken);
+        if (context.Error is not null)
+        {
+            return context.Error;
+        }
+        if (!context.User!.CanEditTenant(tenantId))
+        {
+            return Forbidden("需要租户编辑权限。");
+        }
+        var channel = await db.NotificationChannels
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.Id == channelId && item.TenantId == tenantId,
+                cancellationToken);
+        if (channel is null)
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.NotFound,
+                "通知渠道不存在。",
+                null));
+        }
+        return Results.Ok(new ApiEnvelope<NotificationChannelSummary>(
+            BusinessCodes.Ok,
+            "ok",
+            new NotificationChannelSummary(
+                channel.Id,
+                channel.TenantId,
+                channel.Name,
+                channel.Type,
+                channel.ConfigJson,
+                channel.Enabled,
+                channel.CreatedAt)));
+    }
+
+    private static async Task<IResult> UpdateChannelAsync(
+        Guid channelId,
+        UpdateNotificationChannelRequest request,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TenantAccessService tenantAccess,
+        PlatformDbContext db,
+        NotificationChannelRegistry notificationChannels,
+        AuditBuffer audit,
+        CancellationToken cancellationToken)
+    {
+        var context = await ResolveContextAsync(
+            principal,
+            request.TenantId,
+            currentUsers,
+            tenantAccess,
+            cancellationToken);
+        if (context.Error is not null)
+        {
+            return context.Error;
+        }
+        if (!context.User!.CanEditTenant(request.TenantId))
+        {
+            return Forbidden("需要租户编辑权限。");
+        }
+
+        var channel = await db.NotificationChannels.SingleOrDefaultAsync(
+            item => item.Id == channelId && item.TenantId == request.TenantId,
+            cancellationToken);
+        if (channel is null)
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.NotFound,
+                "通知渠道不存在。",
+                null));
+        }
+
+        var name = request.Name.Trim();
+        var type = request.Type.Trim().ToLowerInvariant();
+        if (name.Length is < 2 or > 120 ||
+            !notificationChannels.Validate(type, request.ConfigJson))
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.InvalidRequest,
+                "通知渠道参数无效。",
+                null));
+        }
+        if (await db.NotificationChannels.AnyAsync(
+                item =>
+                    item.TenantId == request.TenantId &&
+                    item.Name == name &&
+                    item.Id != channelId,
+                cancellationToken))
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.Conflict,
+                "同名通知渠道已存在。",
+                null));
+        }
+
+        channel.Name = name;
+        channel.Type = type;
+        channel.ConfigJson = MergeChannelConfig(
+            type,
+            channel.ConfigJson,
+            request.ConfigJson);
+        await db.SaveChangesAsync(cancellationToken);
+        audit.Record(context.User.UserId, request.TenantId, "alert.channel.update", "channel",
+            "allowed", channelId.ToString());
+        return Results.Ok(new ApiEnvelope<NotificationChannelSummary>(
+            BusinessCodes.Ok,
+            "ok",
+            new NotificationChannelSummary(
+                channel.Id,
+                channel.TenantId,
+                channel.Name,
+                channel.Type,
+                channel.ConfigJson,
                 channel.Enabled,
                 channel.CreatedAt)));
     }
@@ -427,6 +567,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
     private static async Task<IResult> TestChannelAsync(
         Guid channelId,
         Guid tenantId,
+        HttpRequest http,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -469,9 +610,39 @@ public sealed class AlertOperationsEndpoints : IEndpoint
                 null));
         }
 
+        TestNotificationChannelRequest? request = null;
+        using (var reader = new StreamReader(http.Body))
+        {
+            var body = await reader.ReadToEndAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(body))
+            {
+                try
+                {
+                    request = JsonSerializer.Deserialize<TestNotificationChannelRequest>(
+                        body,
+                        JsonSerializerOptions.Web);
+                }
+                catch (JsonException)
+                {
+                    return Results.Ok(new ApiEnvelope<object>(
+                        BusinessCodes.InvalidRequest,
+                        "测试消息参数无效。",
+                        null));
+                }
+            }
+        }
+        var message = request?.Message?.Trim();
+        if (message is { Length: > 500 })
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.InvalidRequest,
+                "自定义消息内容不能超过 500 个字符。",
+                null));
+        }
+
         try
         {
-            await dispatcher.SendTestAsync(channel, tenantId, cancellationToken);
+            await dispatcher.SendTestAsync(channel, tenantId, message, cancellationToken);
         }
         catch (Exception exception) when (
             exception is HttpRequestException or
@@ -690,36 +861,40 @@ public sealed class AlertOperationsEndpoints : IEndpoint
     private static IResult Forbidden(string message) =>
         Results.Ok(new ApiEnvelope<object>(BusinessCodes.Forbidden, message, null));
 
-    private static string RedactChannelConfig(string json)
+    private static string MergeChannelConfig(
+        string type,
+        string existingJson,
+        string incomingJson)
     {
-        try
+        var incoming = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(incomingJson);
+        if (incoming is null)
         {
-            var config = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json);
-            if (config is null)
-            {
-                return json;
-            }
-            if (config.ContainsKey("password"))
-            {
-                config["password"] = JsonSerializer.SerializeToElement("***");
-            }
-            if (config.ContainsKey("username"))
-            {
-                config["username"] = JsonSerializer.SerializeToElement("***");
-            }
-            if (config.ContainsKey("secret"))
-            {
-                config["secret"] = JsonSerializer.SerializeToElement("***");
-            }
-            if (config.ContainsKey("signingSecret"))
-            {
-                config["signingSecret"] = JsonSerializer.SerializeToElement("***");
-            }
-            return JsonSerializer.Serialize(config);
+            return incomingJson;
         }
-        catch (JsonException)
+        var existing = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(existingJson);
+        foreach (var key in SecretKeysFor(type))
         {
-            return "{}";
+            if (existing is null || !existing.TryGetValue(key, out var preserved))
+            {
+                continue;
+            }
+            if (!incoming.TryGetValue(key, out var value) ||
+                value.ValueKind == JsonValueKind.Null ||
+                (value.ValueKind == JsonValueKind.String &&
+                 (string.IsNullOrWhiteSpace(value.GetString()) || value.GetString() == "***")))
+            {
+                incoming[key] = preserved;
+            }
         }
+        return JsonSerializer.Serialize(incoming);
     }
+
+    private static IReadOnlyList<string> SecretKeysFor(string type) =>
+        type switch
+        {
+            "email" => ["username", "password"],
+            "dingtalk" or "feishu" => ["secret"],
+            "webhook" => ["signingSecret"],
+            _ => [],
+        };
 }
