@@ -7,53 +7,36 @@
 ## 核心能力
 
 ```mermaid
-%%{init: {"theme": "base", "themeVariables": {"fontFamily": "ui-sans-serif, system-ui, sans-serif", "textColor": "#1F2937", "edgeLabelBackground": "#FFFFFF", "lineColor": "#8B95A5"}}}%%
-flowchart TB
-    O["观星台 Observatory"]
-
-    subgraph A["接入与多租户"]
-        A1["OTLP gRPC/HTTP 接入与 Collector 持久队列"]
-        A2["错误 / 慢链路 / 概率尾采样"]
-        A3["租户自动开通与可重试接入自检"]
-        A4["Collector 配置版本、热重载与回滚"]
-        A5["写入配额、隔离路由与查询闸门"]
-    end
-
-    subgraph B["查询与分析"]
-        B1["GreptimeDB 只读 SQL 与 AST 白名单"]
-        B2["日志全文检索与属性字段浏览器"]
-        B3["指标浏览器、PromQL 与 SQL 公式"]
-        B4["Trace 瀑布图、火焰图与服务图"]
-        B5["SQL 工作台执行历史与 API Token"]
-    end
-
-    subgraph C["仪表盘、告警与事件"]
-        C1["SQL 仪表盘、多查询面板与版本回滚"]
-        C2["9 类内置模板与 5 类面板"]
-        C3["Quartz 告警、静默与多渠道通知"]
-        C4["事件协作、合并与时间线"]
-    end
-
-    subgraph D["控制面与运维"]
-        D1["Argon2id、JWT 与 Refresh Token 轮换"]
-        D2["用户组、角色继承、审计与只读 Token"]
-        D3["平台自监控与持久化审计 spool"]
-        D4["Helm Chart、NetworkPolicy 与备份"]
-    end
-
-    O --> A
-    O --> B
-    O --> C
-    O --> D
-
-    classDef root fill:#2563EB,stroke:#1D4ED8,color:#FFFFFF
-    classDef cap fill:#FFFFFF,stroke:#94A3B8,color:#1F2937
-    class O root
-    class A1,A2,A3,A4,A5,B1,B2,B3,B4,B5,C1,C2,C3,C4,D1,D2,D3,D4 cap
-    style A fill:#EEF4FF,stroke:#C7D2FE,color:#1E3A8A
-    style B fill:#ECFDF5,stroke:#A7F3D0,color:#065F46
-    style C fill:#FFF7ED,stroke:#FED7AA,color:#7C2D12
-    style D fill:#F5F3FF,stroke:#DDD6FE,color:#4C1D95
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "ui-sans-serif, system-ui, sans-serif", "primaryColor": "#EEF4FF", "primaryTextColor": "#1F2937", "primaryBorderColor": "#93B4FF", "lineColor": "#8B95A5"}}}%%
+mindmap
+  root((观星台 Observatory))
+    接入与多租户
+      OTLP gRPC/HTTP 接入
+      Collector 持久队列与重试
+      错误 / 慢链路 / 概率尾采样
+      租户自动开通与接入自检
+      配置版本、热重载与回滚
+      写入配额与隔离路由
+    查询与分析
+      GreptimeDB 只读 SQL
+      AST 白名单与租户隔离
+      日志检索与属性浏览器
+      指标浏览器、PromQL 与 SQL 公式
+      Trace 瀑布图 / 火焰图 / 服务图
+      SQL 工作台与执行历史
+    仪表盘、告警与事件
+      SQL 仪表盘与多查询面板
+      9 类内置模板与 5 类面板
+      版本保存与回滚
+      Quartz 告警与静默
+      Webhook / Slack / Teams / 钉钉 / 飞书 / SMTP
+      事件协作与时间线
+    控制面与运维
+      Argon2id 与 Refresh Token 轮换
+      用户组、角色继承与审计
+      只读 API Token
+      平台自监控与审计 spool
+      Helm Chart、NetworkPolicy 与备份
 ```
 
 
