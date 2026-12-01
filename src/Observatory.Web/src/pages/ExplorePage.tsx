@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type KeyboardEvent
-} from "react";
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import {
   Box,
   Button,
@@ -24,7 +18,7 @@ import {
   TableRow,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from "@mui/material";
 import { Clock3, Download, History, Play, Trash2 } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
@@ -40,7 +34,7 @@ const queryPresets = [
 FROM opentelemetry_logs
 WHERE timestamp >= now() - INTERVAL '1 hour'
 ORDER BY timestamp DESC
-LIMIT 100`
+LIMIT 100`,
   },
   {
     label: "链路",
@@ -49,7 +43,7 @@ LIMIT 100`
 FROM opentelemetry_traces
 WHERE timestamp >= now() - INTERVAL '1 hour'
 ORDER BY timestamp DESC
-LIMIT 100`
+LIMIT 100`,
   },
   {
     label: "指标",
@@ -58,12 +52,12 @@ LIMIT 100`
 FROM traces_span_metrics_calls_total
 WHERE greptime_timestamp >= now() - INTERVAL '1 hour'
 ORDER BY greptime_timestamp DESC
-LIMIT 100`
+LIMIT 100`,
   },
   {
     label: "表",
-    sql: "SHOW TABLES"
-  }
+    sql: "SHOW TABLES",
+  },
 ] as const;
 
 type QueryHistory = {
@@ -98,8 +92,8 @@ export function ExplorePage() {
     try {
       setHistory(
         await request<QueryHistory[]>(
-          `/api/v1/query/history?tenantId=${encodeURIComponent(activeTenant.id)}&limit=50`
-        )
+          `/api/v1/query/history?tenantId=${encodeURIComponent(activeTenant.id)}&limit=50`,
+        ),
       );
     } catch {
       // The main query error state remains focused on query execution.
@@ -125,9 +119,9 @@ export function ExplorePage() {
           body: JSON.stringify({
             tenantId: activeTenant.id,
             sql,
-            limit
-          })
-        })
+            limit,
+          }),
+        }),
       );
     } catch (exception) {
       setResult(null);
@@ -145,7 +139,7 @@ export function ExplorePage() {
     try {
       await request<unknown>(
         `/api/v1/query/history?tenantId=${encodeURIComponent(activeTenant.id)}`,
-        { method: "DELETE" }
+        { method: "DELETE" },
       );
       setHistory([]);
     } catch (exception) {
@@ -180,12 +174,7 @@ export function ExplorePage() {
         description={`${activeTenant?.name ?? "未选择租户"} · 当前租户只读 SQL`}
         actions={
           <>
-            <Chip
-              size="small"
-              variant="outlined"
-              color="success"
-              label="AST 校验"
-            />
+            <Chip size="small" variant="outlined" color="success" label="AST 校验" />
             <Button
               variant="contained"
               startIcon={<Play size={17} />}
@@ -205,163 +194,164 @@ export function ExplorePage() {
           display: "grid",
           gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) 310px" },
           gap: 2,
-          alignItems: "start"
+          alignItems: "start",
         }}
       >
         <Stack spacing={2} sx={{ minWidth: 0 }}>
-      <Paper variant="outlined" sx={{ overflow: "hidden" }}>
-        <Tabs
-          value={preset}
-          onChange={(_, value: number) => selectPreset(value)}
-          variant="scrollable"
-          scrollButtons="auto"
-          sx={{ px: 1.25, borderBottom: "1px solid", borderColor: "divider" }}
-        >
-          {queryPresets.map((item) => (
-            <Tab key={item.label} label={item.label} sx={{ minHeight: 46 }} />
-          ))}
-        </Tabs>
-        <Box sx={{ p: 1.5 }}>
-          <TextField
-            value={sql}
-            onChange={(event) => setSql(event.target.value)}
-            onKeyDown={onEditorKeyDown}
-            multiline
-            minRows={8}
-            maxRows={22}
-            fullWidth
-            spellCheck={false}
-            inputProps={{
-              "aria-label": "SQL 查询",
-              style: {
-                fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
-                fontSize: 13,
-                lineHeight: 1.65
-              }
-            }}
-          />
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            spacing={1}
-            alignItems={{ xs: "stretch", sm: "center" }}
-            sx={{ mt: 1.25 }}
-          >
-            <Select
-              size="small"
-              value={limit}
-              onChange={(event) => setLimit(Number(event.target.value))}
-              inputProps={{ "aria-label": "结果行数上限" }}
-              sx={{ minWidth: 140 }}
+          <Paper variant="outlined" sx={{ overflow: "hidden" }}>
+            <Tabs
+              value={preset}
+              onChange={(_, value: number) => selectPreset(value)}
+              variant="scrollable"
+              scrollButtons="auto"
+              sx={{ px: 1.25, borderBottom: "1px solid", borderColor: "divider" }}
             >
-              <MenuItem value={100}>100 行</MenuItem>
-              <MenuItem value={200}>200 行</MenuItem>
-              <MenuItem value={500}>500 行</MenuItem>
-              <MenuItem value={1000}>1000 行</MenuItem>
-            </Select>
-            <Box sx={{ flex: 1 }} />
-            <Tooltip title="清空查询">
-              <IconButton
-                aria-label="清空查询"
-                onClick={() => {
-                  setSql("");
-                  setResult(null);
-                  setError("");
+              {queryPresets.map((item) => (
+                <Tab key={item.label} label={item.label} sx={{ minHeight: 46 }} />
+              ))}
+            </Tabs>
+            <Box sx={{ p: 1.5 }}>
+              <TextField
+                value={sql}
+                onChange={(event) => setSql(event.target.value)}
+                onKeyDown={onEditorKeyDown}
+                multiline
+                minRows={8}
+                maxRows={22}
+                fullWidth
+                spellCheck={false}
+                inputProps={{
+                  "aria-label": "SQL 查询",
+                  style: {
+                    fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
+                    fontSize: 13,
+                    lineHeight: 1.65,
+                  },
                 }}
+              />
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={1}
+                alignItems={{ xs: "stretch", sm: "center" }}
+                sx={{ mt: 1.25 }}
               >
-                <Trash2 size={17} />
-              </IconButton>
-            </Tooltip>
-          </Stack>
-        </Box>
-      </Paper>
-
-      <Paper variant="outlined" sx={{ overflow: "hidden" }}>
-        <Stack
-          direction="row"
-          alignItems="center"
-          justifyContent="space-between"
-          sx={{ px: 2, minHeight: 50, borderBottom: "1px solid", borderColor: "divider" }}
-        >
-          <Stack direction="row" spacing={1} alignItems="baseline">
-            <Typography variant="h3">结果</Typography>
-            <Typography variant="caption" color="text.secondary">
-              {result?.rows.length ?? 0} 行
-            </Typography>
-          </Stack>
-          <Stack direction="row" spacing={1} alignItems="center">
-            {result?.truncated && <Chip size="small" color="warning" label="已截断" />}
-            <Tooltip title="导出 CSV">
-              <span>
-                <IconButton
-                  aria-label="导出 CSV"
-                  disabled={!result?.rows.length}
-                  onClick={() => result && exportCsv(columns, result.rows)}
+                <Select
+                  size="small"
+                  value={limit}
+                  onChange={(event) => setLimit(Number(event.target.value))}
+                  inputProps={{ "aria-label": "结果行数上限" }}
+                  sx={{ minWidth: 140 }}
                 >
-                  <Download size={17} />
-                </IconButton>
-              </span>
-            </Tooltip>
-          </Stack>
-        </Stack>
+                  <MenuItem value={100}>100 行</MenuItem>
+                  <MenuItem value={200}>200 行</MenuItem>
+                  <MenuItem value={500}>500 行</MenuItem>
+                  <MenuItem value={1000}>1000 行</MenuItem>
+                </Select>
+                <Box sx={{ flex: 1 }} />
+                <Tooltip title="清空查询">
+                  <IconButton
+                    aria-label="清空查询"
+                    onClick={() => {
+                      setSql("");
+                      setResult(null);
+                      setError("");
+                    }}
+                  >
+                    <Trash2 size={17} />
+                  </IconButton>
+                </Tooltip>
+              </Stack>
+            </Box>
+          </Paper>
 
-        {!result ? (
-          <Box sx={{ p: 2 }}>
-            <EmptyState title="尚未执行查询" />
-          </Box>
-        ) : result.rows.length === 0 ? (
-          <Box sx={{ p: 2 }}>
-            <EmptyState title="查询没有返回数据" />
-          </Box>
-        ) : (
-          <TableContainer sx={{ maxHeight: "calc(100vh - 460px)", minHeight: 180 }}>
-            <Table stickyHeader size="small" sx={{ minWidth: Math.max(720, columns.length * 160) }}>
-              <TableHead>
-                <TableRow>
-                  {columns.map((column) => (
-                    <TableCell key={column}>{column}</TableCell>
-                  ))}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {result.rows.map((row, index) => (
-                  <TableRow key={index} hover>
-                    {columns.map((column) => (
-                      <TableCell
-                        key={column}
-                        sx={{
-                          maxWidth: 360,
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          fontFamily:
-                            typeof row[column] === "object"
-                              ? '"Cascadia Code", "SFMono-Regular", Consolas, monospace'
-                              : undefined,
-                          fontSize: 12.5
-                        }}
-                      >
-                        {formatCell(row[column])}
-                      </TableCell>
+          <Paper variant="outlined" sx={{ overflow: "hidden" }}>
+            <Stack
+              direction="row"
+              alignItems="center"
+              justifyContent="space-between"
+              sx={{ px: 2, minHeight: 50, borderBottom: "1px solid", borderColor: "divider" }}
+            >
+              <Stack direction="row" spacing={1} alignItems="baseline">
+                <Typography variant="h3">结果</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {result?.rows.length ?? 0} 行
+                </Typography>
+              </Stack>
+              <Stack direction="row" spacing={1} alignItems="center">
+                {result?.truncated && <Chip size="small" color="warning" label="已截断" />}
+                <Tooltip title="导出 CSV">
+                  <span>
+                    <IconButton
+                      aria-label="导出 CSV"
+                      disabled={!result?.rows.length}
+                      onClick={() => result && exportCsv(columns, result.rows)}
+                    >
+                      <Download size={17} />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              </Stack>
+            </Stack>
+
+            {!result ? (
+              <Box sx={{ p: 2 }}>
+                <EmptyState title="尚未执行查询" />
+              </Box>
+            ) : result.rows.length === 0 ? (
+              <Box sx={{ p: 2 }}>
+                <EmptyState title="查询没有返回数据" />
+              </Box>
+            ) : (
+              <TableContainer sx={{ maxHeight: "calc(100vh - 460px)", minHeight: 180 }}>
+                <Table
+                  stickyHeader
+                  size="small"
+                  sx={{ minWidth: Math.max(720, columns.length * 160) }}
+                >
+                  <TableHead>
+                    <TableRow>
+                      {columns.map((column) => (
+                        <TableCell key={column}>{column}</TableCell>
+                      ))}
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {result.rows.map((row, index) => (
+                      <TableRow key={index} hover>
+                        {columns.map((column) => (
+                          <TableCell
+                            key={column}
+                            sx={{
+                              maxWidth: 360,
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              fontFamily:
+                                typeof row[column] === "object"
+                                  ? '"Cascadia Code", "SFMono-Regular", Consolas, monospace'
+                                  : undefined,
+                              fontSize: 12.5,
+                            }}
+                          >
+                            {formatCell(row[column])}
+                          </TableCell>
+                        ))}
+                      </TableRow>
                     ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        )}
-      </Paper>
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Paper>
 
-      {result?.notice && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
-          {result.notice}
-        </Typography>
-      )}
+          {result?.notice && (
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+              {result.notice}
+            </Typography>
+          )}
         </Stack>
 
-        <Paper
-          variant="outlined"
-          sx={{ overflow: "hidden", position: { lg: "sticky" }, top: 76 }}
-        >
+        <Paper variant="outlined" sx={{ overflow: "hidden", position: { lg: "sticky" }, top: 76 }}>
           <Stack
             direction="row"
             alignItems="center"
@@ -370,7 +360,7 @@ export function ExplorePage() {
               px: 1.5,
               minHeight: 50,
               borderBottom: "1px solid",
-              borderColor: "divider"
+              borderColor: "divider",
             }}
           >
             <History size={17} color="#2f7565" />
@@ -394,11 +384,7 @@ export function ExplorePage() {
             </Tooltip>
           </Stack>
           {historyLoading && !history.length ? (
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ display: "block", p: 1.5 }}
-            >
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", p: 1.5 }}>
               正在加载历史
             </Typography>
           ) : !history.length ? (
@@ -427,7 +413,7 @@ export function ExplorePage() {
                     bgcolor: "background.paper",
                     p: 1.25,
                     cursor: "pointer",
-                    "&:hover": { bgcolor: "#f7f4ec" }
+                    "&:hover": { bgcolor: "#f7f4ec" },
                   }}
                 >
                   <Stack direction="row" spacing={0.75} alignItems="center">
@@ -443,11 +429,7 @@ export function ExplorePage() {
                       }
                       label={entry.outcome.toUpperCase()}
                     />
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{ flex: 1 }}
-                    >
+                    <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
                       {formatHistoryTime(entry.executedAt)}
                     </Typography>
                     <Clock3 size={13} color="#7e8d86" />
@@ -461,19 +443,17 @@ export function ExplorePage() {
                     display="block"
                     sx={{ mt: 0.65 }}
                   >
-                    {entry.rowCount} 行
-                    {entry.truncated ? " · 已截断" : ""}
+                    {entry.rowCount} 行{entry.truncated ? " · 已截断" : ""}
                   </Typography>
                   <Typography
                     variant="caption"
                     display="block"
                     sx={{
                       mt: 0.6,
-                      fontFamily:
-                        '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
+                      fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
                       whiteSpace: "nowrap",
                       overflow: "hidden",
-                      textOverflow: "ellipsis"
+                      textOverflow: "ellipsis",
                     }}
                   >
                     {entry.sql.replace(/\s+/g, " ")}
@@ -517,7 +497,7 @@ function formatHistoryTime(value: string) {
         day: "2-digit",
         hour: "2-digit",
         minute: "2-digit",
-        second: "2-digit"
+        second: "2-digit",
       });
 }
 
@@ -528,7 +508,7 @@ function exportCsv(columns: string[], rows: TelemetryRow[]) {
   };
   const lines = [
     columns.map(escape).join(","),
-    ...rows.map((row) => columns.map((column) => escape(row[column])).join(","))
+    ...rows.map((row) => columns.map((column) => escape(row[column])).join(",")),
   ];
   const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);

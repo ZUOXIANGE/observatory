@@ -22,7 +22,7 @@ import {
   TableRow,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from "@mui/material";
 import {
   Copy,
@@ -33,7 +33,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
-  Upload
+  Upload,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toQueryString } from "../api/client";
@@ -46,7 +46,7 @@ import {
   dashboardTemplates,
   getDashboardTemplate,
   type DashboardTemplate,
-  type DashboardTemplateId
+  type DashboardTemplateId,
 } from "../dashboardTemplates";
 import { formatTimestamp } from "../utils";
 
@@ -80,8 +80,8 @@ export function DashboardsPage() {
     try {
       setDashboards(
         await request<DashboardSummary[]>(
-          `/api/v1/dashboards${toQueryString({ tenantId: activeTenant.id })}`
-        )
+          `/api/v1/dashboards${toQueryString({ tenantId: activeTenant.id })}`,
+        ),
       );
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "仪表盘加载失败。");
@@ -96,16 +96,16 @@ export function DashboardsPage() {
 
   const folders = useMemo(
     () => [...new Set(dashboards.map((item) => item.folder).filter(Boolean))].sort() as string[],
-    [dashboards]
+    [dashboards],
   );
   const visibleDashboards = useMemo(
     () =>
       dashboards.filter(
         (dashboard) =>
           dashboard.name.toLowerCase().includes(filter.trim().toLowerCase()) &&
-          (!folderFilter || dashboard.folder === folderFilter)
+          (!folderFilter || dashboard.folder === folderFilter),
       ),
-    [dashboards, filter, folderFilter]
+    [dashboards, filter, folderFilter],
   );
 
   return (
@@ -169,7 +169,7 @@ export function DashboardsPage() {
                 <InputAdornment position="start">
                   <Search size={15} />
                 </InputAdornment>
-              )
+              ),
             }}
             sx={{ minWidth: { sm: 280 }, flex: 1 }}
           />
@@ -320,8 +320,8 @@ export function DashboardsPage() {
         body: JSON.stringify({
           tenantId: activeTenant.id,
           name,
-          definitionJson: text
-        })
+          definitionJson: text,
+        }),
       });
       navigate(`/dashboards/${created.id}`);
     } catch (exception) {
@@ -335,15 +335,15 @@ export function DashboardsPage() {
     }
     try {
       const detail = await request<{ definitionJson: string }>(
-        `/api/v1/dashboards/${dashboard.id}?tenantId=${activeTenant.id}`
+        `/api/v1/dashboards/${dashboard.id}?tenantId=${activeTenant.id}`,
       );
       const created = await request<DashboardSummary>("/api/v1/dashboards", {
         method: "POST",
         body: JSON.stringify({
           tenantId: activeTenant.id,
           name: `${dashboard.name} Copy`,
-          definitionJson: detail.definitionJson
-        })
+          definitionJson: detail.definitionJson,
+        }),
       });
       navigate(`/dashboards/${created.id}`);
     } catch (exception) {
@@ -357,10 +357,10 @@ export function DashboardsPage() {
     }
     try {
       const detail = await request<{ definitionJson: string }>(
-        `/api/v1/dashboards/${dashboard.id}?tenantId=${activeTenant.id}`
+        `/api/v1/dashboards/${dashboard.id}?tenantId=${activeTenant.id}`,
       );
       const blob = new Blob([detail.definitionJson], {
-        type: "application/json;charset=utf-8"
+        type: "application/json;charset=utf-8",
       });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
@@ -378,10 +378,9 @@ export function DashboardsPage() {
       return;
     }
     try {
-      await request<unknown>(
-        `/api/v1/dashboards/${dashboard.id}?tenantId=${activeTenant.id}`,
-        { method: "DELETE" }
-      );
+      await request<unknown>(`/api/v1/dashboards/${dashboard.id}?tenantId=${activeTenant.id}`, {
+        method: "DELETE",
+      });
       setRefreshKey((value) => value + 1);
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "仪表盘删除失败。");
@@ -392,7 +391,7 @@ export function DashboardsPage() {
 function CreateDashboardDialog({
   open,
   onClose,
-  onCreated
+  onCreated,
 }: {
   open: boolean;
   onClose: () => void;
@@ -401,8 +400,7 @@ function CreateDashboardDialog({
   const { activeTenant, request } = useAuth();
   const [name, setName] = useState("");
   const [folder, setFolder] = useState("");
-  const [selectedTemplateId, setSelectedTemplateId] =
-    useState<DashboardTemplateId>("blank");
+  const [selectedTemplateId, setSelectedTemplateId] = useState<DashboardTemplateId>("blank");
   const [suggestedName, setSuggestedName] = useState("");
   const [suggestedFolder, setSuggestedFolder] = useState("");
   const [error, setError] = useState("");
@@ -446,13 +444,9 @@ function CreateDashboardDialog({
           tenantId: activeTenant.id,
           name,
           definitionJson: JSON.stringify(
-            buildDashboardTemplateDefinition(
-              selectedTemplateId,
-              name,
-              folder
-            )
-          )
-        })
+            buildDashboardTemplateDefinition(selectedTemplateId, name, folder),
+          ),
+        }),
       });
       onCreated(created.id);
     } catch (exception) {
@@ -483,21 +477,14 @@ function CreateDashboardDialog({
                   : "从空白开始"}
               </Typography>
             </Box>
-            <Chip
-              size="small"
-              variant="outlined"
-              label={selectedTemplate.category}
-            />
+            <Chip size="small" variant="outlined" label={selectedTemplate.category} />
           </Stack>
-          <DashboardTemplateGallery
-            selectedId={selectedTemplateId}
-            onSelect={selectTemplate}
-          />
+          <DashboardTemplateGallery selectedId={selectedTemplateId} onSelect={selectTemplate} />
           <Box
             sx={{
               display: "grid",
               gridTemplateColumns: { xs: "1fr", sm: "minmax(0, 2fr) minmax(180px, 1fr)" },
-              gap: 1.5
+              gap: 1.5,
             }}
           >
             <TextField

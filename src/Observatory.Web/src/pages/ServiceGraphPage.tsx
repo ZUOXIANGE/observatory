@@ -13,7 +13,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Typography
+  Typography,
 } from "@mui/material";
 import { Network, RefreshCw } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
@@ -49,8 +49,8 @@ export function ServiceGraphPage() {
         body: JSON.stringify({
           tenantId: activeTenant.id,
           sql: serviceGraphSql(hours),
-          limit: 500
-        })
+          limit: 500,
+        }),
       });
       setEdges(
         result.rows
@@ -59,9 +59,9 @@ export function ServiceGraphPage() {
             target: String(row.target_service ?? "unknown"),
             calls: Number(row.call_count ?? 0),
             errors: Number(row.error_count ?? 0),
-            averageDurationMs: Number(row.avg_duration_ms ?? 0)
+            averageDurationMs: Number(row.avg_duration_ms ?? 0),
           }))
-          .filter((edge) => edge.source !== edge.target)
+          .filter((edge) => edge.source !== edge.target),
       );
     } catch (exception) {
       setEdges([]);
@@ -83,9 +83,9 @@ export function ServiceGraphPage() {
       average:
         edges.length === 0
           ? 0
-          : edges.reduce((sum, edge) => sum + edge.averageDurationMs, 0) / edges.length
+          : edges.reduce((sum, edge) => sum + edge.averageDurationMs, 0) / edges.length,
     }),
-    [edges]
+    [edges],
   );
 
   return (
@@ -130,16 +130,12 @@ export function ServiceGraphPage() {
           border: "1px solid",
           borderColor: "divider",
           bgcolor: "background.paper",
-          mb: 2
+          mb: 2,
         }}
       >
         <GraphMetric label="服务" value={String(graph.nodes.length)} />
         <GraphMetric label="调用" value={formatCompact(totals.calls)} />
-        <GraphMetric
-          label="错误"
-          value={formatCompact(totals.errors)}
-          danger={totals.errors > 0}
-        />
+        <GraphMetric label="错误" value={formatCompact(totals.errors)} danger={totals.errors > 0} />
       </Box>
 
       <Paper variant="outlined" sx={{ overflow: "hidden", mb: 2 }}>
@@ -248,7 +244,7 @@ export function ServiceGraphPage() {
 function GraphMetric({
   label,
   value,
-  danger = false
+  danger = false,
 }: {
   label: string;
   value: string;
@@ -259,11 +255,7 @@ function GraphMetric({
       <Typography variant="caption" color="text.secondary">
         {label}
       </Typography>
-      <Typography
-        variant="h2"
-        color={danger ? "error.main" : "text.primary"}
-        sx={{ mt: 0.4 }}
-      >
+      <Typography variant="h2" color={danger ? "error.main" : "text.primary"} sx={{ mt: 0.4 }}>
         {value}
       </Typography>
     </Box>
@@ -276,7 +268,7 @@ function GraphCanvas({
   width,
   height,
   selectedService,
-  onSelect
+  onSelect,
 }: {
   nodes: Array<{ name: string; x: number; y: number; alert: boolean }>;
   edges: Array<ServiceEdge & { x1: number; y1: number; x2: number; y2: number }>;
@@ -308,9 +300,7 @@ function GraphCanvas({
         </defs>
         {edges.map((edge) => {
           const highlighted =
-            !selectedService ||
-            edge.source === selectedService ||
-            edge.target === selectedService;
+            !selectedService || edge.source === selectedService || edge.target === selectedService;
           return (
             <g key={`${edge.source}-${edge.target}`} opacity={highlighted ? 1 : 0.16}>
               <line
@@ -352,7 +342,9 @@ function GraphCanvas({
                 height="44"
                 rx="7"
                 fill={selectedService === node.name ? "#e3eee9" : "#fffdf8"}
-                stroke={node.alert ? "#bc5c4b" : selectedService === node.name ? "#2f7565" : "#c9d1ca"}
+                stroke={
+                  node.alert ? "#bc5c4b" : selectedService === node.name ? "#2f7565" : "#c9d1ca"
+                }
                 strokeWidth="1.5"
               />
               <circle
@@ -394,8 +386,8 @@ function buildGraph(edges: ServiceEdge[], selectedService: string) {
       x: 100 + column * ((width - 200) / Math.max(columns - 1, 1)),
       y: 70 + row * 95,
       alert: edges.some(
-        (edge) => edge.errors > 0 && (edge.source === name || edge.target === name)
-      )
+        (edge) => edge.errors > 0 && (edge.source === name || edge.target === name),
+      ),
     });
   });
 
@@ -413,7 +405,7 @@ function buildGraph(edges: ServiceEdge[], selectedService: string) {
           x1: source.x,
           y1: source.y,
           x2: target.x,
-          y2: target.y
+          y2: target.y,
         };
       })
       .sort((left, right) => {
@@ -422,7 +414,7 @@ function buildGraph(edges: ServiceEdge[], selectedService: string) {
         const rightSelected =
           selectedService === right.source || selectedService === right.target ? 1 : 0;
         return rightSelected - leftSelected;
-      })
+      }),
   };
 }
 

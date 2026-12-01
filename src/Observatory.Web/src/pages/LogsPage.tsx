@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type ReactNode
+  type ReactNode,
 } from "react";
 import {
   Autocomplete,
@@ -26,7 +26,7 @@ import {
   TableRow,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from "@mui/material";
 import {
   Bookmark,
@@ -43,7 +43,7 @@ import {
   Search,
   Trash2,
   Waypoints,
-  X
+  X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useSearchParams } from "react-router-dom";
@@ -58,12 +58,12 @@ import type {
   LogAttributeFilter,
   SavedSearch,
   TelemetryQueryResult,
-  TelemetryRow
+  TelemetryRow,
 } from "../types";
 import {
   logAttributeFilterLabel,
   normalizeSavedAttributeFilters,
-  serializeLogAttributeFilters
+  serializeLogAttributeFilters,
 } from "../logAttributes";
 import { parseTelemetryTime } from "../telemetryTime";
 import { formatTimestamp, timeRange } from "../utils";
@@ -77,9 +77,7 @@ export function LogsPage() {
   const [service, setService] = useState("");
   const [severity, setSeverity] = useState("");
   const [searchText, setSearchText] = useState("");
-  const [attributeFilters, setAttributeFilters] = useState<LogAttributeFilter[]>(
-    []
-  );
+  const [attributeFilters, setAttributeFilters] = useState<LogAttributeFilter[]>([]);
   const [hours, setHours] = useState(1);
   const [sortBy, setSortBy] = useState("timestamp");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
@@ -88,10 +86,10 @@ export function LogsPage() {
   const [attributeFacets, setAttributeFacets] = useState<LogAttributeFacet[]>([]);
   const [attributeFacetsLoading, setAttributeFacetsLoading] = useState(false);
   const [attributeExplorerOpen, setAttributeExplorerOpen] = useState(false);
-  const [editingAttributeFilter, setEditingAttributeFilter] =
-    useState<LogAttributeFilter | null>(null);
-  const [histogramResult, setHistogramResult] =
-    useState<TelemetryQueryResult | null>(null);
+  const [editingAttributeFilter, setEditingAttributeFilter] = useState<LogAttributeFilter | null>(
+    null,
+  );
+  const [histogramResult, setHistogramResult] = useState<TelemetryQueryResult | null>(null);
   const [facets, setFacets] = useState<TelemetryQueryResult | null>(null);
   const [histogramRange, setHistogramRange] = useState(() => {
     const range = timeRange(1);
@@ -105,14 +103,12 @@ export function LogsPage() {
   const [selectedSavedId, setSelectedSavedId] = useState("");
   const [saveDialog, setSaveDialog] = useState(false);
   const [saveName, setSaveName] = useState("");
-  const [saveVisibility, setSaveVisibility] =
-    useState<"private" | "shared">("private");
+  const [saveVisibility, setSaveVisibility] = useState<"private" | "shared">("private");
   const [saving, setSaving] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [autoRefreshSeconds, setAutoRefreshSeconds] = useState(5);
   const [selectedLog, setSelectedLog] = useState<TelemetryRow | null>(null);
-  const [contextResult, setContextResult] =
-    useState<TelemetryQueryResult | null>(null);
+  const [contextResult, setContextResult] = useState<TelemetryQueryResult | null>(null);
   const [contextLoading, setContextLoading] = useState(false);
   const [appliedQueryKey, setAppliedQueryKey] = useState("");
   const appliedLinkedTraceId = useRef<string | undefined>(undefined);
@@ -125,11 +121,9 @@ export function LogsPage() {
     traceId.trim(),
     hours,
     sortBy,
-    sortDirection
+    sortDirection,
   ]);
-  const hasPendingFilterChanges = Boolean(
-    appliedQueryKey && appliedQueryKey !== queryKey
-  );
+  const hasPendingFilterChanges = Boolean(appliedQueryKey && appliedQueryKey !== queryKey);
 
   const search = useCallback(async () => {
     if (!activeTenant) {
@@ -152,25 +146,23 @@ export function LogsPage() {
         attributeFilters: serializeLogAttributeFilters(attributeFilters),
         sortBy,
         sortDirection,
-        ...range
+        ...range,
       };
       const [data, nextHistogram, nextStats] = await Promise.all([
         request<TelemetryQueryResult>(
           `/api/v1/logs${toQueryString({
             ...filters,
-            limit: 200
-          })}`
+            limit: 200,
+          })}`,
         ),
         request<TelemetryQueryResult>(
           `/api/v1/logs/histogram${toQueryString({
             ...filters,
             intervalMinutes,
-            limit: 200
-          })}`
+            limit: 200,
+          })}`,
         ),
-        request<TelemetryQueryResult>(
-          `/api/v1/logs/stats${toQueryString(filters)}`
-        )
+        request<TelemetryQueryResult>(`/api/v1/logs/stats${toQueryString(filters)}`),
       ]);
       setResult(data);
       setHistogramResult(nextHistogram);
@@ -179,7 +171,7 @@ export function LogsPage() {
       setAppliedQueryKey(queryKey);
       setHistogramRange({
         from: Date.parse(range.from),
-        to: Date.parse(range.to)
+        to: Date.parse(range.to),
       });
     } catch (exception) {
       setResult(null);
@@ -200,7 +192,7 @@ export function LogsPage() {
     severity,
     sortBy,
     sortDirection,
-    traceId
+    traceId,
   ]);
 
   const loadAttributeFacets = useCallback(async () => {
@@ -220,25 +212,16 @@ export function LogsPage() {
             traceId: traceId.trim() || undefined,
             search: searchText.trim() || undefined,
             attributeFilters: serializeLogAttributeFilters(attributeFilters),
-            ...range
-          })}`
-        )
+            ...range,
+          })}`,
+        ),
       );
     } catch {
       setAttributeFacets([]);
     } finally {
       setAttributeFacetsLoading(false);
     }
-  }, [
-    activeTenant,
-    attributeFilters,
-    hours,
-    request,
-    searchText,
-    service,
-    severity,
-    traceId
-  ]);
+  }, [activeTenant, attributeFilters, hours, request, searchText, service, severity, traceId]);
 
   useEffect(() => {
     void search();
@@ -287,9 +270,9 @@ export function LogsPage() {
         await request<TelemetryQueryResult>(
           `/api/v1/logs/facets${toQueryString({
             tenantId: activeTenant.id,
-            ...range
-          })}`
-        )
+            ...range,
+          })}`,
+        ),
       );
     } catch {
       setFacets(null);
@@ -309,13 +292,11 @@ export function LogsPage() {
       const rows = await request<SavedSearch[]>(
         `/api/v1/saved-searches${toQueryString({
           tenantId: activeTenant.id,
-          signal: "logs"
-        })}`
+          signal: "logs",
+        })}`,
       );
       setSavedQueries(rows);
-      setSelectedSavedId((current) =>
-        rows.some((item) => item.id === current) ? current : ""
-      );
+      setSelectedSavedId((current) => (rows.some((item) => item.id === current) ? current : ""));
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "保存查询加载失败。");
     }
@@ -331,13 +312,9 @@ export function LogsPage() {
   };
   const applyAttributeFilter = (filter: LogAttributeFilter) => {
     setAttributeFilters((current) => {
-      const existingIndex = current.findIndex(
-        (item) => item.key === filter.key
-      );
+      const existingIndex = current.findIndex((item) => item.key === filter.key);
       return existingIndex >= 0
-        ? current.map((item, index) =>
-            index === existingIndex ? filter : item
-          )
+        ? current.map((item, index) => (index === existingIndex ? filter : item))
         : [...current, filter].slice(0, 6);
     });
     setEditingAttributeFilter(null);
@@ -345,9 +322,7 @@ export function LogsPage() {
     setRefreshKey((value) => value + 1);
   };
   const removeAttributeFilter = (key: string) => {
-    setAttributeFilters((current) =>
-      current.filter((item) => item.key !== key)
-    );
+    setAttributeFilters((current) => current.filter((item) => item.key !== key));
     setEditingAttributeFilter(null);
     setRefreshKey((value) => value + 1);
   };
@@ -356,12 +331,10 @@ export function LogsPage() {
     () =>
       [
         ...new Set(
-          (facets?.rows ?? [])
-            .map((row) => String(row.service_name ?? "").trim())
-            .filter(Boolean)
-        )
+          (facets?.rows ?? []).map((row) => String(row.service_name ?? "").trim()).filter(Boolean),
+        ),
       ].sort((left, right) => left.localeCompare(right)),
-    [facets]
+    [facets],
   );
   const histogram = useMemo(
     () =>
@@ -369,9 +342,9 @@ export function LogsPage() {
         histogramResult?.rows ?? [],
         hours,
         histogramRange.from,
-        histogramRange.to
+        histogramRange.to,
       ),
-    [histogramRange, histogramResult, hours]
+    [histogramRange, histogramResult, hours],
   );
   const statsValue = stats?.rows[0] ?? {};
 
@@ -393,12 +366,12 @@ export function LogsPage() {
           sortBy,
           sortDirection,
           ...resultRange,
-          limit: 200
-        })}`
+          limit: 200,
+        })}`,
       );
       setResult({
         ...data,
-        rows: [...result.rows, ...data.rows]
+        rows: [...result.rows, ...data.rows],
       });
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "加载更多日志失败。");
@@ -421,14 +394,12 @@ export function LogsPage() {
             timestamp: new Date(parseTelemetryTime(row.ts)).toISOString(),
             service: String(row.service_name ?? ""),
             traceId: String(row.trace_id ?? ""),
-            windowSeconds: 60
-          })}`
-        )
+            windowSeconds: 60,
+          })}`,
+        ),
       );
     } catch (exception) {
-      setError(
-        exception instanceof Error ? exception.message : "日志上下文加载失败。"
-      );
+      setError(exception instanceof Error ? exception.message : "日志上下文加载失败。");
     } finally {
       setContextLoading(false);
     }
@@ -455,14 +426,15 @@ export function LogsPage() {
             traceId,
             hours,
             sortBy,
-            sortDirection
+            sortDirection,
           },
-          visibility: saveVisibility
-        })
+          visibility: saveVisibility,
+        }),
       });
       setSavedQueries((current) =>
-        [...current.filter((item) => item.id !== created.id), created]
-          .sort((left, right) => left.name.localeCompare(right.name))
+        [...current.filter((item) => item.id !== created.id), created].sort((left, right) =>
+          left.name.localeCompare(right.name),
+        ),
       );
       setSelectedSavedId(created.id);
       setSaveDialog(false);
@@ -483,13 +455,11 @@ export function LogsPage() {
     try {
       await request<{ savedSearchId: string }>(
         `/api/v1/saved-searches/${encodeURIComponent(selectedSavedId)}${toQueryString({
-          tenantId: activeTenant.id
+          tenantId: activeTenant.id,
         })}`,
-        { method: "DELETE" }
+        { method: "DELETE" },
       );
-      setSavedQueries((current) =>
-        current.filter((item) => item.id !== selectedSavedId)
-      );
+      setSavedQueries((current) => current.filter((item) => item.id !== selectedSavedId));
       setSelectedSavedId("");
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "查询删除失败。");
@@ -529,7 +499,7 @@ export function LogsPage() {
                   sx={{
                     border: "1px solid",
                     borderColor: "divider",
-                    bgcolor: "background.paper"
+                    bgcolor: "background.paper",
                   }}
                 >
                   <Download size={17} />
@@ -559,9 +529,7 @@ export function LogsPage() {
               size="small"
               value={selectedSavedId}
               onChange={(event) => {
-                const query = savedQueries.find(
-                  (item) => item.id === event.target.value
-                );
+                const query = savedQueries.find((item) => item.id === event.target.value);
                 setSelectedSavedId(event.target.value);
                 if (query) {
                   const definition = query.definition as {
@@ -577,9 +545,7 @@ export function LogsPage() {
                   setSeverity(definition.severity ?? "");
                   setSearchText(definition.searchText ?? "");
                   setTraceId(definition.traceId ?? "");
-                  setAttributeFilters(
-                    normalizeSavedAttributeFilters(query.definition)
-                  );
+                  setAttributeFilters(normalizeSavedAttributeFilters(query.definition));
                   setEditingAttributeFilter(null);
                   setHours(definition.hours ?? 1);
                   setSortBy(definition.sortBy ?? "timestamp");
@@ -603,9 +569,7 @@ export function LogsPage() {
               <span>
                 <IconButton
                   aria-label="删除保存查询"
-                  disabled={
-                    !savedQueries.find((item) => item.id === selectedSavedId)?.canEdit
-                  }
+                  disabled={!savedQueries.find((item) => item.id === selectedSavedId)?.canEdit}
                   onClick={() => void deleteSavedQuery()}
                   sx={{ border: "1px solid", borderColor: "divider" }}
                 >
@@ -615,9 +579,7 @@ export function LogsPage() {
             </Tooltip>
             <Box sx={{ flex: 1 }} />
             <Typography variant="caption" color="text.secondary">
-              {serviceOptions.length
-                ? `${serviceOptions.length} 个服务可选`
-                : "服务名支持直接输入"}
+              {serviceOptions.length ? `${serviceOptions.length} 个服务可选` : "服务名支持直接输入"}
             </Typography>
           </Stack>
 
@@ -631,8 +593,8 @@ export function LogsPage() {
               gridTemplateColumns: {
                 xs: "repeat(2, minmax(0, 1fr))",
                 sm: "repeat(3, minmax(0, 1fr))",
-                lg: "repeat(auto-fit, minmax(160px, 1fr))"
-              }
+                lg: "repeat(auto-fit, minmax(160px, 1fr))",
+              },
             }}
           >
             <Autocomplete
@@ -651,7 +613,7 @@ export function LogsPage() {
                   placeholder="全部服务"
                   inputProps={{
                     ...params.inputProps,
-                    "aria-label": "服务名"
+                    "aria-label": "服务名",
                   }}
                 />
               )}
@@ -692,11 +654,11 @@ export function LogsPage() {
               placeholder="精确匹配"
               sx={{
                 minWidth: 0,
-                gridColumn: { xs: "1 / -1", sm: "span 1", lg: "auto" }
+                gridColumn: { xs: "1 / -1", sm: "span 1", lg: "auto" },
               }}
               inputProps={{
                 style: { fontFamily: "monospace" },
-                "aria-label": "Trace ID"
+                "aria-label": "Trace ID",
               }}
             />
             <TextField
@@ -707,7 +669,7 @@ export function LogsPage() {
               placeholder="搜索日志正文"
               sx={{
                 minWidth: 0,
-                gridColumn: { xs: "1 / -1", sm: "span 2", lg: "auto" }
+                gridColumn: { xs: "1 / -1", sm: "span 2", lg: "auto" },
               }}
             />
           </Box>
@@ -722,7 +684,7 @@ export function LogsPage() {
               border: "1px solid",
               borderColor: "divider",
               borderRadius: 1,
-              p: 1.25
+              p: 1.25,
             }}
           >
             <Button
@@ -773,11 +735,7 @@ export function LogsPage() {
             </Typography>
             <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
               {service && (
-                <Chip
-                  size="small"
-                  label={`服务 ${service}`}
-                  onDelete={() => setService("")}
-                />
+                <Chip size="small" label={`服务 ${service}`} onDelete={() => setService("")} />
               )}
               {severity && (
                 <Chip
@@ -805,11 +763,7 @@ export function LogsPage() {
                   onDelete={() => setSearchText("")}
                 />
               )}
-              <Chip
-                size="small"
-                label={hoursLabel(hours)}
-                onDelete={() => setHours(1)}
-              />
+              <Chip size="small" label={hoursLabel(hours)} onDelete={() => setHours(1)} />
               {hasPendingFilterChanges && (
                 <Chip
                   size="small"
@@ -860,9 +814,7 @@ export function LogsPage() {
             <Select
               size="small"
               value={autoRefreshSeconds}
-              onChange={(event) =>
-                setAutoRefreshSeconds(Number(event.target.value))
-              }
+              onChange={(event) => setAutoRefreshSeconds(Number(event.target.value))}
               inputProps={{ "aria-label": "自动刷新间隔" }}
               sx={{ minWidth: 92, bgcolor: "background.paper" }}
             >
@@ -907,7 +859,7 @@ export function LogsPage() {
             border: "1px solid",
             borderColor: "divider",
             bgcolor: "background.paper",
-            mb: 2
+            mb: 2,
           }}
         >
           <LogMetric label="日志总数" value={Number(statsValue.total ?? 0)} />
@@ -940,15 +892,11 @@ export function LogsPage() {
               gap: "2px",
               height: 76,
               borderBottom: "1px solid",
-              borderColor: "divider"
+              borderColor: "divider",
             }}
           >
             {histogram.buckets.map((bucket, index) => (
-              <Tooltip
-                key={index}
-                title={`${bucket.label} · ${bucket.count} 条`}
-                placement="top"
-              >
+              <Tooltip key={index} title={`${bucket.label} · ${bucket.count} 条`} placement="top">
                 <Box
                   role="img"
                   aria-label={`${bucket.label}，${bucket.count} 条日志，${bucket.errors} 条错误，${bucket.warnings} 条警告`}
@@ -962,7 +910,7 @@ export function LogsPage() {
                         : bucket.warnings > 0
                           ? "warning.main"
                           : "primary.main",
-                    opacity: bucket.count ? 0.9 : 0.2
+                    opacity: bucket.count ? 0.9 : 0.2,
                   }}
                 />
               </Tooltip>
@@ -989,10 +937,7 @@ export function LogsPage() {
 
         {result && result.rows.length === 0 ? (
           <Box sx={{ p: 2 }}>
-            <EmptyState
-              title="没有匹配日志"
-              description="调整服务、级别或时间范围后重新查询。"
-            />
+            <EmptyState title="没有匹配日志" description="调整服务、级别或时间范围后重新查询。" />
           </Box>
         ) : (
           <TableContainer sx={{ maxHeight: "calc(100vh - 310px)" }}>
@@ -1007,7 +952,7 @@ export function LogsPage() {
                     onSort={(field) => {
                       setSortBy(field);
                       setSortDirection((current) =>
-                        sortBy === field && current === "desc" ? "asc" : "desc"
+                        sortBy === field && current === "desc" ? "asc" : "desc",
                       );
                     }}
                     width={160}
@@ -1020,7 +965,7 @@ export function LogsPage() {
                     onSort={(field) => {
                       setSortBy(field);
                       setSortDirection((current) =>
-                        sortBy === field && current === "desc" ? "asc" : "desc"
+                        sortBy === field && current === "desc" ? "asc" : "desc",
                       );
                     }}
                     width={130}
@@ -1033,7 +978,7 @@ export function LogsPage() {
                     onSort={(field) => {
                       setSortBy(field);
                       setSortDirection((current) =>
-                        sortBy === field && current === "desc" ? "asc" : "desc"
+                        sortBy === field && current === "desc" ? "asc" : "desc",
                       );
                     }}
                     width={105}
@@ -1090,7 +1035,7 @@ export function LogsPage() {
           traceId,
           search: searchText,
           hours,
-          filters: attributeFilters
+          filters: attributeFilters,
         }}
         seedFilter={editingAttributeFilter}
         onApply={applyAttributeFilter}
@@ -1140,9 +1085,7 @@ export function LogsPage() {
           <Select
             size="small"
             value={saveVisibility}
-            onChange={(event) =>
-              setSaveVisibility(event.target.value as "private" | "shared")
-            }
+            onChange={(event) => setSaveVisibility(event.target.value as "private" | "shared")}
             fullWidth
             sx={{ mt: 1.5 }}
             inputProps={{ "aria-label": "保存查询可见范围" }}
@@ -1169,15 +1112,14 @@ export function LogsPage() {
 function LogRow({
   row,
   onOpen,
-  onTrace
+  onTrace,
 }: {
   row: TelemetryRow;
   onOpen: () => void;
   onTrace: (traceId: string) => void;
 }) {
   const severity = String(row.severity ?? "info").toLowerCase();
-  const color =
-    severity === "error" ? "error" : severity === "warn" ? "warning" : "success";
+  const color = severity === "error" ? "error" : severity === "warn" ? "warning" : "success";
   const traceId = typeof row.trace_id === "string" ? row.trace_id : "";
 
   return (
@@ -1204,7 +1146,7 @@ function LogRow({
             display: "-webkit-box",
             WebkitLineClamp: 2,
             WebkitBoxOrient: "vertical",
-            overflow: "hidden"
+            overflow: "hidden",
           }}
         >
           {String(row.message ?? "—")}
@@ -1254,7 +1196,7 @@ function LogDetailDrawer({
   onClose,
   onLoadContext,
   onTrace,
-  onFilterTrace
+  onFilterTrace,
 }: {
   row: TelemetryRow | null;
   contextResult: TelemetryQueryResult | null;
@@ -1300,12 +1242,17 @@ function LogDetailDrawer({
         paper: {
           sx: {
             width: { xs: "100%", sm: 560 },
-            maxWidth: "100%"
-          }
-        }
+            maxWidth: "100%",
+          },
+        },
       }}
     >
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ p: 2, borderBottom: "1px solid", borderColor: "divider" }}>
+      <Stack
+        direction="row"
+        alignItems="center"
+        spacing={1}
+        sx={{ p: 2, borderBottom: "1px solid", borderColor: "divider" }}
+      >
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography variant="h3">日志详情</Typography>
           <Typography variant="caption" color="text.secondary">
@@ -1341,7 +1288,7 @@ function LogDetailDrawer({
             sx={{
               display: "grid",
               gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" },
-              gap: 1.5
+              gap: 1.5,
             }}
           >
             <LogDetailField label="时间" value={formatTimestamp(row.ts)} />
@@ -1358,11 +1305,7 @@ function LogDetailDrawer({
             />
             <LogDetailField label="服务" value={String(row.service_name ?? "—")} />
             <LogDetailField label="租户" value={tenantName} />
-            <LogDetailField
-              label="Trace ID"
-              value={traceId || "—"}
-              monospace
-            />
+            <LogDetailField label="Trace ID" value={traceId || "—"} monospace />
             <LogDetailField label="Span ID" value={spanId || "—"} monospace />
           </Box>
 
@@ -1403,7 +1346,7 @@ function LogDetailDrawer({
                 fontSize: 12.5,
                 lineHeight: 1.65,
                 whiteSpace: "pre-wrap",
-                overflowWrap: "anywhere"
+                overflowWrap: "anywhere",
               }}
             >
               {String(row.message ?? "—")}
@@ -1429,7 +1372,7 @@ function LogDetailDrawer({
                   fontSize: 12,
                   lineHeight: 1.6,
                   whiteSpace: "pre-wrap",
-                  overflowWrap: "anywhere"
+                  overflowWrap: "anywhere",
                 }}
               >
                 {attributes}
@@ -1454,14 +1397,11 @@ function LogDetailDrawer({
                           ? "primary.main"
                           : "divider",
                       borderRadius: 1,
-                      bgcolor: "background.paper"
+                      bgcolor: "background.paper",
                     }}
                   >
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <Typography
-                        variant="caption"
-                        sx={{ fontFamily: "monospace" }}
-                      >
+                      <Typography variant="caption" sx={{ fontFamily: "monospace" }}>
                         {formatTimestamp(item.ts)}
                       </Typography>
                       <Chip
@@ -1475,7 +1415,7 @@ function LogDetailDrawer({
                       sx={{
                         mt: 0.5,
                         whiteSpace: "pre-wrap",
-                        wordBreak: "break-word"
+                        wordBreak: "break-word",
                       }}
                     >
                       {String(item.message ?? "")}
@@ -1487,7 +1427,11 @@ function LogDetailDrawer({
           )}
 
           <Box component="details">
-            <Typography component="summary" variant="body2" sx={{ cursor: "pointer", fontWeight: 650 }}>
+            <Typography
+              component="summary"
+              variant="body2"
+              sx={{ cursor: "pointer", fontWeight: 650 }}
+            >
               原始字段
             </Typography>
             <Box
@@ -1504,7 +1448,7 @@ function LogDetailDrawer({
                 fontSize: 11.5,
                 lineHeight: 1.6,
                 whiteSpace: "pre-wrap",
-                overflowWrap: "anywhere"
+                overflowWrap: "anywhere",
               }}
             >
               {rawJson}
@@ -1519,7 +1463,7 @@ function LogDetailDrawer({
 function LogDetailField({
   label,
   value,
-  monospace = false
+  monospace = false,
 }: {
   label: string;
   value: ReactNode;
@@ -1537,7 +1481,7 @@ function LogDetailField({
             minWidth: 0,
             flex: 1,
             fontFamily: monospace ? "monospace" : undefined,
-            overflowWrap: "anywhere"
+            overflowWrap: "anywhere",
           }}
         >
           {value}
@@ -1551,7 +1495,7 @@ function LogMetric({
   label,
   value,
   danger = false,
-  warning = false
+  warning = false,
 }: {
   label: string;
   value: number;
@@ -1565,7 +1509,7 @@ function LogMetric({
         py: 1.4,
         minWidth: 0,
         borderRight: "1px solid",
-        borderColor: "divider"
+        borderColor: "divider",
       }}
     >
       <Typography variant="caption" color="text.secondary">
@@ -1588,7 +1532,7 @@ function SortableLogHeader({
   active,
   direction,
   onSort,
-  width
+  width,
 }: {
   label: string;
   field: string;
@@ -1617,7 +1561,7 @@ function SortableLogHeader({
           p: 0,
           justifyContent: "flex-start",
           textTransform: "none",
-          fontWeight: 700
+          fontWeight: 700,
         }}
       >
         {label}
@@ -1651,11 +1595,7 @@ export function formatLogDetailValue(value: unknown) {
   }
 }
 
-export function buildHistogram(
-  rows: TelemetryRow[],
-  hours: number,
-  to = Date.now()
-) {
+export function buildHistogram(rows: TelemetryRow[], hours: number, to = Date.now()) {
   const bucketCount = Math.min(48, Math.max(12, hours * 4));
   const end = Number.isFinite(to) && to > 0 ? to : Date.now();
   const range = Math.max(1, hours) * 60 * 60 * 1000;
@@ -1664,7 +1604,7 @@ export function buildHistogram(
   const counts = Array.from({ length: bucketCount }, () => ({
     count: 0,
     errors: 0,
-    warnings: 0
+    warnings: 0,
   }));
   for (const row of rows) {
     const timestamp = parseTelemetryTime(row.ts);
@@ -1689,8 +1629,8 @@ export function buildHistogram(
     buckets: counts.map((item, index) => ({
       ...item,
       percent: (item.count / maximumCount) * 100,
-      label: new Date(start + index * span).toLocaleTimeString()
-    }))
+      label: new Date(start + index * span).toLocaleTimeString(),
+    })),
   };
 }
 
@@ -1703,17 +1643,16 @@ export function buildAggregatedHistogram(
   rows: TelemetryRow[],
   hours: number,
   from: number,
-  to: number
+  to: number,
 ) {
   const bucketCount = histogramBucketCount(hours);
   const start = Number.isFinite(from) ? from : Date.now() - hours * 60 * 60 * 1000;
-  const end =
-    Number.isFinite(to) && to > start ? to : start + Math.max(1, hours) * 60 * 60 * 1000;
+  const end = Number.isFinite(to) && to > start ? to : start + Math.max(1, hours) * 60 * 60 * 1000;
   const span = Math.max(end - start, 1) / bucketCount;
   const counts = Array.from({ length: bucketCount }, () => ({
     count: 0,
     errors: 0,
-    warnings: 0
+    warnings: 0,
   }));
   for (const row of rows) {
     const timestamp = parseTelemetryTime(row.bucket);
@@ -1731,8 +1670,8 @@ export function buildAggregatedHistogram(
     buckets: counts.map((item, index) => ({
       ...item,
       percent: (item.count / maximumCount) * 100,
-      label: new Date(start + index * span).toLocaleTimeString()
-    }))
+      label: new Date(start + index * span).toLocaleTimeString(),
+    })),
   };
 }
 
@@ -1744,9 +1683,7 @@ function severityLabel(value: string) {
   if (!value) {
     return "全部级别";
   }
-  return value === "warn"
-    ? "Warning"
-    : value.charAt(0).toUpperCase() + value.slice(1);
+  return value === "warn" ? "Warning" : value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function hoursLabel(hours: number) {
@@ -1761,7 +1698,7 @@ function downloadLogs(rows: TelemetryRow[]) {
   const escape = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
   const csv = [
     columns.join(","),
-    ...rows.map((row) => columns.map((column) => escape(row[column])).join(","))
+    ...rows.map((row) => columns.map((column) => escape(row[column])).join(",")),
   ].join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);

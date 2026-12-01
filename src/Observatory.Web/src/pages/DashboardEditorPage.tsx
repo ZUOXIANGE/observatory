@@ -1,10 +1,9 @@
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   Alert,
@@ -32,7 +31,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
-  Typography
+  Typography,
 } from "@mui/material";
 import {
   ArrowLeft,
@@ -45,9 +44,9 @@ import {
   RefreshCw,
   Save,
   Share2,
-  Trash2
+  Trash2,
 } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
 import { MultiSeriesChart } from "../components/MultiSeriesChart";
@@ -55,32 +54,23 @@ import { dashboardPanelPresets } from "../dashboardTemplates";
 import {
   evaluateMetricFormula,
   evaluateMetricScalarFormula,
-  type FormulaSeries
+  type FormulaSeries,
 } from "../metricExpression";
-import {
-  aggregateResultSeries,
-  buildResultSeries
-} from "../telemetrySeries";
+import { aggregateResultSeries, buildResultSeries } from "../telemetrySeries";
 import type { TelemetryQueryResult } from "../types";
 import { runDashboardPanelQuery } from "../queryConcurrency";
 
 export type PanelType = "stat" | "table" | "timeseries" | "bar" | "gauge";
 type QueryLabel = "A" | "B" | "C" | "D";
 const panelQueryLabels = ["A", "B", "C", "D"] as const;
-const panelTypes: PanelType[] = [
-  "timeseries",
-  "stat",
-  "bar",
-  "gauge",
-  "table"
-];
+const panelTypes: PanelType[] = ["timeseries", "stat", "bar", "gauge", "table"];
 
 const panelTypeLabels: Record<PanelType, string> = {
   timeseries: "时序图",
   stat: "数值",
   bar: "条形图",
   gauge: "仪表盘",
-  table: "表格"
+  table: "表格",
 };
 
 type DashboardPanelQuery = {
@@ -135,7 +125,6 @@ type ResizeState = {
 export function DashboardEditorPage() {
   const { dashboardId = "" } = useParams();
   const { activeTenant, request } = useAuth();
-  const navigate = useNavigate();
   const [dashboard, setDashboard] = useState<DashboardDetail | null>(null);
   const [name, setName] = useState("");
   const [folder, setFolder] = useState("");
@@ -168,7 +157,7 @@ export function DashboardEditorPage() {
     setError("");
     try {
       const data = await request<DashboardDetail>(
-        `/api/v1/dashboards/${dashboardId}?tenantId=${activeTenant.id}`
+        `/api/v1/dashboards/${dashboardId}?tenantId=${activeTenant.id}`,
       );
       const parsed = parseDefinition(data.definitionJson);
       setDashboard(data);
@@ -204,11 +193,11 @@ export function DashboardEditorPage() {
                 layout: {
                   ...panel.layout,
                   w: Math.max(3, Math.min(12 - panel.layout.x, resize.startW + deltaColumns)),
-                  h: Math.max(2, Math.min(10, resize.startH + deltaRows))
-                }
+                  h: Math.max(2, Math.min(10, resize.startH + deltaRows)),
+                },
               }
-            : panel
-        )
+            : panel,
+        ),
       );
     };
     const onUp = () => setResize(null);
@@ -237,15 +226,13 @@ export function DashboardEditorPage() {
           tenantId: activeTenant.id,
           name,
           definitionJson: JSON.stringify(
-            buildDefinition(panels, service, hours, folder, name, route)
+            buildDefinition(panels, service, hours, folder, name, route),
           ),
-          expectedVersion: dashboard.version
-        })
+          expectedVersion: dashboard.version,
+        }),
       });
       setDashboard((current) =>
-        current
-          ? { ...current, version: updated.version, updatedAt: updated.updatedAt }
-          : current
+        current ? { ...current, version: updated.version, updatedAt: updated.updatedAt } : current,
       );
       setNotice(`已保存为 v${updated.version}`);
     } catch (exception) {
@@ -263,7 +250,7 @@ export function DashboardEditorPage() {
     setError("");
     try {
       const rows = await request<DashboardVersion[]>(
-        `/api/v1/dashboards/${dashboard.id}/versions?tenantId=${activeTenant.id}`
+        `/api/v1/dashboards/${dashboard.id}/versions?tenantId=${activeTenant.id}`,
       );
       setVersions(rows);
       if (rows.length >= 2) {
@@ -271,16 +258,14 @@ export function DashboardEditorPage() {
         const toVersion = rows[0].version;
         setDiffLines(
           await request<DashboardDiffLine[]>(
-            `/api/v1/dashboards/${dashboard.id}/diff?tenantId=${activeTenant.id}&from=${fromVersion}&to=${toVersion}`
-          )
+            `/api/v1/dashboards/${dashboard.id}/diff?tenantId=${activeTenant.id}&from=${fromVersion}&to=${toVersion}`,
+          ),
         );
       } else {
         setDiffLines([]);
       }
     } catch (exception) {
-      setError(
-        exception instanceof Error ? exception.message : "版本历史加载失败。"
-      );
+      setError(exception instanceof Error ? exception.message : "版本历史加载失败。");
     }
   };
 
@@ -290,8 +275,8 @@ export function DashboardEditorPage() {
     }
     setDiffLines(
       await request<DashboardDiffLine[]>(
-        `/api/v1/dashboards/${dashboard.id}/diff?tenantId=${activeTenant.id}&from=${fromVersion}&to=${toVersion}`
-      )
+        `/api/v1/dashboards/${dashboard.id}/diff?tenantId=${activeTenant.id}&from=${fromVersion}&to=${toVersion}`,
+      ),
     );
   };
 
@@ -301,7 +286,7 @@ export function DashboardEditorPage() {
     }
     const updated = await request<DashboardDetail>(
       `/api/v1/dashboards/${dashboard.id}/rollback/${version}?tenantId=${activeTenant.id}`,
-      { method: "POST" }
+      { method: "POST" },
     );
     const parsed = parseDefinition(updated.definitionJson);
     setDashboard(updated);
@@ -350,8 +335,8 @@ ORDER BY timestamp`;
         {
           id: crypto.randomUUID(),
           label: "A",
-          sql
-        }
+          sql,
+        },
       ],
       formula: "",
       unit: "",
@@ -359,8 +344,8 @@ ORDER BY timestamp`;
         x: 0,
         y: Math.max(...panels.map((panel) => panel.layout.y + panel.layout.h), 0),
         w: 6,
-        h: 4
-      }
+        h: 4,
+      },
     });
     setPanelDialog(true);
   };
@@ -390,13 +375,13 @@ ORDER BY timestamp`;
         if (item.id === source.id) {
           return {
             ...item,
-            layout: { ...item.layout, x: target.layout.x, y: target.layout.y }
+            layout: { ...item.layout, x: target.layout.x, y: target.layout.y },
           };
         }
         if (item.id === target.id) {
           return {
             ...item,
-            layout: { ...item.layout, x: source.layout.x, y: source.layout.y }
+            layout: { ...item.layout, x: source.layout.x, y: source.layout.y },
           };
         }
         return item;
@@ -424,8 +409,8 @@ ORDER BY timestamp`;
                 JSON.stringify(
                   buildDefinition(panels, service, hours, folder, name, route),
                   null,
-                  2
-                )
+                  2,
+                ),
               );
               setJsonOpen(true);
             }}
@@ -457,10 +442,7 @@ ORDER BY timestamp`;
             variant="outlined"
             startIcon={<Download size={16} />}
             onClick={() =>
-              exportDashboard(
-                name,
-                buildDefinition(panels, service, hours, folder, name, route)
-              )
+              exportDashboard(name, buildDefinition(panels, service, hours, folder, name, route))
             }
           >
             导出
@@ -543,7 +525,11 @@ ORDER BY timestamp`;
       </Stack>
 
       {error && <ErrorState message={error} onRetry={() => void load()} />}
-      {notice && <Alert severity="success" sx={{ mb: 2 }}>{notice}</Alert>}
+      {notice && (
+        <Alert severity="success" sx={{ mb: 2 }}>
+          {notice}
+        </Alert>
+      )}
       {loading && !dashboard && <LoadingState label="正在加载仪表盘" />}
 
       {dashboard && (
@@ -552,7 +538,7 @@ ORDER BY timestamp`;
             display: "grid",
             gridTemplateColumns: { xs: "1fr", md: "repeat(12, minmax(0, 1fr))" },
             gridAutoRows: { xs: "120px", md: "64px" },
-            gap: 1.5
+            gap: 1.5,
           }}
         >
           {panels.map((panel) => (
@@ -561,14 +547,14 @@ ORDER BY timestamp`;
               sx={{
                 gridColumn: {
                   xs: "1 / -1",
-                  md: `${panel.layout.x + 1} / span ${panel.layout.w}`
+                  md: `${panel.layout.x + 1} / span ${panel.layout.w}`,
                 },
                 gridRow: {
                   xs: "auto",
-                  md: `${panel.layout.y + 1} / span ${panel.layout.h}`
+                  md: `${panel.layout.y + 1} / span ${panel.layout.h}`,
                 },
                 minWidth: 0,
-                minHeight: 0
+                minHeight: 0,
               }}
             >
               <Paper
@@ -583,7 +569,7 @@ ORDER BY timestamp`;
                   flexDirection: "column",
                   position: "relative",
                   overflow: "hidden",
-                  borderColor: draggedId === panel.id ? "primary.main" : "divider"
+                  borderColor: draggedId === panel.id ? "primary.main" : "divider",
                 }}
               >
                 <Stack
@@ -595,18 +581,14 @@ ORDER BY timestamp`;
                     minHeight: 42,
                     borderBottom: "1px solid",
                     borderColor: "divider",
-                    cursor: "grab"
+                    cursor: "grab",
                   }}
                 >
                   <GripVertical size={15} color="#8b9892" />
                   <Typography variant="body2" fontWeight={700} noWrap sx={{ flex: 1 }}>
                     {panel.title}
                   </Typography>
-                  <Chip
-                    size="small"
-                    variant="outlined"
-                    label={panelTypeLabels[panel.type]}
-                  />
+                  <Chip size="small" variant="outlined" label={panelTypeLabels[panel.type]} />
                   <IconButton
                     size="small"
                     aria-label="编辑面板"
@@ -646,7 +628,7 @@ ORDER BY timestamp`;
                       startX: event.clientX,
                       startY: event.clientY,
                       startW: panel.layout.w,
-                      startH: panel.layout.h
+                      startH: panel.layout.h,
                     });
                   }}
                   aria-label="调整面板大小"
@@ -658,7 +640,7 @@ ORDER BY timestamp`;
                     height: 16,
                     cursor: "nwse-resize",
                     borderRight: "2px solid #9aaba4",
-                    borderBottom: "2px solid #9aaba4"
+                    borderBottom: "2px solid #9aaba4",
                   }}
                 />
               </Paper>
@@ -680,38 +662,25 @@ ORDER BY timestamp`;
         </Box>
       )}
 
-      <Dialog
-        open={historyOpen}
-        onClose={() => setHistoryOpen(false)}
-        fullWidth
-        maxWidth="lg"
-      >
+      <Dialog open={historyOpen} onClose={() => setHistoryOpen(false)} fullWidth maxWidth="lg">
         <DialogTitle>版本历史与差异</DialogTitle>
         <DialogContent dividers>
           <Box
             sx={{
               display: "grid",
               gridTemplateColumns: { xs: "1fr", md: "260px minmax(0, 1fr)" },
-              gap: 2
+              gap: 2,
             }}
           >
             <Stack spacing={0.75}>
               {versions.map((version, index) => (
-                <Stack
-                  key={version.version}
-                  direction="row"
-                  spacing={1}
-                  alignItems="center"
-                >
+                <Stack key={version.version} direction="row" spacing={1} alignItems="center">
                   <Button
                     fullWidth
                     variant={index === 0 ? "contained" : "outlined"}
                     onClick={() => {
                       if (index < versions.length - 1) {
-                        void showDiff(
-                          versions[index + 1].version,
-                          version.version
-                        );
+                        void showDiff(versions[index + 1].version, version.version);
                       }
                     }}
                     sx={{ justifyContent: "space-between" }}
@@ -722,10 +691,7 @@ ORDER BY timestamp`;
                     </Typography>
                   </Button>
                   {index > 0 && (
-                    <Button
-                      size="small"
-                      onClick={() => void rollback(version.version)}
-                    >
+                    <Button size="small" onClick={() => void rollback(version.version)}>
                       回滚
                     </Button>
                   )}
@@ -743,7 +709,7 @@ ORDER BY timestamp`;
                 bgcolor: "#f3f0e8",
                 borderRadius: 1,
                 fontFamily: "monospace",
-                fontSize: 12
+                fontSize: 12,
               }}
             >
               {diffLines.map((line, index) => (
@@ -757,7 +723,7 @@ ORDER BY timestamp`;
                         ? "success.dark"
                         : line.kind === "removed"
                           ? "error.dark"
-                          : "text.secondary"
+                          : "text.secondary",
                   }}
                 >
                   {line.kind === "added" ? "+" : line.kind === "removed" ? "-" : " "}
@@ -772,12 +738,7 @@ ORDER BY timestamp`;
         </DialogActions>
       </Dialog>
 
-      <Dialog
-        open={jsonOpen}
-        onClose={() => setJsonOpen(false)}
-        fullWidth
-        maxWidth="md"
-      >
+      <Dialog open={jsonOpen} onClose={() => setJsonOpen(false)} fullWidth maxWidth="md">
         <DialogTitle>导入 Perses Dashboard JSON</DialogTitle>
         <DialogContent>
           <TextField
@@ -816,7 +777,7 @@ function DashboardPanelView({
   service,
   route,
   hours,
-  refreshKey
+  refreshKey,
 }: {
   panel: DashboardPanel;
   service: string;
@@ -825,14 +786,10 @@ function DashboardPanelView({
   refreshKey: number;
 }) {
   const { activeTenant, request } = useAuth();
-  const [results, setResults] = useState<
-    Record<string, TelemetryQueryResult>
-  >({});
+  const [results, setResults] = useState<Record<string, TelemetryQueryResult>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
-  const [activeTableQuery, setActiveTableQuery] = useState(
-    panel.queries[0]?.id ?? ""
-  );
+  const [activeTableQuery, setActiveTableQuery] = useState(panel.queries[0]?.id ?? "");
 
   useEffect(() => {
     if (!activeTenant) {
@@ -846,24 +803,21 @@ function DashboardPanelView({
       await Promise.all(
         panel.queries.map(async (query) => {
           try {
-            nextResults[query.label] =
-              await runDashboardPanelQuery(() =>
-                request<TelemetryQueryResult>("/api/v1/query/sql", {
-                  method: "POST",
-                  body: JSON.stringify({
-                    tenantId: activeTenant.id,
-                    sql: substituteVariables(query.sql, service, route, hours),
-                    limit: 500
-                  })
-                })
-              );
+            nextResults[query.label] = await runDashboardPanelQuery(() =>
+              request<TelemetryQueryResult>("/api/v1/query/sql", {
+                method: "POST",
+                body: JSON.stringify({
+                  tenantId: activeTenant.id,
+                  sql: substituteVariables(query.sql, service, route, hours),
+                  limit: 500,
+                }),
+              }),
+            );
           } catch (exception) {
             nextErrors[query.label] =
-              exception instanceof Error
-                ? exception.message
-                : `查询 ${query.label} 失败。`;
+              exception instanceof Error ? exception.message : `查询 ${query.label} 失败。`;
           }
-        })
+        }),
       );
       if (!cancelled) {
         setResults(nextResults);
@@ -892,48 +846,37 @@ function DashboardPanelView({
   }
 
   const series = panel.queries.flatMap((query) =>
-    buildResultSeries(results[query.label], query.label)
+    buildResultSeries(results[query.label], query.label),
   );
   const formulaInputs = Object.fromEntries(
     panel.queries.map((query) => [
       query.label,
-      aggregateResultSeries(results[query.label], query.label)
-    ])
+      aggregateResultSeries(results[query.label], query.label),
+    ]),
   ) as Record<string, FormulaSeries>;
   const formula = evaluateMetricFormula(panel.formula, formulaInputs);
   const scalarFormula = evaluateMetricScalarFormula(
     panel.formula,
     Object.fromEntries(
-      panel.queries.map((query) => [
-        query.label,
-        findFirstNumber(results[query.label])
-      ])
-    )
+      panel.queries.map((query) => [query.label, findFirstNumber(results[query.label])]),
+    ),
   );
-  const chartSeries =
-    formula.result?.points.length ? [formula.result] : series;
+  const chartSeries = formula.result?.points.length ? [formula.result] : series;
   const errorEntries = Object.entries(errors);
   const errorNotice = errorEntries.length ? (
     <Typography variant="caption" color="error" sx={{ display: "block", px: 1.5, pt: 1 }}>
-      {errorEntries
-        .map(([label, message]) => `${label}: ${message}`)
-        .join(" · ")}
+      {errorEntries.map(([label, message]) => `${label}: ${message}`).join(" · ")}
     </Typography>
   ) : null;
   const selectedQuery =
-    panel.queries.find((query) => query.id === activeTableQuery) ??
-    panel.queries[0];
-  const selectedResult = selectedQuery
-    ? results[selectedQuery.label]
-    : undefined;
+    panel.queries.find((query) => query.id === activeTableQuery) ?? panel.queries[0];
+  const selectedResult = selectedQuery ? results[selectedQuery.label] : undefined;
   const formulaValue =
     panel.type === "stat" || panel.type === "gauge"
       ? scalarFormula.value
       : (formula.result?.points.at(-1)?.value ?? null);
   const formulaError =
-    panel.type === "stat" || panel.type === "gauge"
-      ? scalarFormula.error
-      : formula.error;
+    panel.type === "stat" || panel.type === "gauge" ? scalarFormula.error : formula.error;
   const fallbackValue = Object.values(results)
     .map((result) => findFirstNumber(result))
     .find((value) => value !== null);
@@ -1013,7 +956,7 @@ function DashboardPanelView({
                 display: "grid",
                 gridTemplateColumns: "minmax(86px, 34%) minmax(0, 1fr) auto",
                 gap: 1,
-                alignItems: "center"
+                alignItems: "center",
               }}
             >
               <Typography variant="caption" noWrap title={row.label}>
@@ -1024,14 +967,14 @@ function DashboardPanelView({
                   height: 9,
                   bgcolor: "action.hover",
                   borderRadius: 0.5,
-                  overflow: "hidden"
+                  overflow: "hidden",
                 }}
               >
                 <Box
                   sx={{
                     width: `${Math.max(2, (Math.abs(row.value) / maximum) * 100)}%`,
                     height: "100%",
-                    bgcolor: "primary.main"
+                    bgcolor: "primary.main",
                   }}
                 />
               </Box>
@@ -1053,11 +996,7 @@ function DashboardPanelView({
     return (
       <>
         {errorNotice}
-        <GaugePanelView
-          value={primaryValue}
-          unit={panel.unit}
-          formulaError={formulaError}
-        />
+        <GaugePanelView value={primaryValue} unit={panel.unit} formulaError={formulaError} />
       </>
     );
   }
@@ -1107,7 +1046,7 @@ function DashboardPanelView({
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
-                      fontSize: 11.5
+                      fontSize: 11.5,
                     }}
                   >
                     {String(row[column] ?? "—")}
@@ -1126,7 +1065,7 @@ function PanelQueryTabs({
   panel,
   activeQueryId,
   errors,
-  onChange
+  onChange,
 }: {
   panel: DashboardPanel;
   activeQueryId: string;
@@ -1155,7 +1094,7 @@ function PanelQueryTabs({
 function GaugePanelView({
   value,
   unit,
-  formulaError
+  formulaError,
 }: {
   value: number | null;
   unit?: string;
@@ -1179,14 +1118,7 @@ function GaugePanelView({
           viewBox="0 0 140 140"
           sx={{ display: "block", width: "100%", height: "100%" }}
         >
-          <circle
-            cx="70"
-            cy="70"
-            r="54"
-            fill="none"
-            stroke="#e2ddd2"
-            strokeWidth="11"
-          />
+          <circle cx="70" cy="70" r="54" fill="none" stroke="#e2ddd2" strokeWidth="11" />
           <circle
             cx="70"
             cy="70"
@@ -1199,11 +1131,7 @@ function GaugePanelView({
             transform="rotate(-90 70 70)"
           />
         </Box>
-        <Stack
-          alignItems="center"
-          justifyContent="center"
-          sx={{ position: "absolute", inset: 0 }}
-        >
+        <Stack alignItems="center" justifyContent="center" sx={{ position: "absolute", inset: 0 }}>
           <Typography sx={{ fontSize: 28, fontWeight: 750, lineHeight: 1 }}>
             {formatPanelNumber(value, unit)}
           </Typography>
@@ -1222,18 +1150,13 @@ function buildBarRows(result: TelemetryQueryResult | undefined) {
   if (!result?.rows.length) {
     return [];
   }
-  const columns = result.columns.length
-    ? result.columns
-    : Object.keys(result.rows[0] ?? {});
+  const columns = result.columns.length ? result.columns : Object.keys(result.rows[0] ?? {});
   const valueKey =
     columns.find((column) => column.toLowerCase() === "value") ??
     columns.find((column) =>
       result.rows.some(
-        (row) =>
-          row[column] !== null &&
-          row[column] !== "" &&
-          Number.isFinite(Number(row[column]))
-      )
+        (row) => row[column] !== null && row[column] !== "" && Number.isFinite(Number(row[column])),
+      ),
     );
   if (!valueKey) {
     return [];
@@ -1244,15 +1167,13 @@ function buildBarRows(result: TelemetryQueryResult | undefined) {
         column !== valueKey &&
         result.rows.some(
           (row) =>
-            row[column] !== null &&
-            row[column] !== "" &&
-            !Number.isFinite(Number(row[column]))
-        )
+            row[column] !== null && row[column] !== "" && !Number.isFinite(Number(row[column])),
+        ),
     ) ?? columns.find((column) => column !== valueKey);
   return result.rows
     .map((row) => ({
       label: String(row[labelKey ?? ""] ?? row.series ?? "—"),
-      value: Number(row[valueKey])
+      value: Number(row[valueKey]),
     }))
     .filter((row) => Number.isFinite(row.value))
     .sort((left, right) => right.value - left.value)
@@ -1270,7 +1191,7 @@ function PanelDialog({
   open,
   panel,
   onClose,
-  onSave
+  onSave,
 }: {
   open: boolean;
   panel: DashboardPanel | null;
@@ -1295,8 +1216,8 @@ function PanelDialog({
             {
               id: `${panel.id}-a`,
               label: "A" as const,
-              sql: panel.sql || "SHOW TABLES"
-            }
+              sql: panel.sql || "SHOW TABLES",
+            },
           ];
       setTitle(panel.title);
       setType(panel.type);
@@ -1314,23 +1235,18 @@ function PanelDialog({
     return null;
   }
 
-  const activeQuery =
-    queries.find((query) => query.id === activeQueryId) ?? queries[0];
-  const activePreset = dashboardPanelPresets.find(
-    (preset) => preset.id === presetId
-  );
+  const activeQuery = queries.find((query) => query.id === activeQueryId) ?? queries[0];
+  const activePreset = dashboardPanelPresets.find((preset) => preset.id === presetId);
 
   const applyPreset = (nextPresetId: string) => {
     setPresetId(nextPresetId);
-    const preset = dashboardPanelPresets.find(
-      (candidate) => candidate.id === nextPresetId
-    );
+    const preset = dashboardPanelPresets.find((candidate) => candidate.id === nextPresetId);
     if (!preset) {
       return;
     }
     const nextQueries = preset.queries.map((item) => ({
       ...item,
-      id: crypto.randomUUID()
+      id: crypto.randomUUID(),
     }));
     setTitle(preset.name);
     setType(preset.type);
@@ -1354,7 +1270,7 @@ function PanelDialog({
     const query = {
       id: crypto.randomUUID(),
       label,
-      sql: activeQuery?.sql ?? "SHOW TABLES"
+      sql: activeQuery?.sql ?? "SHOW TABLES",
     };
     setQueries((current) => [...current, query]);
     setActiveQueryId(query.id);
@@ -1417,11 +1333,7 @@ function PanelDialog({
               sx={{ flexWrap: "wrap" }}
             >
               {panelTypes.map((item) => (
-                <ToggleButton
-                  key={item}
-                  value={item}
-                  sx={{ px: 1.2, py: 0.7 }}
-                >
+                <ToggleButton key={item} value={item} sx={{ px: 1.2, py: 0.7 }}>
                   {panelTypeLabels[item]}
                 </ToggleButton>
               ))}
@@ -1438,12 +1350,7 @@ function PanelDialog({
               sx={{ flex: 1, minHeight: 42 }}
             >
               {queries.map((query) => (
-                <Tab
-                  key={query.id}
-                  value={query.id}
-                  label={query.label}
-                  sx={{ minHeight: 42 }}
-                />
+                <Tab key={query.id} value={query.id} label={query.label} sx={{ minHeight: 42 }} />
               ))}
             </Tabs>
             <Tooltip title="添加面板查询">
@@ -1479,10 +1386,8 @@ function PanelDialog({
               const value = event.target.value;
               setQueries((current) =>
                 current.map((query) =>
-                  query.id === activeQuery?.id
-                    ? { ...query, sql: value }
-                    : query
-                )
+                  query.id === activeQuery?.id ? { ...query, sql: value } : query,
+                ),
               );
             }}
             multiline
@@ -1491,10 +1396,9 @@ function PanelDialog({
             spellCheck={false}
             inputProps={{
               style: {
-                fontFamily:
-                  '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
-                fontSize: 12.5
-              }
+                fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
+                fontSize: 12.5,
+              },
             }}
           />
           {["timeseries", "stat", "gauge"].includes(type) && (
@@ -1554,7 +1458,7 @@ function PanelDialog({
           onClick={() => {
             const normalizedQueries = queries.map((query) => ({
               ...query,
-              sql: query.sql.trim()
+              sql: query.sql.trim(),
             }));
             onSave({
               ...panel,
@@ -1566,12 +1470,9 @@ function PanelDialog({
               unit: unit.trim(),
               layout: {
                 ...panel.layout,
-                w: Math.min(
-                  12 - panel.layout.x,
-                  Math.max(3, Number(width) || 6)
-                ),
-                h: Math.min(10, Math.max(2, Number(height) || 4))
-              }
+                w: Math.min(12 - panel.layout.x, Math.max(3, Number(width) || 6)),
+                h: Math.min(10, Math.max(2, Number(height) || 4)),
+              },
             });
           }}
         >
@@ -1621,23 +1522,21 @@ export function parseDefinition(definitionJson: string): {
           ? rawQueries.slice(0, panelQueryLabels.length).map((query, queryIndex) => {
               let label = normalizePanelQueryLabel(query.label, queryIndex);
               if (usedLabels.has(label)) {
-                label =
-                  panelQueryLabels.find((candidate) => !usedLabels.has(candidate)) ??
-                  "A";
+                label = panelQueryLabels.find((candidate) => !usedLabels.has(candidate)) ?? "A";
               }
               usedLabels.add(label);
               return {
                 id: query.id || crypto.randomUUID(),
                 label,
-                sql: query.sql || legacySql
+                sql: query.sql || legacySql,
               };
             })
           : [
               {
                 id: `${id}-a`,
                 label: "A" as const,
-                sql: legacySql
-              }
+                sql: legacySql,
+              },
             ];
         return {
           id,
@@ -1651,10 +1550,10 @@ export function parseDefinition(definitionJson: string): {
             x: clamp(Number(panel.layout?.x ?? 0), 0, 11),
             y: Math.max(0, Number(panel.layout?.y ?? index * 4)),
             w: clamp(Number(panel.layout?.w ?? 6), 3, 12),
-            h: clamp(Number(panel.layout?.h ?? 4), 2, 10)
-          }
+            h: clamp(Number(panel.layout?.h ?? 4), 2, 10),
+          },
         };
-      })
+      }),
     };
   } catch {
     return { panels: [], folder: "", service: "", route: "", hours: 1 };
@@ -1667,7 +1566,7 @@ export function buildDefinition(
   hours: number,
   folder: string,
   name = "observatory-dashboard",
-  route = ""
+  route = "",
 ) {
   const resourceName =
     name
@@ -1682,26 +1581,21 @@ export function buildDefinition(
       name: resourceName,
       labels: {
         "observatory.dashboard.editor": "true",
-        ...(folder.trim() ? { "observatory.folder": folder.trim() } : {})
-      }
+        ...(folder.trim() ? { "observatory.folder": folder.trim() } : {}),
+      },
     },
     spec: {
       duration: `${hours}h`,
       variables: [
         { name: "service", value: service },
-        { name: "route", value: route }
+        { name: "route", value: route },
       ],
-      panels
-    }
+      panels,
+    },
   };
 }
 
-function substituteVariables(
-  sql: string,
-  service: string,
-  route: string,
-  hours: number
-) {
+function substituteVariables(sql: string, service: string, route: string, hours: number) {
   const escapedService = service.replaceAll("'", "''");
   const escapedRoute = route.replaceAll("'", "''");
   return sql
@@ -1717,9 +1611,7 @@ function normalizePanelQueryLabel(value: unknown, fallbackIndex: number): QueryL
 }
 
 function normalizePanelType(value: unknown): PanelType {
-  return panelTypes.includes(value as PanelType)
-    ? (value as PanelType)
-    : "table";
+  return panelTypes.includes(value as PanelType) ? (value as PanelType) : "table";
 }
 
 function findFirstNumber(result: TelemetryQueryResult | null | undefined) {
@@ -1750,7 +1642,7 @@ function clamp(value: number, minimum: number, maximum: number) {
 
 function exportDashboard(name: string, definition: object) {
   const blob = new Blob([JSON.stringify(definition, null, 2)], {
-    type: "application/json;charset=utf-8"
+    type: "application/json;charset=utf-8",
   });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");

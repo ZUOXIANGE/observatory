@@ -13,7 +13,7 @@ export class ApiBusinessError extends Error {
 export async function envelopeRequest<T>(
   path: string,
   init: RequestInit = {},
-  accessToken?: string | null
+  accessToken?: string | null,
 ): Promise<ApiEnvelope<T>> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) {
@@ -28,7 +28,7 @@ export async function envelopeRequest<T>(
   if (!text) {
     throw new ApiBusinessError(
       `HTTP_${response.status}`,
-      `服务返回空响应（HTTP ${response.status}）。`
+      `服务返回空响应（HTTP ${response.status}）。`,
     );
   }
 
@@ -36,10 +36,7 @@ export async function envelopeRequest<T>(
   try {
     body = JSON.parse(text) as ApiEnvelope<T>;
   } catch {
-    throw new ApiBusinessError(
-      `HTTP_${response.status}`,
-      "服务响应格式不正确。"
-    );
+    throw new ApiBusinessError(`HTTP_${response.status}`, "服务响应格式不正确。");
   }
 
   if (!body || typeof body.code !== "string") {
@@ -66,4 +63,3 @@ export function toQueryString(values: Record<string, string | number | undefined
   const query = params.toString();
   return query ? `?${query}` : "";
 }
-

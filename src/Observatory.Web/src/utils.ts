@@ -16,11 +16,7 @@ export function formatDuration(durationMs: number) {
 }
 
 export function formatTimestamp(value: unknown) {
-  if (
-    typeof value !== "string" &&
-    typeof value !== "number" &&
-    !(value instanceof Date)
-  ) {
+  if (typeof value !== "string" && typeof value !== "number" && !(value instanceof Date)) {
     return "—";
   }
   const numericDate =
@@ -30,7 +26,7 @@ export function formatTimestamp(value: unknown) {
             ? value / 1_000_000
             : value > 1_000_000_000_000
               ? value
-              : value * 1000
+              : value * 1000,
         )
       : null;
   const raw = numericDate ?? value;
@@ -50,7 +46,7 @@ export function formatTimestamp(value: unknown) {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
-    hour12: false
+    hour12: false,
   }).format(date);
 }
 
@@ -70,4 +66,3 @@ export function parseJson(value: string | null) {
     return value;
   }
 }
-

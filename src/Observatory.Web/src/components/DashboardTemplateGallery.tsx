@@ -7,12 +7,9 @@ import {
   Gauge,
   LayoutDashboard,
   ScrollText,
-  Waypoints
+  Waypoints,
 } from "lucide-react";
-import type {
-  DashboardTemplate,
-  DashboardTemplateId
-} from "../dashboardTemplates";
+import type { DashboardTemplate, DashboardTemplateId } from "../dashboardTemplates";
 import { dashboardTemplates } from "../dashboardTemplates";
 
 const accents: Record<DashboardTemplate["accent"], string> = {
@@ -21,7 +18,7 @@ const accents: Record<DashboardTemplate["accent"], string> = {
   amber: "#a96f18",
   rose: "#9a5b62",
   slate: "#5d6f9c",
-  neutral: "#68756f"
+  neutral: "#68756f",
 };
 
 const templateIcons = {
@@ -34,12 +31,12 @@ const templateIcons = {
   "qps-analysis": Gauge,
   "endpoint-performance": Waypoints,
   "database-messaging": Database,
-  "collector-health": Cpu
+  "collector-health": Cpu,
 } satisfies Record<DashboardTemplateId, typeof Gauge>;
 
 export function DashboardTemplateGallery({
   selectedId,
-  onSelect
+  onSelect,
 }: {
   selectedId: DashboardTemplateId;
   onSelect: (template: DashboardTemplate) => void;
@@ -51,9 +48,9 @@ export function DashboardTemplateGallery({
         gridTemplateColumns: {
           xs: "1fr",
           sm: "repeat(2, minmax(0, 1fr))",
-          lg: "repeat(3, minmax(0, 1fr))"
+          lg: "repeat(3, minmax(0, 1fr))",
         },
-        gap: 1.25
+        gap: 1.25,
       }}
     >
       {dashboardTemplates.map((template) => {
@@ -86,8 +83,8 @@ export function DashboardTemplateGallery({
               transition: "border-color 120ms ease, background-color 120ms ease",
               "&:hover": {
                 borderColor: accent,
-                bgcolor: `${accent}0d`
-              }
+                bgcolor: `${accent}0d`,
+              },
             }}
           >
             <Stack direction="row" alignItems="flex-start" spacing={1.25}>
@@ -102,7 +99,7 @@ export function DashboardTemplateGallery({
                   borderColor: `${accent}55`,
                   borderRadius: 1,
                   color: accent,
-                  bgcolor: `${accent}12`
+                  bgcolor: `${accent}12`,
                 }}
               >
                 <Icon size={18} />
@@ -134,16 +131,9 @@ export function DashboardTemplateGallery({
               </Box>
             </Stack>
             <Box sx={{ flex: 1 }} />
-            <Stack
-              direction="row"
-              alignItems="center"
-              justifyContent="space-between"
-              spacing={1}
-            >
+            <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
               <Typography variant="caption" color="text.secondary">
-                {template.panels.length
-                  ? `${template.panels.length} 个面板`
-                  : "无预置面板"}
+                {template.panels.length ? `${template.panels.length} 个面板` : "无预置面板"}
               </Typography>
               <Stack direction="row" spacing={0.5}>
                 {template.tags.slice(0, 2).map((tag) => (

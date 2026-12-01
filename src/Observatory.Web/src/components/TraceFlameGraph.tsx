@@ -13,12 +13,12 @@ const serviceColors = [
   "#587a3f",
   "#a75d4d",
   "#5d6f9c",
-  "#7c6a4f"
+  "#7c6a4f",
 ];
 
 export function TraceFlameGraph({
   trace,
-  variant
+  variant,
 }: {
   trace: TraceResponse;
   variant: "flame" | "gantt";
@@ -28,7 +28,7 @@ export function TraceFlameGraph({
   const timeline = useMemo(() => buildTimeline(trace.spans), [trace.spans]);
   const rows = useMemo(
     () => (variant === "flame" ? buildFlameRows(trace.spans) : buildServiceRows(trace.spans)),
-    [trace.spans, variant]
+    [trace.spans, variant],
   );
   const zoomSpan = Math.max(zoom.end - zoom.start, 1);
 
@@ -36,7 +36,7 @@ export function TraceFlameGraph({
     const inset = zoomSpan * 0.2;
     setZoom({
       start: Math.min(95, zoom.start + inset),
-      end: Math.max(5, zoom.end - inset)
+      end: Math.max(5, zoom.end - inset),
     });
   };
 
@@ -49,7 +49,7 @@ export function TraceFlameGraph({
         : Math.max((span.durationNano / 1_000_000 / timeline.totalMs) * 100, 0.35);
     return {
       left: Math.max(0, Math.min(100, ((left - zoom.start) / zoomSpan) * 100)),
-      width: Math.max(0.2, Math.min(100, (width / zoomSpan) * 100))
+      width: Math.max(0.2, Math.min(100, (width / zoomSpan) * 100)),
     };
   };
 
@@ -97,7 +97,7 @@ export function TraceFlameGraph({
                 gridTemplateColumns: { xs: "170px minmax(540px, 1fr)", md: "210px 1fr" },
                 minHeight: variant === "flame" ? 38 : 42,
                 borderBottom: "1px solid",
-                borderColor: "divider"
+                borderColor: "divider",
               }}
             >
               <Stack
@@ -105,7 +105,7 @@ export function TraceFlameGraph({
                 sx={{
                   px: 1.5,
                   pl: variant === "flame" ? 1.5 + Math.min(row.depth, 12) * 1.2 : 1.5,
-                  minWidth: 0
+                  minWidth: 0,
                 }}
               >
                 <Typography variant="caption" fontWeight={700} noWrap>
@@ -119,9 +119,7 @@ export function TraceFlameGraph({
                 {row.spans.map((span) => {
                   const geometry = position(span);
                   const isError = span.statusCode.toUpperCase() === "ERROR";
-                  const color = isError
-                    ? "#bc5c4b"
-                    : colorForService(span.serviceName, span);
+                  const color = isError ? "#bc5c4b" : colorForService(span.serviceName, span);
                   return (
                     <Box
                       key={span.spanId}
@@ -145,10 +143,9 @@ export function TraceFlameGraph({
                         color: "#fff",
                         bgcolor: color,
                         opacity: selected?.spanId === span.spanId ? 1 : 0.88,
-                        outline:
-                          selected?.spanId === span.spanId ? "2px solid #172420" : "none",
+                        outline: selected?.spanId === span.spanId ? "2px solid #172420" : "none",
                         cursor: "pointer",
-                        fontSize: 10.5
+                        fontSize: 10.5,
                       }}
                     >
                       {geometry.width > 8 ? span.spanName : ""}
@@ -179,7 +176,11 @@ function buildFlameRows(spans: TraceSpan[]): VisualRow[] {
     let current = span;
     let value = 0;
     const seen = new Set<string>();
-    while (current.parentSpanId && byId.has(current.parentSpanId) && !seen.has(current.parentSpanId)) {
+    while (
+      current.parentSpanId &&
+      byId.has(current.parentSpanId) &&
+      !seen.has(current.parentSpanId)
+    ) {
       seen.add(current.parentSpanId);
       current = byId.get(current.parentSpanId)!;
       value++;
@@ -197,7 +198,7 @@ function buildFlameRows(spans: TraceSpan[]): VisualRow[] {
       label: span.spanName,
       detail: span.serviceName,
       depth: depth(span),
-      spans: [span]
+      spans: [span],
     }));
 }
 
@@ -214,13 +215,12 @@ function buildServiceRows(spans: TraceSpan[]): VisualRow[] {
       key: service,
       label: service,
       detail: `${serviceSpans.length} spans · ${formatDuration(
-        Math.max(...serviceSpans.map((span) => span.durationNano / 1_000_000))
+        Math.max(...serviceSpans.map((span) => span.durationNano / 1_000_000)),
       )}`,
       depth: 0,
       spans: serviceSpans.sort(
-        (left, right) =>
-          new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime()
-      )
+        (left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime(),
+      ),
     }));
 }
 
@@ -235,7 +235,7 @@ function colorForService(service: string, span: TraceSpan) {
 function buildTimeline(spans: TraceSpan[]) {
   const starts = spans.map((span) => new Date(span.timestamp).getTime());
   const ends = spans.map(
-    (span) => new Date(span.timestamp).getTime() + span.durationNano / 1_000_000
+    (span) => new Date(span.timestamp).getTime() + span.durationNano / 1_000_000,
   );
   const start = Math.min(...starts);
   const end = Math.max(...ends);

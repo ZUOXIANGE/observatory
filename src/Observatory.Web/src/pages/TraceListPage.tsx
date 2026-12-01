@@ -19,7 +19,7 @@ import {
   TableRow,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from "@mui/material";
 import { RefreshCw, RotateCcw, Search, Waypoints } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -65,7 +65,7 @@ export function TraceListPage() {
     spanKind,
     errorOnly,
     minDurationMs,
-    hours
+    hours,
   ]);
 
   const search = useCallback(async () => {
@@ -92,8 +92,8 @@ export function TraceListPage() {
           errorOnly: errorOnly ? "true" : undefined,
           minDurationMs: Number(minDurationMs) || 0,
           ...range,
-          limit: 200
-        })}`
+          limit: 200,
+        })}`,
       );
       setResult(data);
       setAppliedQueryKey(queryKey);
@@ -118,7 +118,7 @@ export function TraceListPage() {
     service,
     spanKind,
     spanName,
-    traceId
+    traceId,
   ]);
 
   useEffect(() => {
@@ -137,8 +137,8 @@ export function TraceListPage() {
         const data = await request<TelemetryQueryResult>(
           `/api/v1/traces/facets${toQueryString({
             tenantId: activeTenant.id,
-            ...range
-          })}`
+            ...range,
+          })}`,
         );
         if (!cancelled) {
           setFacets(data);
@@ -159,16 +159,12 @@ export function TraceListPage() {
     () =>
       [
         ...new Set(
-          (facets?.rows ?? [])
-            .map((row) => String(row.service_name ?? "").trim())
-            .filter(Boolean)
-        )
+          (facets?.rows ?? []).map((row) => String(row.service_name ?? "").trim()).filter(Boolean),
+        ),
       ].sort((left, right) => left.localeCompare(right)),
-    [facets]
+    [facets],
   );
-  const hasPendingFilterChanges = Boolean(
-    appliedQueryKey && appliedQueryKey !== queryKey
-  );
+  const hasPendingFilterChanges = Boolean(appliedQueryKey && appliedQueryKey !== queryKey);
 
   return (
     <>
@@ -192,7 +188,7 @@ export function TraceListPage() {
                 spanKind,
                 errorOnly,
                 minDurationMs: Number(minDurationMs) || 0,
-                hours
+                hours,
               })}
               onApply={(definition) => {
                 setService(String(definition.service ?? ""));
@@ -255,7 +251,7 @@ export function TraceListPage() {
                 placeholder="选择或输入服务"
                 inputProps={{
                   ...params.inputProps,
-                  "aria-label": "服务名"
+                  "aria-label": "服务名",
                 }}
               />
             )}
@@ -355,18 +351,11 @@ export function TraceListPage() {
             label="仅错误"
           />
           <Typography variant="caption" color="text.secondary">
-            {serviceOptions.length
-              ? `${serviceOptions.length} 个服务可选`
-              : "服务名支持直接输入"}
+            {serviceOptions.length ? `${serviceOptions.length} 个服务可选` : "服务名支持直接输入"}
           </Typography>
           <Box sx={{ flex: 1 }} />
           {hasPendingFilterChanges && (
-            <Chip
-              size="small"
-              color="info"
-              variant="outlined"
-              label="条件已修改，点击查询生效"
-            />
+            <Chip size="small" color="info" variant="outlined" label="条件已修改，点击查询生效" />
           )}
           <Button
             variant="text"
@@ -453,7 +442,9 @@ export function TraceListPage() {
                       onClick={() => traceId && navigate(`/traces/${encodeURIComponent(traceId)}`)}
                       sx={{ cursor: "pointer" }}
                     >
-                      <TableCell sx={{ whiteSpace: "nowrap", fontFamily: "monospace", fontSize: 12 }}>
+                      <TableCell
+                        sx={{ whiteSpace: "nowrap", fontFamily: "monospace", fontSize: 12 }}
+                      >
                         {formatTimestamp(row.timestamp)}
                       </TableCell>
                       <TableCell>
@@ -493,4 +484,3 @@ export function TraceListPage() {
     </>
   );
 }
-

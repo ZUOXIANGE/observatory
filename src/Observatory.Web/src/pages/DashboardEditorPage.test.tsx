@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildDefinition,
-  parseDefinition,
-  type DashboardPanel
-} from "./DashboardEditorPage";
+import { buildDefinition, parseDefinition, type DashboardPanel } from "./DashboardEditorPage";
 
 describe("dashboard definition compatibility", () => {
   it("upgrades legacy single-SQL panels to query A", () => {
@@ -18,11 +14,11 @@ describe("dashboard definition compatibility", () => {
               title: "Legacy",
               type: "timeseries",
               sql: "SELECT timestamp, value FROM metrics",
-              layout: { x: 0, y: 0, w: 6, h: 4 }
-            }
-          ]
-        }
-      })
+              layout: { x: 0, y: 0, w: 6, h: 4 },
+            },
+          ],
+        },
+      }),
     );
 
     expect(parsed.panels[0].queries).toHaveLength(1);
@@ -41,15 +37,15 @@ describe("dashboard definition compatibility", () => {
         {
           id: "a",
           label: "A",
-          sql: "SELECT timestamp, value AS value FROM a"
+          sql: "SELECT timestamp, value AS value FROM a",
         },
         {
           id: "b",
           label: "B",
-          sql: "SELECT timestamp, value AS value FROM b"
-        }
+          sql: "SELECT timestamp, value AS value FROM b",
+        },
       ],
-      layout: { x: 0, y: 0, w: 6, h: 4 }
+      layout: { x: 0, y: 0, w: 6, h: 4 },
     };
 
     const definition = buildDefinition([panel], "", 1, "SRE");
@@ -57,13 +53,8 @@ describe("dashboard definition compatibility", () => {
 
     expect(parsed.folder).toBe("SRE");
     expect(parsed.panels[0].formula).toBe("A / B");
-    expect(parsed.panels[0].queries.map((query) => query.label)).toEqual([
-      "A",
-      "B"
-    ]);
-    expect((definition.spec.panels[0] as DashboardPanel).sql).toContain(
-      "FROM a"
-    );
+    expect(parsed.panels[0].queries.map((query) => query.label)).toEqual(["A", "B"]);
+    expect((definition.spec.panels[0] as DashboardPanel).sql).toContain("FROM a");
   });
 
   it("uses the dashboard name as the Perses metadata resource name", () => {
@@ -87,10 +78,10 @@ describe("dashboard definition compatibility", () => {
           {
             id: "cpu-a",
             label: "A",
-            sql: "SELECT AVG(value) AS value FROM metrics"
-          }
+            sql: "SELECT AVG(value) AS value FROM metrics",
+          },
         ],
-        layout: { x: 0, y: 0, w: 3, h: 4 }
+        layout: { x: 0, y: 0, w: 3, h: 4 },
       },
       {
         id: "services",
@@ -102,16 +93,14 @@ describe("dashboard definition compatibility", () => {
           {
             id: "services-a",
             label: "A",
-            sql: "SELECT service_name AS series, COUNT(*) AS value FROM metrics GROUP BY service_name"
-          }
+            sql: "SELECT service_name AS series, COUNT(*) AS value FROM metrics GROUP BY service_name",
+          },
         ],
-        layout: { x: 3, y: 0, w: 6, h: 4 }
-      }
+        layout: { x: 3, y: 0, w: 6, h: 4 },
+      },
     ];
 
-    const parsed = parseDefinition(
-      JSON.stringify(buildDefinition(panels, "", 1, "Runtime"))
-    );
+    const parsed = parseDefinition(JSON.stringify(buildDefinition(panels, "", 1, "Runtime")));
 
     expect(parsed.panels.map((panel) => panel.type)).toEqual(["gauge", "bar"]);
     expect(parsed.panels[0].unit).toBe("%");
@@ -127,11 +116,11 @@ describe("dashboard definition compatibility", () => {
               title: "Unknown",
               type: "heatmap",
               sql: "SELECT timestamp, value FROM metrics",
-              layout: { x: 0, y: 0, w: 6, h: 4 }
-            }
-          ]
-        }
-      })
+              layout: { x: 0, y: 0, w: 6, h: 4 },
+            },
+          ],
+        },
+      }),
     );
 
     expect(parsed.panels[0].type).toBe("table");
@@ -144,7 +133,7 @@ describe("dashboard definition compatibility", () => {
       6,
       "Service",
       "Checkout QPS",
-      "/api/checkout"
+      "/api/checkout",
     );
     const parsed = parseDefinition(JSON.stringify(definition));
 
@@ -153,7 +142,7 @@ describe("dashboard definition compatibility", () => {
     expect(parsed.hours).toBe(6);
     expect(definition.spec.variables).toEqual([
       { name: "service", value: "checkout" },
-      { name: "route", value: "/api/checkout" }
+      { name: "route", value: "/api/checkout" },
     ]);
   });
 });

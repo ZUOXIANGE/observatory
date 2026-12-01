@@ -8,7 +8,7 @@ export type ChartPoint = {
 export function TimeSeriesChart({
   title,
   points,
-  color = "#2f7565"
+  color = "#2f7565",
 }: {
   title: string;
   points: ChartPoint[];
@@ -66,13 +66,7 @@ export function TimeSeriesChart({
                 stroke="#e2ddd2"
                 strokeWidth="1"
               />
-              <text
-                x={left - 9}
-                y={gridY + 4}
-                textAnchor="end"
-                fill="#73807a"
-                fontSize="11"
-              >
+              <text x={left - 9} y={gridY + 4} textAnchor="end" fill="#73807a" fontSize="11">
                 {formatAxisNumber(label)}
               </text>
             </g>

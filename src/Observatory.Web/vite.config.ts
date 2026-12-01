@@ -7,16 +7,15 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": "http://localhost:5080",
-      "/health": "http://localhost:5080"
-    }
+      "/health": "http://localhost:5080",
+    },
   },
   build: {
-    chunkSizeWarningLimit: 600
+    chunkSizeWarningLimit: 600,
   },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
-    css: true
-  }
+    css: true,
+  },
 });
-

@@ -6,10 +6,10 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode
+  type ReactNode,
 } from "react";
 import { ApiBusinessError, envelopeRequest, requireData } from "../api/client";
-import type { ApiEnvelope, AuthSession, SessionUser, Tenant } from "../types";
+import type { AuthSession, SessionUser, Tenant } from "../types";
 
 const ACCESS_KEY = "observatory.access";
 const REFRESH_KEY = "observatory.refresh";
@@ -18,11 +18,7 @@ const LEGACY_ACCESS_KEY = "observe.access";
 const LEGACY_REFRESH_KEY = "observe.refresh";
 const LEGACY_TENANT_KEY = "observe.tenant";
 
-function readMigratedValue(
-  storage: Storage,
-  key: string,
-  legacyKey: string
-) {
+function readMigratedValue(storage: Storage, key: string, legacyKey: string) {
   const current = storage.getItem(key);
   if (current) {
     return current;
@@ -54,14 +50,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [activeTenantId, setActiveTenantIdState] = useState<string | null>(
-    readMigratedValue(localStorage, TENANT_KEY, LEGACY_TENANT_KEY)
+    readMigratedValue(localStorage, TENANT_KEY, LEGACY_TENANT_KEY),
   );
   const [loading, setLoading] = useState(true);
   const accessRef = useRef<string | null>(
-    readMigratedValue(sessionStorage, ACCESS_KEY, LEGACY_ACCESS_KEY)
+    readMigratedValue(sessionStorage, ACCESS_KEY, LEGACY_ACCESS_KEY),
   );
   const refreshRef = useRef<string | null>(
-    readMigratedValue(sessionStorage, REFRESH_KEY, LEGACY_REFRESH_KEY)
+    readMigratedValue(sessionStorage, REFRESH_KEY, LEGACY_REFRESH_KEY),
   );
   const refreshPromiseRef = useRef<Promise<string> | null>(null);
 
@@ -98,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshPromiseRef.current = (async () => {
       const body = await envelopeRequest<AuthSession>("/api/v1/auth/refresh", {
         method: "POST",
-        body: JSON.stringify({ refreshToken })
+        body: JSON.stringify({ refreshToken }),
       });
       if (body.code !== "OK" || !body.data) {
         clearSession();
@@ -113,38 +109,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return refreshPromiseRef.current;
   }, [applySession, clearSession]);
 
-  const loadIdentity = useCallback(
-    async (accessToken: string) => {
-      const [meBody, tenantBody] = await Promise.all([
-        envelopeRequest<SessionUser>("/api/v1/auth/me", {}, accessToken),
-        envelopeRequest<Tenant[]>("/api/v1/tenants", {}, accessToken)
-      ]);
-      if (meBody.code !== "OK" || tenantBody.code !== "OK") {
-        throw new ApiBusinessError(
-          meBody.code !== "OK" ? meBody.code : tenantBody.code,
-          meBody.code !== "OK" ? meBody.msg : tenantBody.msg
-        );
-      }
-
-      const nextTenants = tenantBody.data ?? [];
-      setUser(meBody.data);
-      setTenants(nextTenants);
-      const current = readMigratedValue(
-        localStorage,
-        TENANT_KEY,
-        LEGACY_TENANT_KEY
+  const loadIdentity = useCallback(async (accessToken: string) => {
+    const [meBody, tenantBody] = await Promise.all([
+      envelopeRequest<SessionUser>("/api/v1/auth/me", {}, accessToken),
+      envelopeRequest<Tenant[]>("/api/v1/tenants", {}, accessToken),
+    ]);
+    if (meBody.code !== "OK" || tenantBody.code !== "OK") {
+      throw new ApiBusinessError(
+        meBody.code !== "OK" ? meBody.code : tenantBody.code,
+        meBody.code !== "OK" ? meBody.msg : tenantBody.msg,
       );
-      const nextActive =
-        nextTenants.find((tenant) => tenant.id === current)?.id ??
-        nextTenants[0]?.id ??
-        null;
-      setActiveTenantIdState(nextActive);
-      if (nextActive) {
-        localStorage.setItem(TENANT_KEY, nextActive);
-      }
-    },
-    []
-  );
+    }
+
+    const nextTenants = tenantBody.data ?? [];
+    setUser(meBody.data);
+    setTenants(nextTenants);
+    const current = readMigratedValue(localStorage, TENANT_KEY, LEGACY_TENANT_KEY);
+    const nextActive =
+      nextTenants.find((tenant) => tenant.id === current)?.id ?? nextTenants[0]?.id ?? null;
+    setActiveTenantIdState(nextActive);
+    if (nextActive) {
+      localStorage.setItem(TENANT_KEY, nextActive);
+    }
+  }, []);
 
   const request = useCallback(
     async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
@@ -156,14 +143,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return requireData(body);
     },
-    [refreshAccessToken]
+    [refreshAccessToken],
   );
 
   const login = useCallback(
     async (userName: string, password: string) => {
       const body = await envelopeRequest<AuthSession>("/api/v1/auth/login", {
         method: "POST",
-        body: JSON.stringify({ userName, password })
+        body: JSON.stringify({ userName, password }),
       });
       if (body.code !== "OK" || !body.data) {
         throw new ApiBusinessError(body.code, body.msg);
@@ -172,7 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       applySession(body.data);
       await loadIdentity(body.data.accessToken);
     },
-    [applySession, loadIdentity]
+    [applySession, loadIdentity],
   );
 
   const logout = useCallback(async () => {
@@ -181,7 +168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         await envelopeRequest("/api/v1/auth/logout", {
           method: "POST",
-          body: JSON.stringify({ refreshToken })
+          body: JSON.stringify({ refreshToken }),
         });
       } catch {
         // Local state is cleared even when the network call fails.
@@ -197,9 +184,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     const bootstrap = async () => {
       try {
-        let accessToken = refreshRef.current
-          ? await refreshAccessToken()
-          : accessRef.current;
+        const accessToken = refreshRef.current ? await refreshAccessToken() : accessRef.current;
         if (!accessToken) {
           return;
         }
@@ -240,14 +225,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       tenants,
       activeTenantId,
-      activeTenant:
-        tenants.find((tenant) => tenant.id === activeTenantId) ?? null,
+      activeTenant: tenants.find((tenant) => tenant.id === activeTenantId) ?? null,
       loading,
       setActiveTenantId,
       login,
       logout,
       refreshIdentity,
-      request
+      request,
     }),
     [
       activeTenantId,
@@ -258,8 +242,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshIdentity,
       setActiveTenantId,
       tenants,
-      user
-    ]
+      user,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -272,4 +256,3 @@ export function useAuth() {
   }
   return context;
 }
-

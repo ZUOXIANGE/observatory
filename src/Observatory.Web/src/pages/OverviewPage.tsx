@@ -15,7 +15,7 @@ import {
   TableHead,
   TableRow,
   Tooltip,
-  Typography
+  Typography,
 } from "@mui/material";
 import {
   Activity,
@@ -25,7 +25,7 @@ import {
   RefreshCw,
   ScrollText,
   Siren,
-  Waypoints
+  Waypoints,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { toQueryString } from "../api/client";
@@ -80,15 +80,15 @@ export function OverviewPage() {
       const tenant = activeTenant.id;
       const [summary, logs, traces, incidents, alerts] = await Promise.all([
         request<TelemetryQueryResult>(
-          `/api/v1/overview${toQueryString({ tenantId: tenant, ...range })}`
+          `/api/v1/overview${toQueryString({ tenantId: tenant, ...range })}`,
         ),
         request<TelemetryQueryResult>(
           `/api/v1/logs${toQueryString({
             tenantId: tenant,
             severity: "error",
             ...range,
-            limit: 8
-          })}`
+            limit: 8,
+          })}`,
         ),
         request<TelemetryQueryResult>(
           `/api/v1/traces${toQueryString({
@@ -96,15 +96,13 @@ export function OverviewPage() {
             service: "checkout",
             orderByDuration: "true",
             ...range,
-            limit: 8
-          })}`
+            limit: 8,
+          })}`,
         ),
-        request<IncidentSummary[]>(
-          `/api/v1/incidents${toQueryString({ tenantId: tenant })}`
-        ),
+        request<IncidentSummary[]>(`/api/v1/incidents${toQueryString({ tenantId: tenant })}`),
         request<AlertInstance[]>(
-          `/api/v1/alerts/instances${toQueryString({ tenantId: tenant, limit: 8 })}`
-        )
+          `/api/v1/alerts/instances${toQueryString({ tenantId: tenant, limit: 8 })}`,
+        ),
       ]);
       setData({ summary, logs, traces, incidents, alerts });
     } catch (exception) {
@@ -160,7 +158,7 @@ export function OverviewPage() {
           borderColor: "divider",
           bgcolor: "background.paper",
           borderRadius: 1,
-          overflow: "hidden"
+          overflow: "hidden",
         }}
       >
         <SignalMetric
@@ -173,11 +171,7 @@ export function OverviewPage() {
         <SignalMetric
           label="错误日志"
           value={formatNumber(metrics.logErrors)}
-          detail={
-            metrics.logs
-              ? `${((metrics.logErrors / metrics.logs) * 100).toFixed(1)}%`
-              : "0%"
-          }
+          detail={metrics.logs ? `${((metrics.logErrors / metrics.logs) * 100).toFixed(1)}%` : "0%"}
           icon={<CircleAlert size={18} />}
           accent="#b75242"
         />
@@ -192,9 +186,7 @@ export function OverviewPage() {
           label="错误链路"
           value={formatNumber(metrics.traceErrors)}
           detail={
-            metrics.traces
-              ? `${((metrics.traceErrors / metrics.traces) * 100).toFixed(1)}%`
-              : "0%"
+            metrics.traces ? `${((metrics.traceErrors / metrics.traces) * 100).toFixed(1)}%` : "0%"
           }
           icon={<Activity size={18} />}
           accent="#b77a24"
@@ -209,19 +201,14 @@ export function OverviewPage() {
             display: "grid",
             gridTemplateColumns: { xs: "1fr", xl: "minmax(0, 1.4fr) minmax(320px, .8fr)" },
             gap: 2,
-            mt: 2
+            mt: 2,
           }}
         >
           <Panel
             title="最近错误日志"
             meta="按时间倒序"
             action={
-              <Button
-                component={Link}
-                to="/logs"
-                size="small"
-                endIcon={<ArrowRight size={15} />}
-              >
+              <Button component={Link} to="/logs" size="small" endIcon={<ArrowRight size={15} />}>
                 全部日志
               </Button>
             }
@@ -253,7 +240,7 @@ export function OverviewPage() {
                             maxWidth: 360,
                             overflow: "hidden",
                             textOverflow: "ellipsis",
-                            whiteSpace: "nowrap"
+                            whiteSpace: "nowrap",
                           }}
                           title={String(row.message ?? "")}
                         >
@@ -265,11 +252,7 @@ export function OverviewPage() {
                               <IconButton
                                 size="small"
                                 onClick={() =>
-                                  navigate(
-                                    `/traces/${encodeURIComponent(
-                                      String(row.trace_id)
-                                    )}`
-                                  )
+                                  navigate(`/traces/${encodeURIComponent(String(row.trace_id))}`)
                                 }
                                 aria-label="查看链路"
                               >
@@ -313,7 +296,7 @@ export function OverviewPage() {
                       py: 1.2,
                       color: "inherit",
                       textDecoration: "none",
-                      "&:hover": { bgcolor: "#f7f3ea" }
+                      "&:hover": { bgcolor: "#f7f3ea" },
                     }}
                   >
                     <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
@@ -346,11 +329,7 @@ export function OverviewPage() {
                 {logByService.length ? (
                   logByService.map((item) => (
                     <Box key={item.service}>
-                      <Stack
-                        direction="row"
-                        justifyContent="space-between"
-                        sx={{ mb: 0.6 }}
-                      >
+                      <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.6 }}>
                         <Typography variant="body2" fontWeight={650}>
                           {item.service}
                         </Typography>
@@ -367,8 +346,8 @@ export function OverviewPage() {
                           bgcolor: "#ece7dd",
                           "& .MuiLinearProgress-bar": {
                             bgcolor: "#b75242",
-                            borderRadius: 0
-                          }
+                            borderRadius: 0,
+                          },
                         }}
                       />
                     </Box>
@@ -398,9 +377,7 @@ export function OverviewPage() {
                     direction="row"
                     justifyContent="space-between"
                     alignItems="center"
-                    onClick={() =>
-                      navigate(`/traces/${encodeURIComponent(String(row.trace_id))}`)
-                    }
+                    onClick={() => navigate(`/traces/${encodeURIComponent(String(row.trace_id))}`)}
                     sx={{
                       border: 0,
                       bgcolor: "transparent",
@@ -408,7 +385,7 @@ export function OverviewPage() {
                       px: 2,
                       py: 1.25,
                       cursor: "pointer",
-                      "&:hover": { bgcolor: "#f7f3ea" }
+                      "&:hover": { bgcolor: "#f7f3ea" },
                     }}
                   >
                     <Box sx={{ minWidth: 0 }}>
@@ -440,12 +417,7 @@ export function OverviewPage() {
           title="最近告警"
           meta="最新触发与恢复"
           action={
-            <Button
-              component={Link}
-              to="/alerts"
-              size="small"
-              startIcon={<BellRing size={15} />}
-            >
+            <Button component={Link} to="/alerts" size="small" startIcon={<BellRing size={15} />}>
               告警中心
             </Button>
           }
@@ -482,7 +454,7 @@ export function OverviewPage() {
                 </Stack>
               </Stack>
             ))}
-            {!(data?.alerts.length) && (
+            {!data?.alerts.length && (
               <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1.5 }}>
                 当前时间窗没有告警实例。
               </Typography>
@@ -505,7 +477,7 @@ function SignalMetric({
   value,
   detail,
   icon,
-  accent
+  accent,
 }: {
   label: string;
   value: string;
@@ -521,7 +493,7 @@ function SignalMetric({
         borderRight: { xs: "1px solid #ddd9ce", md: "1px solid #ddd9ce" },
         borderBottom: { xs: "1px solid #ddd9ce", lg: 0 },
         "&:nth-of-type(2n)": { borderRight: { xs: 0, md: "1px solid #ddd9ce" } },
-        "&:last-of-type": { borderRight: 0, borderBottom: 0 }
+        "&:last-of-type": { borderRight: 0, borderBottom: 0 },
       }}
     >
       <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -544,7 +516,7 @@ function Panel({
   title,
   meta,
   action,
-  children
+  children,
 }: {
   title: string;
   meta?: string;
@@ -620,7 +592,7 @@ function groupLogs(rows: TelemetryRow[]) {
     .map(([service, count]) => ({
       service,
       count,
-      percent: (count / max) * 100
+      percent: (count / max) * 100,
     }))
     .sort((left, right) => right.count - left.count);
 }

@@ -5,55 +5,55 @@ import { useAuth } from "./auth/AuthProvider";
 import { AppShell } from "./components/AppShell";
 
 const AlertsPage = lazy(() =>
-  import("./pages/AlertsPage").then((module) => ({ default: module.AlertsPage }))
+  import("./pages/AlertsPage").then((module) => ({ default: module.AlertsPage })),
 );
 const DashboardsPage = lazy(() =>
-  import("./pages/DashboardsPage").then((module) => ({ default: module.DashboardsPage }))
+  import("./pages/DashboardsPage").then((module) => ({ default: module.DashboardsPage })),
 );
 const DashboardEditorPage = lazy(() =>
   import("./pages/DashboardEditorPage").then((module) => ({
-    default: module.DashboardEditorPage
-  }))
+    default: module.DashboardEditorPage,
+  })),
 );
 const LoginPage = lazy(() =>
-  import("./pages/LoginPage").then((module) => ({ default: module.LoginPage }))
+  import("./pages/LoginPage").then((module) => ({ default: module.LoginPage })),
 );
 const LogsPage = lazy(() =>
-  import("./pages/LogsPage").then((module) => ({ default: module.LogsPage }))
+  import("./pages/LogsPage").then((module) => ({ default: module.LogsPage })),
 );
 const ExplorePage = lazy(() =>
-  import("./pages/ExplorePage").then((module) => ({ default: module.ExplorePage }))
+  import("./pages/ExplorePage").then((module) => ({ default: module.ExplorePage })),
 );
 const OverviewPage = lazy(() =>
-  import("./pages/OverviewPage").then((module) => ({ default: module.OverviewPage }))
+  import("./pages/OverviewPage").then((module) => ({ default: module.OverviewPage })),
 );
 const MetricsPage = lazy(() =>
-  import("./pages/MetricsPage").then((module) => ({ default: module.MetricsPage }))
+  import("./pages/MetricsPage").then((module) => ({ default: module.MetricsPage })),
 );
 const ProfilePage = lazy(() =>
-  import("./pages/ProfilePage").then((module) => ({ default: module.ProfilePage }))
+  import("./pages/ProfilePage").then((module) => ({ default: module.ProfilePage })),
 );
 const StreamsPage = lazy(() =>
-  import("./pages/StreamsPage").then((module) => ({ default: module.StreamsPage }))
+  import("./pages/StreamsPage").then((module) => ({ default: module.StreamsPage })),
 );
 const ServiceGraphPage = lazy(() =>
   import("./pages/ServiceGraphPage").then((module) => ({
-    default: module.ServiceGraphPage
-  }))
+    default: module.ServiceGraphPage,
+  })),
 );
 const IncidentsPage = lazy(() =>
-  import("./pages/IncidentsPage").then((module) => ({ default: module.IncidentsPage }))
+  import("./pages/IncidentsPage").then((module) => ({ default: module.IncidentsPage })),
 );
 const AccessPage = lazy(() =>
-  import("./pages/AccessPage").then((module) => ({ default: module.AccessPage }))
+  import("./pages/AccessPage").then((module) => ({ default: module.AccessPage })),
 );
 const TraceDetailPage = lazy(() =>
   import("./pages/TraceDetailPage").then((module) => ({
-    default: module.TraceDetailPage
-  }))
+    default: module.TraceDetailPage,
+  })),
 );
 const TraceListPage = lazy(() =>
-  import("./pages/TraceListPage").then((module) => ({ default: module.TraceListPage }))
+  import("./pages/TraceListPage").then((module) => ({ default: module.TraceListPage })),
 );
 
 export function App() {
@@ -65,7 +65,7 @@ export function App() {
           <Route path="/" element={<OverviewPage />} />
           <Route path="/logs" element={<LogsPage />} />
           <Route path="/explore" element={<ExplorePage />} />
-            <Route path="/metrics-explorer" element={<MetricsPage />} />
+          <Route path="/metrics-explorer" element={<MetricsPage />} />
           <Route path="/streams" element={<StreamsPage />} />
           <Route path="/traces" element={<TraceListPage />} />
           <Route path="/service-graph" element={<ServiceGraphPage />} />
@@ -132,4 +132,3 @@ function RouteLoading() {
     </Stack>
   );
 }
-

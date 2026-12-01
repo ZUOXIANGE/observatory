@@ -16,16 +16,9 @@ import {
   TableRow,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from "@mui/material";
-import {
-  Building2,
-  KeyRound,
-  RefreshCw,
-  Save,
-  ShieldCheck,
-  UserRound
-} from "lucide-react";
+import { Building2, KeyRound, RefreshCw, Save, ShieldCheck, UserRound } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorState, LoadingState } from "../components/PageState";
@@ -97,8 +90,8 @@ export function ProfilePage() {
         method: "PATCH",
         body: JSON.stringify({
           displayName: displayName.trim() || null,
-          email: email.trim() || null
-        })
+          email: email.trim() || null,
+        }),
       });
       setProfile(updated);
       setDisplayName(updated.displayName ?? "");
@@ -124,7 +117,7 @@ export function ProfilePage() {
     try {
       const result = await request<ChangePasswordResult>("/api/v1/profile/password", {
         method: "POST",
-        body: JSON.stringify({ currentPassword, newPassword })
+        body: JSON.stringify({ currentPassword, newPassword }),
       });
       setCurrentPassword("");
       setNewPassword("");
@@ -132,7 +125,7 @@ export function ProfilePage() {
       setPasswordMessage(
         result.revokedSessions > 0
           ? `密码已修改，已退出其他 ${result.revokedSessions} 个会话。`
-          : "密码已修改。"
+          : "密码已修改。",
       );
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "密码修改失败。");
@@ -141,9 +134,7 @@ export function ProfilePage() {
     }
   };
 
-  const initial = (profile?.displayName || profile?.userName || "U")
-    .slice(0, 1)
-    .toUpperCase();
+  const initial = (profile?.displayName || profile?.userName || "U").slice(0, 1).toUpperCase();
 
   return (
     <>
@@ -185,15 +176,13 @@ export function ProfilePage() {
                   bgcolor: "#dcebe5",
                   color: "#1f5f50",
                   fontSize: 21,
-                  fontWeight: 750
+                  fontWeight: 750,
                 }}
               >
                 {initial}
               </Box>
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="h3">
-                  {profile.displayName || profile.userName}
-                </Typography>
+                <Typography variant="h3">{profile.displayName || profile.userName}</Typography>
                 <Stack direction="row" spacing={0.75} sx={{ mt: 0.5 }} flexWrap="wrap" useFlexGap>
                   <Chip size="small" variant="outlined" label={`@${profile.userName}`} />
                   <Chip
@@ -225,7 +214,7 @@ export function ProfilePage() {
               display: "grid",
               gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1.2fr) minmax(340px, .8fr)" },
               gap: 2,
-              alignItems: "start"
+              alignItems: "start",
             }}
           >
             <Paper
@@ -268,7 +257,11 @@ export function ProfilePage() {
                     type="submit"
                     variant="contained"
                     startIcon={
-                      savingProfile ? <CircularProgress size={15} color="inherit" /> : <Save size={16} />
+                      savingProfile ? (
+                        <CircularProgress size={15} color="inherit" />
+                      ) : (
+                        <Save size={16} />
+                      )
                     }
                     disabled={savingProfile}
                   >

@@ -3,7 +3,7 @@ import {
   buildAttributeTree,
   logAttributeFilterLabel,
   normalizeSavedAttributeFilters,
-  serializeLogAttributeFilters
+  serializeLogAttributeFilters,
 } from "./logAttributes";
 import type { LogAttributeFacet } from "./types";
 
@@ -15,25 +15,23 @@ describe("normalizeSavedAttributeFilters", () => {
           {
             key: "http.request.method",
             operator: "eq",
-            values: ["GET", "POST"]
-          }
-        ]
-      })
+            values: ["GET", "POST"],
+          },
+        ],
+      }),
     ).toEqual([
       {
         key: "http.request.method",
         operator: "eq",
-        values: ["GET", "POST"]
-      }
+        values: ["GET", "POST"],
+      },
     ]);
     expect(
       normalizeSavedAttributeFilters({
         attributeKey: "http.method",
-        attributeValue: "POST"
-      })
-    ).toEqual([
-      { key: "http.method", operator: "eq", values: ["POST"] }
-    ]);
+        attributeValue: "POST",
+      }),
+    ).toEqual([{ key: "http.method", operator: "eq", values: ["POST"] }]);
   });
 });
 
@@ -45,31 +43,29 @@ describe("buildAttributeTree", () => {
         count: 20,
         distinctValueCount: 10,
         type: "number",
-        values: []
+        values: [],
       },
       {
         key: "browser.navigation.type",
         count: 15,
         distinctValueCount: 2,
         type: "string",
-        values: []
+        values: [],
       },
       {
         key: "http.request.method",
         count: 30,
         distinctValueCount: 3,
         type: "string",
-        values: []
-      }
+        values: [],
+      },
     ];
 
     const tree = buildAttributeTree(facets);
     const browser = tree.find((node) => node.path === "browser");
     const duration = browser?.children
       .find((node) => node.path === "browser.resource_timing")
-      ?.children.find(
-        (node) => node.path === "browser.resource_timing.duration"
-      );
+      ?.children.find((node) => node.path === "browser.resource_timing.duration");
 
     expect(duration?.field?.key).toBe("browser.resource_timing.duration");
     expect(tree[0].path).toBe("http");
@@ -82,15 +78,11 @@ describe("saved filter serialization", () => {
       {
         key: "http.request.method",
         operator: "eq" as const,
-        values: ["GET", "POST"]
-      }
+        values: ["GET", "POST"],
+      },
     ];
-    expect(logAttributeFilterLabel(filters[0])).toBe(
-      "http.request.method = GET / POST"
-    );
-    expect(serializeLogAttributeFilters(filters)).toBe(
-      JSON.stringify(filters)
-    );
+    expect(logAttributeFilterLabel(filters[0])).toBe("http.request.method = GET / POST");
+    expect(serializeLogAttributeFilters(filters)).toBe(JSON.stringify(filters));
     expect(serializeLogAttributeFilters([])).toBeUndefined();
   });
 });

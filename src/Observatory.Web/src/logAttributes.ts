@@ -1,8 +1,4 @@
-import type {
-  LogAttributeFacet,
-  LogAttributeFilter,
-  LogAttributeOperator
-} from "./types";
+import type { LogAttributeFacet, LogAttributeFilter, LogAttributeOperator } from "./types";
 
 export type AttributeTreeNode = {
   segment: string;
@@ -27,25 +23,19 @@ const operatorAliases: Record<string, LogAttributeOperator> = {
   "<": "lt",
   lt: "lt",
   "<=": "lte",
-  lte: "lte"
+  lte: "lte",
 };
 
-export function isLogAttributeOperator(
-  value: unknown
-): value is LogAttributeOperator {
+export function isLogAttributeOperator(value: unknown): value is LogAttributeOperator {
   return typeof value === "string" && value in operatorAliases;
 }
 
-export function normalizeLogAttributeOperator(
-  value: unknown
-): LogAttributeOperator | null {
-  return typeof value === "string"
-    ? operatorAliases[value.trim().toLowerCase()] ?? null
-    : null;
+export function normalizeLogAttributeOperator(value: unknown): LogAttributeOperator | null {
+  return typeof value === "string" ? (operatorAliases[value.trim().toLowerCase()] ?? null) : null;
 }
 
 export function normalizeSavedAttributeFilters(
-  definition: Record<string, unknown>
+  definition: Record<string, unknown>,
 ): LogAttributeFilter[] {
   const rawFilters = definition.attributeFilters;
   if (Array.isArray(rawFilters)) {
@@ -59,8 +49,7 @@ export function normalizeSavedAttributeFilters(
         operator?: unknown;
         values?: unknown;
       };
-      const key =
-        typeof candidate.key === "string" ? candidate.key.trim() : "";
+      const key = typeof candidate.key === "string" ? candidate.key.trim() : "";
       const operator = normalizeLogAttributeOperator(candidate.operator);
       const values = Array.isArray(candidate.values)
         ? [
@@ -68,8 +57,8 @@ export function normalizeSavedAttributeFilters(
               candidate.values
                 .filter((value): value is string => typeof value === "string")
                 .map((value) => value.trim())
-                .filter(Boolean)
-            )
+                .filter(Boolean),
+            ),
           ]
         : [];
       if (!key || !operator || values.length === 0 || values.length > 12) {
@@ -81,27 +70,19 @@ export function normalizeSavedAttributeFilters(
   }
 
   const legacyKey =
-    typeof definition.attributeKey === "string"
-      ? definition.attributeKey.trim()
-      : "";
+    typeof definition.attributeKey === "string" ? definition.attributeKey.trim() : "";
   const legacyValue =
-    typeof definition.attributeValue === "string"
-      ? definition.attributeValue.trim()
-      : "";
+    typeof definition.attributeValue === "string" ? definition.attributeValue.trim() : "";
   return legacyKey && legacyValue
     ? [{ key: legacyKey, operator: "eq", values: [legacyValue] }]
     : [];
 }
 
-export function serializeLogAttributeFilters(
-  filters: LogAttributeFilter[]
-): string | undefined {
+export function serializeLogAttributeFilters(filters: LogAttributeFilter[]): string | undefined {
   return filters.length ? JSON.stringify(filters) : undefined;
 }
 
-export function logAttributeOperatorLabel(
-  operator: LogAttributeOperator
-): string {
+export function logAttributeOperatorLabel(operator: LogAttributeOperator): string {
   return {
     eq: "=",
     ne: "!=",
@@ -109,7 +90,7 @@ export function logAttributeOperatorLabel(
     gt: ">",
     gte: ">=",
     lt: "<",
-    lte: "<="
+    lte: "<=",
   }[operator];
 }
 
@@ -118,9 +99,7 @@ export function logAttributeFilterLabel(filter: LogAttributeFilter): string {
   return `${filter.key} ${logAttributeOperatorLabel(filter.operator)} ${values}`;
 }
 
-export function buildAttributeTree(
-  facets: LogAttributeFacet[]
-): AttributeTreeNode[] {
+export function buildAttributeTree(facets: LogAttributeFacet[]): AttributeTreeNode[] {
   const roots: AttributeTreeNode[] = [];
   for (const facet of facets) {
     const segments = facet.key.split(".").filter(Boolean);
@@ -136,7 +115,7 @@ export function buildAttributeTree(
           segment,
           path: nodePath,
           order: facet.count,
-          children: []
+          children: [],
         };
         level.push(node);
       }
@@ -150,14 +129,10 @@ export function buildAttributeTree(
 
   const sortNodes = (nodes: AttributeTreeNode[]): AttributeTreeNode[] =>
     nodes
-      .sort(
-        (left, right) =>
-          right.order - left.order ||
-          left.segment.localeCompare(right.segment)
-      )
+      .sort((left, right) => right.order - left.order || left.segment.localeCompare(right.segment))
       .map((node) => ({
         ...node,
-        children: sortNodes(node.children)
+        children: sortNodes(node.children),
       }));
   return sortNodes(roots);
 }

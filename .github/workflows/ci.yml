@@ -40,6 +40,9 @@ jobs:
           cache: npm
           cache-dependency-path: src/Observatory.Web/package-lock.json
       - run: npm ci
+      - name: Verify formatting
+        run: npm run format:check
+      - run: npm run lint
       - run: npm test -- --run
       - run: npm run build
 

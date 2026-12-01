@@ -27,7 +27,7 @@ type Token =
 
 export function evaluateMetricFormula(
   formula: string,
-  series: Record<string, FormulaSeries>
+  series: Record<string, FormulaSeries>,
 ): { result: FormulaSeries | null; error: string | null; references: string[] } {
   if (!formula.trim()) {
     return { result: null, error: null, references: [] };
@@ -49,7 +49,7 @@ export function evaluateMetricFormula(
       return {
         result: null,
         error: `不支持查询标识 ${invalid}，请使用 A-D。`,
-        references
+        references,
       };
     }
 
@@ -58,7 +58,7 @@ export function evaluateMetricFormula(
       return {
         result: null,
         error: `查询 ${missing} 没有可用于公式的数据。`,
-        references
+        references,
       };
     }
 
@@ -75,35 +75,33 @@ export function evaluateMetricFormula(
       maps.set(reference, values);
     }
     const timestamps = [
-      ...new Set(
-        [...maps.values()].flatMap((values) => [...values.keys()])
-      )
+      ...new Set([...maps.values()].flatMap((values) => [...values.keys()])),
     ].sort((left, right) => left - right);
     const points = timestamps
       .map((timestamp) => ({
         timestamp,
         label: labels.get(timestamp) ?? new Date(timestamp).toISOString(),
-        value: evaluate(root, timestamp, maps)
+        value: evaluate(root, timestamp, maps),
       }))
       .filter((point) => Number.isFinite(point.value));
 
     return {
       result: { name: formula.trim(), points },
       error: null,
-      references
+      references,
     };
   } catch (exception) {
     return {
       result: null,
       error: exception instanceof Error ? exception.message : "公式解析失败。",
-      references: []
+      references: [],
     };
   }
 }
 
 export function evaluateMetricScalarFormula(
   formula: string,
-  values: Record<string, number | null | undefined>
+  values: Record<string, number | null | undefined>,
 ): { value: number | null; error: string | null; references: string[] } {
   if (!formula.trim()) {
     return { value: null, error: null, references: [] };
@@ -112,7 +110,7 @@ export function evaluateMetricScalarFormula(
     return {
       value: null,
       error: "公式不能超过 200 个字符。",
-      references: []
+      references: [],
     };
   }
 
@@ -125,7 +123,7 @@ export function evaluateMetricScalarFormula(
       return {
         value: null,
         error: "公式至少需要引用一个查询（A-D）。",
-        references: []
+        references: [],
       };
     }
     const invalid = references.find((reference) => !/^[A-D]$/.test(reference));
@@ -133,17 +131,15 @@ export function evaluateMetricScalarFormula(
       return {
         value: null,
         error: `不支持查询标识 ${invalid}，请使用 A-D。`,
-        references
+        references,
       };
     }
-    const missing = references.find(
-      (reference) => !Number.isFinite(values[reference])
-    );
+    const missing = references.find((reference) => !Number.isFinite(values[reference]));
     if (missing) {
       return {
         value: null,
         error: `查询 ${missing} 没有可用于公式的数据。`,
-        references
+        references,
       };
     }
 
@@ -155,13 +151,13 @@ export function evaluateMetricScalarFormula(
     return {
       value: Number.isFinite(value) ? value : null,
       error: Number.isFinite(value) ? null : "公式结果无效。",
-      references
+      references,
     };
   } catch (exception) {
     return {
       value: null,
       error: exception instanceof Error ? exception.message : "公式解析失败。",
-      references: []
+      references: [],
     };
   }
 }
@@ -223,14 +219,12 @@ class FormulaParser {
   private parseExpression(): FormulaNode {
     let left = this.parseTerm();
     while (this.isOperator("+") || this.isOperator("-")) {
-      const operator = (this.tokens[this.index++] as { value: string }).value as
-        | "+"
-        | "-";
+      const operator = (this.tokens[this.index++] as { value: string }).value as "+" | "-";
       left = {
         type: "binary",
         operator,
         left,
-        right: this.parseTerm()
+        right: this.parseTerm(),
       };
     }
     return left;
@@ -239,14 +233,12 @@ class FormulaParser {
   private parseTerm(): FormulaNode {
     let left = this.parseUnary();
     while (this.isOperator("*") || this.isOperator("/")) {
-      const operator = (this.tokens[this.index++] as { value: string }).value as
-        | "*"
-        | "/";
+      const operator = (this.tokens[this.index++] as { value: string }).value as "*" | "/";
       left = {
         type: "binary",
         operator,
         left,
-        right: this.parseUnary()
+        right: this.parseUnary(),
       };
     }
     return left;
@@ -254,13 +246,11 @@ class FormulaParser {
 
   private parseUnary(): FormulaNode {
     if (this.isOperator("+") || this.isOperator("-")) {
-      const operator = (this.tokens[this.index++] as { value: string }).value as
-        | "+"
-        | "-";
+      const operator = (this.tokens[this.index++] as { value: string }).value as "+" | "-";
       return {
         type: "unary",
         operator,
-        operand: this.parseUnary()
+        operand: this.parseUnary(),
       };
     }
     return this.parsePrimary();
@@ -305,10 +295,7 @@ function collectReferences(node: FormulaNode): string[] {
     return collectReferences(node.operand);
   }
   if (node.type === "binary") {
-    return [
-      ...collectReferences(node.left),
-      ...collectReferences(node.right)
-    ];
+    return [...collectReferences(node.left), ...collectReferences(node.right)];
   }
   return [];
 }
@@ -316,7 +303,7 @@ function collectReferences(node: FormulaNode): string[] {
 function evaluate(
   node: FormulaNode,
   timestamp: number,
-  series: Map<string, Map<number, number>>
+  series: Map<string, Map<number, number>>,
 ): number {
   if (node.type === "number") {
     return node.value;

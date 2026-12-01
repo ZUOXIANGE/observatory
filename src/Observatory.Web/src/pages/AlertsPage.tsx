@@ -26,7 +26,7 @@ import {
   Tabs,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from "@mui/material";
 import {
   BellPlus,
@@ -39,7 +39,7 @@ import {
   RefreshCw,
   Send,
   Trash2,
-  VolumeX
+  VolumeX,
 } from "lucide-react";
 import { toQueryString } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
@@ -157,7 +157,7 @@ export function AlertsPage() {
     try {
       const [nextRules, nextInstances] = await Promise.all([
         request<AlertRule[]>(`/api/v1/alerts/rules${tenantQuery}`),
-        request<AlertInstance[]>(`/api/v1/alerts/instances${tenantQuery}&limit=200`)
+        request<AlertInstance[]>(`/api/v1/alerts/instances${tenantQuery}&limit=200`),
       ]);
       setRules(nextRules);
       setInstances(nextInstances);
@@ -169,7 +169,7 @@ export function AlertsPage() {
       const [nextChannels, nextSilences, nextDeliveries] = await Promise.all([
         request<NotificationChannel[]>(`/api/v1/alerts/channels${tenantQuery}`),
         request<AlertSilence[]>(`/api/v1/alerts/silences${tenantQuery}`),
-        request<NotificationDelivery[]>(`/api/v1/alerts/deliveries${tenantQuery}&limit=100`)
+        request<NotificationDelivery[]>(`/api/v1/alerts/deliveries${tenantQuery}&limit=100`),
       ]);
       setChannels(nextChannels);
       setSilences(nextSilences);
@@ -194,7 +194,7 @@ export function AlertsPage() {
     try {
       await request<AlertRule>(
         `/api/v1/alerts/rules/${rule.id}/enabled?tenantId=${activeTenant.id}&enabled=${!rule.enabled}`,
-        { method: "PATCH" }
+        { method: "PATCH" },
       );
       setRefreshKey((value) => value + 1);
     } catch (exception) {
@@ -209,7 +209,7 @@ export function AlertsPage() {
     try {
       await request<unknown>(
         `/api/v1/alerts/rules/${rule.id}/evaluate?tenantId=${activeTenant.id}`,
-        { method: "POST" }
+        { method: "POST" },
       );
       setRefreshKey((value) => value + 1);
     } catch (exception) {
@@ -222,10 +222,9 @@ export function AlertsPage() {
       return;
     }
     try {
-      await request<unknown>(
-        `/api/v1/alerts/rules/${rule.id}?tenantId=${activeTenant.id}`,
-        { method: "DELETE" }
-      );
+      await request<unknown>(`/api/v1/alerts/rules/${rule.id}?tenantId=${activeTenant.id}`, {
+        method: "DELETE",
+      });
       setRefreshKey((value) => value + 1);
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "告警规则删除失败。");
@@ -237,10 +236,9 @@ export function AlertsPage() {
       return;
     }
     try {
-      await request<unknown>(
-        `/api/v1/alerts/channels/${channel.id}?tenantId=${activeTenant.id}`,
-        { method: "DELETE" }
-      );
+      await request<unknown>(`/api/v1/alerts/channels/${channel.id}?tenantId=${activeTenant.id}`, {
+        method: "DELETE",
+      });
       setRefreshKey((value) => value + 1);
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "通知渠道删除失败。");
@@ -254,7 +252,7 @@ export function AlertsPage() {
     try {
       await request<unknown>(
         `/api/v1/alerts/channels/${channel.id}/enabled?tenantId=${activeTenant.id}&enabled=${!channel.enabled}`,
-        { method: "PATCH" }
+        { method: "PATCH" },
       );
       setRefreshKey((value) => value + 1);
     } catch (exception) {
@@ -267,10 +265,9 @@ export function AlertsPage() {
       return;
     }
     try {
-      await request<unknown>(
-        `/api/v1/alerts/silences/${silence.id}?tenantId=${activeTenant.id}`,
-        { method: "DELETE" }
-      );
+      await request<unknown>(`/api/v1/alerts/silences/${silence.id}?tenantId=${activeTenant.id}`, {
+        method: "DELETE",
+      });
       setRefreshKey((value) => value + 1);
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "静默规则删除失败。");
@@ -327,11 +324,7 @@ export function AlertsPage() {
             iconPosition="start"
             label={`历史 ${instances.length}`}
           />
-          <Tab
-            icon={<Send size={16} />}
-            iconPosition="start"
-            label={`通知 ${channels.length}`}
-          />
+          <Tab icon={<Send size={16} />} iconPosition="start" label={`通知 ${channels.length}`} />
           <Tab
             icon={<VolumeX size={16} />}
             iconPosition="start"
@@ -410,7 +403,7 @@ function RulesTable({
   onToggle,
   onEvaluate,
   onEdit,
-  onDelete
+  onDelete,
 }: {
   rules: AlertRule[];
   onToggle: (rule: AlertRule) => void;
@@ -580,7 +573,7 @@ function ChannelsWorkspace({
   deliveries,
   onCreate,
   onDelete,
-  onToggle
+  onToggle,
 }: {
   channels: NotificationChannel[];
   deliveries: NotificationDelivery[];
@@ -627,7 +620,7 @@ function ChannelsWorkspace({
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
                       fontFamily: "monospace",
-                      fontSize: 12
+                      fontSize: 12,
                     }}
                   >
                     {channel.configJson}
@@ -699,12 +692,11 @@ function ChannelsWorkspace({
                       color={
                         delivery.status === "sent"
                           ? "success"
-                          : delivery.status === "failed" ||
-                              delivery.status === "dead_letter"
+                          : delivery.status === "failed" || delivery.status === "dead_letter"
                             ? "error"
                             : delivery.status === "grouped"
                               ? "info"
-                            : "default"
+                              : "default"
                       }
                       label={delivery.status.toUpperCase()}
                     />
@@ -731,7 +723,7 @@ function ChannelsWorkspace({
 function SilencesWorkspace({
   silences,
   onCreate,
-  onDelete
+  onDelete,
 }: {
   silences: AlertSilence[];
   onCreate: () => void;
@@ -802,7 +794,7 @@ function CreateRuleDialog({
   rule,
   channels,
   onClose,
-  onCreated
+  onCreated,
 }: {
   open: boolean;
   rule: AlertRule | null;
@@ -817,15 +809,14 @@ function CreateRuleDialog({
   const [forSeconds, setForSeconds] = useState("0");
   const [repeatInterval, setRepeatInterval] = useState("300");
   const [notifyOnResolve, setNotifyOnResolve] = useState(true);
-  const [noDataPolicy, setNoDataPolicy] =
-    useState<"ignore" | "notify" | "resolve">("notify");
+  const [noDataPolicy, setNoDataPolicy] = useState<"ignore" | "notify" | "resolve">("notify");
   const [comparison, setComparison] = useState("gt");
   const [threshold, setThreshold] = useState("0");
   const [querySql, setQuerySql] = useState(
     `SELECT COUNT(*) AS value
 FROM opentelemetry_logs
 WHERE timestamp >= now() - INTERVAL '10 minute'
-  AND severity_text = 'error'`
+  AND severity_text = 'error'`,
   );
   const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -851,12 +842,10 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
         `SELECT COUNT(*) AS value
 FROM opentelemetry_logs
 WHERE timestamp >= now() - INTERVAL '10 minute'
-  AND severity_text = 'error'`
+  AND severity_text = 'error'`,
     );
     try {
-      setSelectedChannels(
-        rule ? (JSON.parse(rule.notificationChannelsJson) as string[]) : []
-      );
+      setSelectedChannels(rule ? (JSON.parse(rule.notificationChannelsJson) as string[]) : []);
     } catch {
       setSelectedChannels([]);
     }
@@ -879,7 +868,7 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
     notifyOnResolve,
     noDataPolicy,
     notificationChannelsJson: JSON.stringify(selectedChannels),
-    labelsJson: rule?.labelsJson ?? "{}"
+    labelsJson: rule?.labelsJson ?? "{}",
   });
 
   const submit = async () => {
@@ -889,13 +878,9 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
     setSaving(true);
     setError("");
     try {
-      await request<AlertRule>(
-        rule
-          ? `/api/v1/alerts/rules/${rule.id}`
-          : "/api/v1/alerts/rules",
-        {
+      await request<AlertRule>(rule ? `/api/v1/alerts/rules/${rule.id}` : "/api/v1/alerts/rules", {
         method: rule ? "PUT" : "POST",
-        body: JSON.stringify(payload())
+        body: JSON.stringify(payload()),
       });
       onCreated();
     } catch (exception) {
@@ -916,8 +901,8 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
       setDryRunResult(
         await request<AlertDryRunResult>("/api/v1/alerts/rules/dry-run", {
           method: "POST",
-          body: JSON.stringify(payload())
-        })
+          body: JSON.stringify(payload()),
+        }),
       );
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "试运行失败。");
@@ -989,8 +974,8 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
             inputProps={{
               style: {
                 fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
-                fontSize: 12.5
-              }
+                fontSize: 12.5,
+              },
             }}
           />
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
@@ -1021,7 +1006,7 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
                 setSelectedChannels(
                   typeof event.target.value === "string"
                     ? event.target.value.split(",")
-                    : event.target.value
+                    : event.target.value,
                 )
               }
               displayEmpty
@@ -1054,9 +1039,7 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
           <Select
             value={noDataPolicy}
             onChange={(event) =>
-              setNoDataPolicy(
-                event.target.value as "ignore" | "notify" | "resolve"
-              )
+              setNoDataPolicy(event.target.value as "ignore" | "notify" | "resolve")
             }
             inputProps={{ "aria-label": "NoData 策略" }}
           >
@@ -1090,7 +1073,7 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
 function CreateChannelDialog({
   open,
   onClose,
-  onCreated
+  onCreated,
 }: {
   open: boolean;
   onClose: () => void;
@@ -1139,21 +1122,18 @@ function CreateChannelDialog({
                     .filter(Boolean),
                   username: username || undefined,
                   password: password || undefined,
-                  enableSsl: enableSsl === "true"
+                  enableSsl: enableSsl === "true",
                 }
               : {
                   url,
                   secret:
-                    type === "dingtalk" || type === "feishu"
-                      ? secret || undefined
-                      : undefined,
-                  signingSecret:
-                    type === "webhook" ? signingSecret || undefined : undefined,
+                    type === "dingtalk" || type === "feishu" ? secret || undefined : undefined,
+                  signingSecret: type === "webhook" ? signingSecret || undefined : undefined,
                   retryCount: Number(retryCount),
-                  timeoutSeconds: Number(timeoutSeconds)
-                }
-          )
-        })
+                  timeoutSeconds: Number(timeoutSeconds),
+                },
+          ),
+        }),
       });
       setName("");
       setUrl("");
@@ -1347,7 +1327,7 @@ function CreateSilenceDialog({
   open,
   rules,
   onClose,
-  onCreated
+  onCreated,
 }: {
   open: boolean;
   rules: AlertRule[];
@@ -1358,9 +1338,7 @@ function CreateSilenceDialog({
   const [ruleId, setRuleId] = useState("");
   const [reason, setReason] = useState("");
   const [startsAt, setStartsAt] = useState(toLocalInput(new Date()));
-  const [endsAt, setEndsAt] = useState(
-    toLocalInput(new Date(Date.now() + 60 * 60 * 1000))
-  );
+  const [endsAt, setEndsAt] = useState(toLocalInput(new Date(Date.now() + 60 * 60 * 1000)));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -1378,8 +1356,8 @@ function CreateSilenceDialog({
           ruleId: ruleId || null,
           reason,
           startsAt: new Date(startsAt).toISOString(),
-          endsAt: new Date(endsAt).toISOString()
-        })
+          endsAt: new Date(endsAt).toISOString(),
+        }),
       });
       setReason("");
       onCreated();
@@ -1455,9 +1433,7 @@ function severityColor(value: string): "error" | "warning" | "default" {
   return value === "critical" ? "error" : value === "warning" ? "warning" : "default";
 }
 
-function alertStateColor(
-  value: string
-): "error" | "warning" | "success" | "default" {
+function alertStateColor(value: string): "error" | "warning" | "success" | "default" {
   if (value === "firing") {
     return "error";
   }
@@ -1477,6 +1453,6 @@ function comparisonLabel(value: string) {
 function toLocalInput(date: Date) {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours()
+    date.getHours(),
   )}:${pad(date.getMinutes())}`;
 }

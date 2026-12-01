@@ -1,31 +1,28 @@
 import { describe, expect, it } from "vitest";
-import {
-  evaluateMetricFormula,
-  evaluateMetricScalarFormula
-} from "./metricExpression";
+import { evaluateMetricFormula, evaluateMetricScalarFormula } from "./metricExpression";
 
 const series = {
   A: {
     name: "A",
     points: [
       { timestamp: 1000, label: "t1", value: 10 },
-      { timestamp: 2000, label: "t2", value: 20 }
-    ]
+      { timestamp: 2000, label: "t2", value: 20 },
+    ],
   },
   B: {
     name: "B",
     points: [
       { timestamp: 1000, label: "t1", value: 2 },
-      { timestamp: 2000, label: "t2", value: 5 }
-    ]
+      { timestamp: 2000, label: "t2", value: 5 },
+    ],
   },
   C: {
     name: "C",
     points: [
       { timestamp: 1000, label: "t1", value: 4 },
-      { timestamp: 2000, label: "t2", value: 10 }
-    ]
-  }
+      { timestamp: 2000, label: "t2", value: 10 },
+    ],
+  },
 };
 
 describe("evaluateMetricFormula", () => {
@@ -48,8 +45,8 @@ describe("evaluateMetricFormula", () => {
       ...series,
       B: {
         name: "B",
-        points: [{ timestamp: 1000, label: "t1", value: 0 }]
-      }
+        points: [{ timestamp: 1000, label: "t1", value: 0 }],
+      },
     };
     const evaluation = evaluateMetricFormula("A / B", partial);
 
@@ -68,7 +65,7 @@ describe("evaluateMetricScalarFormula", () => {
   it("computes error-rate percentages from stat query values", () => {
     const evaluation = evaluateMetricScalarFormula("A / B * 100", {
       A: 12,
-      B: 80
+      B: 80,
     });
 
     expect(evaluation.error).toBeNull();
@@ -79,7 +76,7 @@ describe("evaluateMetricScalarFormula", () => {
   it("reports missing scalar inputs instead of producing NaN", () => {
     const evaluation = evaluateMetricScalarFormula("A / B", {
       A: 12,
-      B: null
+      B: null,
     });
 
     expect(evaluation.value).toBeNull();

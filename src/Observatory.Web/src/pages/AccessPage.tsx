@@ -25,7 +25,7 @@ import {
   Tabs,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from "@mui/material";
 import {
   FileClock,
@@ -39,7 +39,7 @@ import {
   Trash2,
   UserMinus,
   UserPlus,
-  Users
+  Users,
 } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { PageHeader } from "../components/PageHeader";
@@ -108,18 +108,11 @@ type CreatedApiToken = {
 const roles = [
   { value: "TenantAdmin", label: "Tenant Admin" },
   { value: "TenantEditor", label: "Tenant Editor" },
-  { value: "TenantViewer", label: "Tenant Viewer" }
+  { value: "TenantViewer", label: "Tenant Viewer" },
 ];
 
 export function AccessPage() {
-  const {
-    user,
-    tenants,
-    activeTenant,
-    setActiveTenantId,
-    refreshIdentity,
-    request
-  } = useAuth();
+  const { user, tenants, activeTenant, setActiveTenantId, refreshIdentity, request } = useAuth();
   const [tab, setTab] = useState(0);
   const [users, setUsers] = useState<AccessUser[]>([]);
   const [groups, setGroups] = useState<AccessGroup[]>([]);
@@ -147,7 +140,7 @@ export function AccessPage() {
         request<AccessUser[]>(`/api/v1/access/users?${tenantQuery}`),
         request<AccessGroup[]>(`/api/v1/access/groups?${tenantQuery}`),
         request<AuditLog[]>(`/api/v1/access/audit?${tenantQuery}&limit=200`),
-        request<ApiToken[]>(`/api/v1/access/tokens?${tenantQuery}`)
+        request<ApiToken[]>(`/api/v1/access/tokens?${tenantQuery}`),
       ]);
       setUsers(nextUsers);
       setGroups(nextGroups);
@@ -171,7 +164,7 @@ export function AccessPage() {
     try {
       await request<unknown>(`/api/v1/access/users/${userId}/role`, {
         method: "PATCH",
-        body: JSON.stringify({ tenantId: activeTenant.id, role })
+        body: JSON.stringify({ tenantId: activeTenant.id, role }),
       });
       setRefreshKey((value) => value + 1);
     } catch (exception) {
@@ -184,10 +177,9 @@ export function AccessPage() {
       return;
     }
     try {
-      await request<unknown>(
-        `/api/v1/access/users/${user.id}?tenantId=${activeTenant.id}`,
-        { method: "DELETE" }
-      );
+      await request<unknown>(`/api/v1/access/users/${user.id}?tenantId=${activeTenant.id}`, {
+        method: "DELETE",
+      });
       setRefreshKey((value) => value + 1);
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "用户移除失败。");
@@ -201,7 +193,7 @@ export function AccessPage() {
     try {
       await request<unknown>(`/api/v1/access/groups/${groupId}`, {
         method: "PATCH",
-        body: JSON.stringify({ tenantId: activeTenant.id, role })
+        body: JSON.stringify({ tenantId: activeTenant.id, role }),
       });
       setRefreshKey((value) => value + 1);
     } catch (exception) {
@@ -214,10 +206,9 @@ export function AccessPage() {
       return;
     }
     try {
-      await request<unknown>(
-        `/api/v1/access/groups/${group.id}?tenantId=${activeTenant.id}`,
-        { method: "DELETE" }
-      );
+      await request<unknown>(`/api/v1/access/groups/${group.id}?tenantId=${activeTenant.id}`, {
+        method: "DELETE",
+      });
       setRefreshKey((value) => value + 1);
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "用户组删除失败。");
@@ -229,10 +220,9 @@ export function AccessPage() {
       return;
     }
     try {
-      await request<unknown>(
-        `/api/v1/access/tokens/${token.id}?tenantId=${activeTenant.id}`,
-        { method: "DELETE" }
-      );
+      await request<unknown>(`/api/v1/access/tokens/${token.id}?tenantId=${activeTenant.id}`, {
+        method: "DELETE",
+      });
       setRefreshKey((value) => value + 1);
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "Token 撤销失败。");
@@ -242,28 +232,24 @@ export function AccessPage() {
   const retryProvision = async (tenant: Tenant) => {
     try {
       await request<Tenant>(`/api/v1/tenants/${tenant.id}/provision`, {
-        method: "POST"
+        method: "POST",
       });
       await refreshIdentity();
       setRefreshKey((value) => value + 1);
     } catch (exception) {
-      setError(
-        exception instanceof Error ? exception.message : "租户开通重试失败。"
-      );
+      setError(exception instanceof Error ? exception.message : "租户开通重试失败。");
     }
   };
 
   const refreshUsage = async (tenant: Tenant) => {
     try {
       await request<Tenant>(`/api/v1/tenants/${tenant.id}/usage/refresh`, {
-        method: "POST"
+        method: "POST",
       });
       await refreshIdentity();
       setRefreshKey((value) => value + 1);
     } catch (exception) {
-      setError(
-        exception instanceof Error ? exception.message : "租户用量刷新失败。"
-      );
+      setError(exception instanceof Error ? exception.message : "租户用量刷新失败。");
     }
   };
 
@@ -423,7 +409,7 @@ export function AccessPage() {
 function UserTable({
   users,
   onRoleChange,
-  onRemove
+  onRemove,
 }: {
   users: AccessUser[];
   onRoleChange: (userId: string, role: string) => void;
@@ -451,13 +437,7 @@ function UserTable({
                 </Typography>
               </TableCell>
               <TableCell>
-                <Tooltip
-                  title={
-                    user.isPlatformAdmin
-                      ? "平台管理员拥有全部租户的管理权限"
-                      : ""
-                  }
-                >
+                <Tooltip title={user.isPlatformAdmin ? "平台管理员拥有全部租户的管理权限" : ""}>
                   <span>
                     <Select
                       size="small"
@@ -502,21 +482,13 @@ function UserTable({
               <TableCell>{formatTimestamp(user.createdAt)}</TableCell>
               <TableCell align="right">
                 <Tooltip
-                  title={
-                    user.isPlatformAdmin
-                      ? "平台管理员不能从单个租户中移除"
-                      : "从租户移除"
-                  }
+                  title={user.isPlatformAdmin ? "平台管理员不能从单个租户中移除" : "从租户移除"}
                 >
                   <span>
                     <IconButton
                       size="small"
                       color="error"
-                      aria-label={
-                        user.isPlatformAdmin
-                          ? "平台管理员不可移除"
-                          : "从租户移除"
-                      }
+                      aria-label={user.isPlatformAdmin ? "平台管理员不可移除" : "从租户移除"}
                       disabled={user.isPlatformAdmin}
                       onClick={() => onRemove(user)}
                     >
@@ -537,7 +509,7 @@ function GroupTable({
   groups,
   onRoleChange,
   onAddMember,
-  onDelete
+  onDelete,
 }: {
   groups: AccessGroup[];
   onRoleChange: (groupId: string, role: string) => void;
@@ -684,7 +656,7 @@ function AuditTable({ rows }: { rows: AuditLog[] }) {
 function TokensWorkspace({
   tokens,
   onCreate,
-  onRevoke
+  onRevoke,
 }: {
   tokens: ApiToken[];
   onCreate: () => void;
@@ -775,7 +747,7 @@ function OrganizationsWorkspace({
   onProvision,
   onQuota,
   onRefreshUsage,
-  onSelect
+  onSelect,
 }: {
   organizations: Tenant[];
   activeTenantId: string;
@@ -820,7 +792,11 @@ function OrganizationsWorkspace({
                   <Typography variant="body2" fontWeight={650}>
                     {organization.name}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontFamily: "monospace" }}>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ fontFamily: "monospace" }}
+                  >
                     {organization.id}
                   </Typography>
                   {organization.provisioningError && (
@@ -832,9 +808,7 @@ function OrganizationsWorkspace({
                 <TableCell>{organization.slug}</TableCell>
                 <TableCell>{organization.traceSamplePercent}%</TableCell>
                 <TableCell>
-                  <Typography variant="body2">
-                    {organization.queryRequestsPerSecond} QPS
-                  </Typography>
+                  <Typography variant="body2">{organization.queryRequestsPerSecond} QPS</Typography>
                   <Typography variant="caption" color="text.secondary">
                     并发 {organization.maxConcurrentQueries}
                   </Typography>
@@ -916,11 +890,7 @@ function OrganizationsWorkspace({
                     </>
                   )}
                   {organization.provisioningStatus !== "ready" && canCreate ? (
-                    <Button
-                      size="small"
-                      color="warning"
-                      onClick={() => onProvision(organization)}
-                    >
+                    <Button size="small" color="warning" onClick={() => onProvision(organization)}>
                       重试开通
                     </Button>
                   ) : organization.id === activeTenantId ? (
@@ -954,7 +924,7 @@ function QuotaStatusChip({ status }: { status: Tenant["quotaStatus"] }) {
 
 const compactNumber = new Intl.NumberFormat("zh-CN", {
   notation: "compact",
-  maximumFractionDigits: 1
+  maximumFractionDigits: 1,
 });
 
 function formatCompactNumber(value: number) {
@@ -977,7 +947,7 @@ function formatBytes(value: number) {
 function TenantQuotaDialog({
   tenant,
   onClose,
-  onSaved
+  onSaved,
 }: {
   tenant: Tenant | null;
   onClose: () => void;
@@ -1024,8 +994,8 @@ function TenantQuotaDialog({
           dailyIngestRowsLimit: Number(dailyRows),
           storageBytesLimit: Math.round(Number(storageGiB) * 1024 ** 3),
           metricSeriesLimit: Number(series),
-          quotaEnforcementEnabled: enabled
-        })
+          quotaEnforcementEnabled: enabled,
+        }),
       });
       await onSaved();
     } catch (exception) {
@@ -1048,7 +1018,7 @@ function TenantQuotaDialog({
             sx={{
               display: "grid",
               gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
-              gap: 2
+              gap: 2,
             }}
           >
             <TextField
@@ -1096,10 +1066,7 @@ function TenantQuotaDialog({
           </Box>
           <FormControlLabel
             control={
-              <Switch
-                checked={enabled}
-                onChange={(event) => setEnabled(event.target.checked)}
-              />
+              <Switch checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
             }
             label="启用自动治理"
           />
@@ -1118,7 +1085,7 @@ function TenantQuotaDialog({
 function CreateOrganizationDialog({
   open,
   onClose,
-  onCreated
+  onCreated,
 }: {
   open: boolean;
   onClose: () => void;
@@ -1136,7 +1103,7 @@ function CreateOrganizationDialog({
     try {
       await request<unknown>("/api/v1/tenants", {
         method: "POST",
-        body: JSON.stringify({ name, slug })
+        body: JSON.stringify({ name, slug }),
       });
       onCreated();
     } catch (exception) {
@@ -1163,7 +1130,7 @@ function CreateOrganizationDialog({
                     .toLowerCase()
                     .trim()
                     .replace(/[^a-z0-9]+/g, "-")
-                    .replace(/^-+|-+$/g, "")
+                    .replace(/^-+|-+$/g, ""),
                 );
               }
             }}
@@ -1196,7 +1163,7 @@ function CreateOrganizationDialog({
 function CreateTokenDialog({
   open,
   onClose,
-  onCreated
+  onCreated,
 }: {
   open: boolean;
   onClose: () => void;
@@ -1222,9 +1189,9 @@ function CreateTokenDialog({
           body: JSON.stringify({
             tenantId: activeTenant.id,
             name,
-            expiresInDays: days ? Number(days) : null
-          })
-        })
+            expiresInDays: days ? Number(days) : null,
+          }),
+        }),
       );
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "Token 创建失败。");
@@ -1310,7 +1277,7 @@ function CreateUserDialog({
   open,
   tenantId,
   onClose,
-  onCreated
+  onCreated,
 }: {
   open: boolean;
   tenantId: string;
@@ -1330,7 +1297,7 @@ function CreateUserDialog({
     try {
       await request<unknown>("/api/v1/access/users", {
         method: "POST",
-        body: JSON.stringify({ tenantId, userName, password, role })
+        body: JSON.stringify({ tenantId, userName, password, role }),
       });
       setUserName("");
       setPassword("");
@@ -1394,7 +1361,7 @@ function CreateGroupDialog({
   open,
   tenantId,
   onClose,
-  onCreated
+  onCreated,
 }: {
   open: boolean;
   tenantId: string;
@@ -1414,7 +1381,7 @@ function CreateGroupDialog({
     try {
       await request<unknown>("/api/v1/access/groups", {
         method: "POST",
-        body: JSON.stringify({ tenantId, name, description, role })
+        body: JSON.stringify({ tenantId, name, description, role }),
       });
       setName("");
       setDescription("");
@@ -1478,7 +1445,7 @@ function AddMemberDialog({
   group,
   users,
   onClose,
-  onAdded
+  onAdded,
 }: {
   group: AccessGroup | null;
   users: AccessUser[];
@@ -1490,7 +1457,7 @@ function AddMemberDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const available = users.filter(
-    (user) => !group?.members.some((member) => member.userId === user.id)
+    (user) => !group?.members.some((member) => member.userId === user.id),
   );
 
   const submit = async () => {
@@ -1502,7 +1469,7 @@ function AddMemberDialog({
     try {
       await request<unknown>(`/api/v1/access/groups/${group.id}/members`, {
         method: "POST",
-        body: JSON.stringify({ tenantId: activeTenant.id, userId })
+        body: JSON.stringify({ tenantId: activeTenant.id, userId }),
       });
       setUserId("");
       onAdded();

@@ -7,7 +7,7 @@ import {
   Paper,
   Stack,
   TextField,
-  Typography
+  Typography,
 } from "@mui/material";
 import { Activity, ArrowRight, ShieldCheck, Waypoints } from "lucide-react";
 import { Navigate } from "react-router-dom";
@@ -60,7 +60,7 @@ export function LoginPage() {
         minHeight: "100vh",
         display: "grid",
         gridTemplateColumns: { xs: "1fr", lg: "minmax(420px, 1.15fr) 1fr" },
-        bgcolor: "#f3f1eb"
+        bgcolor: "#f3f1eb",
       }}
     >
       <Box
@@ -72,7 +72,7 @@ export function LoginPage() {
           bgcolor: "#102622",
           color: "#edf4ef",
           position: "relative",
-          overflow: "hidden"
+          overflow: "hidden",
         }}
       >
         <Box
@@ -84,8 +84,7 @@ export function LoginPage() {
             backgroundImage:
               "linear-gradient(#52746a 1px, transparent 1px), linear-gradient(90deg, #52746a 1px, transparent 1px)",
             backgroundSize: "64px 64px",
-            maskImage:
-              "linear-gradient(to bottom right, rgba(0,0,0,.9), transparent 76%)"
+            maskImage: "linear-gradient(to bottom right, rgba(0,0,0,.9), transparent 76%)",
           }}
         />
         <Stack direction="row" spacing={1.5} alignItems="center" sx={{ zIndex: 1 }}>
@@ -99,17 +98,14 @@ export function LoginPage() {
               height: 40,
               display: "block",
               borderRadius: 1,
-              boxShadow: "0 0 0 1px #65877c"
+              boxShadow: "0 0 0 1px #65877c",
             }}
           />
           <Box>
             <Typography fontWeight={750} fontSize={21}>
               观星台
             </Typography>
-            <Typography
-              variant="caption"
-              sx={{ color: "#8ea79f", letterSpacing: "0.12em" }}
-            >
+            <Typography variant="caption" sx={{ color: "#8ea79f", letterSpacing: "0.12em" }}>
               OBSERVATORY
             </Typography>
           </Box>
@@ -129,7 +125,7 @@ export function LoginPage() {
               fontSize: "clamp(2.6rem, 4.6vw, 5rem)",
               lineHeight: 1.02,
               fontWeight: 650,
-              letterSpacing: 0
+              letterSpacing: 0,
             }}
           >
             从信号到结论，
@@ -153,7 +149,7 @@ export function LoginPage() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          p: { xs: 2, sm: 4, lg: 6 }
+          p: { xs: 2, sm: 4, lg: 6 },
         }}
       >
         <Paper
@@ -165,7 +161,7 @@ export function LoginPage() {
             maxWidth: 440,
             p: { xs: 3, sm: 4 },
             borderColor: "#d8d2c6",
-            boxShadow: "0 24px 70px rgba(35, 54, 47, .08)"
+            boxShadow: "0 24px 70px rgba(35, 54, 47, .08)",
           }}
         >
           <Box sx={{ display: { xs: "block", lg: "none" }, mb: 3 }}>
@@ -249,7 +245,7 @@ export function LoginPage() {
 function SignalNote({
   icon,
   label,
-  value
+  value,
 }: {
   icon: React.ReactNode;
   label: string;

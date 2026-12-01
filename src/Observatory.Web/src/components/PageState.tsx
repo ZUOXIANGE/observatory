@@ -16,13 +16,7 @@ export function LoadingState({ label = "正在加载" }: { label?: string }) {
   );
 }
 
-export function ErrorState({
-  message,
-  onRetry
-}: {
-  message: string;
-  onRetry?: () => void;
-}) {
+export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <Alert
       severity="error"
@@ -48,7 +42,7 @@ export function ErrorState({
 export function EmptyState({
   title,
   description,
-  action
+  action,
 }: {
   title: string;
   description?: string;
@@ -61,7 +55,7 @@ export function EmptyState({
         px: 3,
         textAlign: "center",
         border: "1px dashed #cfc8ba",
-        borderRadius: 1
+        borderRadius: 1,
       }}
     >
       <Typography fontWeight={700}>{title}</Typography>
@@ -74,4 +68,3 @@ export function EmptyState({
     </Box>
   );
 }
-

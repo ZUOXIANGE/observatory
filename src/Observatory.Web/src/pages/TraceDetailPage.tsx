@@ -9,15 +9,9 @@ import {
   Tab,
   Tabs,
   Tooltip,
-  Typography
+  Typography,
 } from "@mui/material";
-import {
-  ArrowLeft,
-  Copy,
-  ExternalLink,
-  RefreshCw,
-  TriangleAlert
-} from "lucide-react";
+import { ArrowLeft, Copy, ExternalLink, RefreshCw, TriangleAlert } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { toQueryString } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
@@ -46,8 +40,8 @@ export function TraceDetailPage() {
       const data = await request<TraceResponse>(
         `/api/v1/traces/${encodeURIComponent(traceId)}${toQueryString({
           tenantId: activeTenant.id,
-          limit: 2000
-        })}`
+          limit: 2000,
+        })}`,
       );
       setTrace(data);
     } catch (exception) {
@@ -64,12 +58,7 @@ export function TraceDetailPage() {
   return (
     <>
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-        <Button
-          component={Link}
-          to="/traces"
-          startIcon={<ArrowLeft size={17} />}
-          size="small"
-        >
+        <Button component={Link} to="/traces" startIcon={<ArrowLeft size={17} />} size="small">
           返回链路列表
         </Button>
         <Stack direction="row" spacing={1}>
@@ -120,9 +109,9 @@ export function TraceDetailPage() {
               display: "grid",
               gridTemplateColumns: {
                 xs: "repeat(2, minmax(0, 1fr))",
-                md: "repeat(5, minmax(0, 1fr))"
+                md: "repeat(5, minmax(0, 1fr))",
               },
-              gap: 2
+              gap: 2,
             }}
           >
             <SummaryItem label="总耗时" value={formatDuration(trace.summary.durationMs)} />
@@ -150,7 +139,7 @@ export function TraceDetailPage() {
                 py: 1,
                 border: "1px solid #dfc591",
                 bgcolor: "#fbf3df",
-                borderRadius: 1
+                borderRadius: 1,
               }}
             >
               <TriangleAlert size={17} color="#9c6a1e" />
@@ -201,7 +190,7 @@ export function TraceDetailPage() {
 function SummaryItem({
   label,
   value,
-  danger = false
+  danger = false,
 }: {
   label: string;
   value: string;

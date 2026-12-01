@@ -10,7 +10,7 @@ import {
   Select,
   Stack,
   TextField,
-  Tooltip
+  Tooltip,
 } from "@mui/material";
 import { Save, Trash2 } from "lucide-react";
 import { toQueryString } from "../api/client";
@@ -28,7 +28,7 @@ export function SavedSearchBar({
   signal,
   buildDefinition,
   onApply,
-  disabled = false
+  disabled = false,
 }: SavedSearchBarProps) {
   const { activeTenant, request } = useAuth();
   const [items, setItems] = useState<SavedSearch[]>([]);
@@ -48,13 +48,11 @@ export function SavedSearchBar({
       const rows = await request<SavedSearch[]>(
         `/api/v1/saved-searches${toQueryString({
           tenantId: activeTenant.id,
-          signal
-        })}`
+          signal,
+        })}`,
       );
       setItems(rows);
-      setSelectedId((current) =>
-        rows.some((item) => item.id === current) ? current : ""
-      );
+      setSelectedId((current) => (rows.some((item) => item.id === current) ? current : ""));
     } catch {
       setItems([]);
     }
@@ -80,21 +78,19 @@ export function SavedSearchBar({
           name: name.trim(),
           signal,
           definition: buildDefinition(),
-          visibility
-        })
+          visibility,
+        }),
       });
       setItems((current) =>
-        [...current.filter((item) => item.id !== created.id), created].sort(
-          (left, right) => left.name.localeCompare(right.name)
-        )
+        [...current.filter((item) => item.id !== created.id), created].sort((left, right) =>
+          left.name.localeCompare(right.name),
+        ),
       );
       setSelectedId(created.id);
       setDialogOpen(false);
       setName("");
     } catch (exception) {
-      setError(
-        exception instanceof Error ? exception.message : "查询保存失败。"
-      );
+      setError(exception instanceof Error ? exception.message : "查询保存失败。");
     } finally {
       setSaving(false);
     }
@@ -107,9 +103,9 @@ export function SavedSearchBar({
     try {
       await request<{ savedSearchId: string }>(
         `/api/v1/saved-searches/${encodeURIComponent(selected.id)}${toQueryString({
-          tenantId: activeTenant.id
+          tenantId: activeTenant.id,
         })}`,
-        { method: "DELETE" }
+        { method: "DELETE" },
       );
       setItems((current) => current.filter((item) => item.id !== selected.id));
       setSelectedId("");
@@ -167,12 +163,7 @@ export function SavedSearchBar({
         </Tooltip>
       </Stack>
 
-      <Dialog
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
-        fullWidth
-        maxWidth="xs"
-      >
+      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="xs">
         <DialogTitle>保存查询</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
@@ -186,9 +177,7 @@ export function SavedSearchBar({
             />
             <Select
               value={visibility}
-              onChange={(event) =>
-                setVisibility(event.target.value as "private" | "shared")
-              }
+              onChange={(event) => setVisibility(event.target.value as "private" | "shared")}
               inputProps={{ "aria-label": "查询可见范围" }}
             >
               <MenuItem value="private">仅自己</MenuItem>

@@ -13,8 +13,6 @@ describe("parseTelemetryTime", () => {
   });
 
   it("keeps ISO timestamps intact", () => {
-    expect(parseTelemetryTime("2026-11-28T14:00:00Z")).toBe(
-      Date.parse("2026-11-28T14:00:00Z")
-    );
+    expect(parseTelemetryTime("2026-11-28T14:00:00Z")).toBe(Date.parse("2026-11-28T14:00:00Z"));
   });
 });

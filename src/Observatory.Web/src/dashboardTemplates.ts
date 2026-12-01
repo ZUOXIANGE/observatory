@@ -10,12 +10,7 @@ export type DashboardTemplateId =
   | "database-messaging"
   | "collector-health";
 
-export type DashboardTemplatePanelType =
-  | "stat"
-  | "timeseries"
-  | "bar"
-  | "gauge"
-  | "table";
+export type DashboardTemplatePanelType = "stat" | "timeseries" | "bar" | "gauge" | "table";
 
 export type DashboardTemplateQuery = {
   id: string;
@@ -61,8 +56,7 @@ export type DashboardPanelPreset = {
 const hoursVariable = "${__hours}";
 const serviceVariable = "${service}";
 const routeVariable = "${route}";
-const bucketExpression =
-  "date_bin(INTERVAL '5 minute', timestamp, TIMESTAMP '1970-01-01')";
+const bucketExpression = "date_bin(INTERVAL '5 minute', timestamp, TIMESTAMP '1970-01-01')";
 const metricBucketExpression =
   "date_bin(INTERVAL '5 minute', greptime_timestamp, TIMESTAMP '1970-01-01')";
 const logWindow = `timestamp >= now() - INTERVAL '${hoursVariable} hour'`;
@@ -74,16 +68,14 @@ const platformServiceFilter = "service_name = 'observatory-control-plane'";
 const collectorServiceFilter = "service_name = 'observatory-collector'";
 const rootSpanFilter = "(parent_span_id IS NULL OR parent_span_id = '')";
 const serverSpanFilter = "span_kind = 'SPAN_KIND_SERVER'";
-const errorSpanFilter =
-  "span_status_code IN ('ERROR', 'STATUS_CODE_ERROR')";
+const errorSpanFilter = "span_status_code IN ('ERROR', 'STATUS_CODE_ERROR')";
 const errorLogFilter = "lower(severity_text) IN ('error', 'fatal')";
 const warningLogFilter = "lower(severity_text) IN ('warn', 'warning')";
 const interfaceExpression =
   "COALESCE(json_get_string(span_attributes, '$[\"http.route\"]'), " +
   "json_get_string(span_attributes, '$[\"url.path\"]'), " +
   "json_get_string(span_attributes, '$[\"http.target\"]'), span_name)";
-const routeFilter =
-  `('${routeVariable}' = '' OR ${interfaceExpression} = '${routeVariable}')`;
+const routeFilter = `('${routeVariable}' = '' OR ${interfaceExpression} = '${routeVariable}')`;
 const qpsDenominator = `(${hoursVariable} * 3600.0)`;
 
 const logCountSql = `
@@ -289,16 +281,6 @@ FROM opentelemetry_traces
 WHERE ${traceWindow}
   AND ${rootSpanFilter}
   AND ${traceServiceFilter}
-GROUP BY ${bucketExpression}
-ORDER BY timestamp`.trim();
-
-const errorTraceTrendSql = `
-SELECT ${bucketExpression} AS timestamp, COUNT(*) AS value
-FROM opentelemetry_traces
-WHERE ${traceWindow}
-  AND ${rootSpanFilter}
-  AND ${traceServiceFilter}
-  AND ${errorSpanFilter}
 GROUP BY ${bucketExpression}
 ORDER BY timestamp`.trim();
 
@@ -514,11 +496,7 @@ GROUP BY db_client_connection_pool_name
 ORDER BY value DESC
 LIMIT 10`.trim();
 
-function query(
-  panelId: string,
-  label: "A" | "B",
-  sql: string
-): DashboardTemplateQuery {
+function query(panelId: string, label: "A" | "B", sql: string): DashboardTemplateQuery {
   return { id: `${panelId}-${label.toLowerCase()}`, label, sql };
 }
 
@@ -528,7 +506,7 @@ function singleQueryPanel(
   type: DashboardTemplatePanelType,
   sql: string,
   layout: DashboardTemplatePanel["layout"],
-  unit?: string
+  unit?: string,
 ): DashboardTemplatePanel {
   return {
     id,
@@ -538,7 +516,7 @@ function singleQueryPanel(
     queries: [query(id, "A", sql)],
     formula: "",
     ...(unit ? { unit } : {}),
-    layout
+    layout,
   };
 }
 
@@ -555,13 +533,13 @@ const tenantOverview: DashboardTemplate = {
       x: 0,
       y: 0,
       w: 3,
-      h: 3
+      h: 3,
     }),
     singleQueryPanel("tenant-log-errors", "错误日志", "stat", errorLogCountSql, {
       x: 3,
       y: 0,
       w: 3,
-      h: 3
+      h: 3,
     }),
     singleQueryPanel(
       "tenant-trace-total",
@@ -569,34 +547,33 @@ const tenantOverview: DashboardTemplate = {
       "stat",
       qpsSql,
       { x: 6, y: 0, w: 3, h: 3 },
-      " QPS"
+      " QPS",
     ),
     singleQueryPanel("tenant-trace-errors", "错误链路", "stat", errorTraceCountSql, {
       x: 9,
       y: 0,
       w: 3,
-      h: 3
+      h: 3,
     }),
     singleQueryPanel("tenant-log-trend", "日志趋势", "timeseries", logTrendSql, {
       x: 0,
       y: 3,
       w: 6,
-      h: 5
+      h: 5,
     }),
     singleQueryPanel("tenant-trace-trend", "请求趋势", "timeseries", traceTrendSql, {
       x: 6,
       y: 3,
       w: 6,
-      h: 5
+      h: 5,
     }),
-    singleQueryPanel(
-      "tenant-top-services",
-      "服务日志量",
-      "bar",
-      topLogServicesSql,
-      { x: 0, y: 8, w: 12, h: 5 }
-    )
-  ]
+    singleQueryPanel("tenant-top-services", "服务日志量", "bar", topLogServicesSql, {
+      x: 0,
+      y: 8,
+      w: 12,
+      h: 5,
+    }),
+  ],
 };
 
 const serviceRed: DashboardTemplate = {
@@ -614,13 +591,13 @@ const serviceRed: DashboardTemplate = {
       "stat",
       qpsSql,
       { x: 0, y: 0, w: 3, h: 3 },
-      " QPS"
+      " QPS",
     ),
     singleQueryPanel("red-errors", "错误请求", "stat", serverErrorSpanCountSql, {
       x: 3,
       y: 0,
       w: 3,
-      h: 3
+      h: 3,
     }),
     {
       id: "red-error-rate",
@@ -629,11 +606,11 @@ const serviceRed: DashboardTemplate = {
       sql: serverErrorSpanCountSql,
       queries: [
         query("red-error-rate", "A", serverErrorSpanCountSql),
-        query("red-error-rate", "B", serverSpanCountSql)
+        query("red-error-rate", "B", serverSpanCountSql),
       ],
       formula: "A / B * 100",
       unit: "%",
-      layout: { x: 6, y: 0, w: 3, h: 3 }
+      layout: { x: 6, y: 0, w: 3, h: 3 },
     },
     singleQueryPanel(
       "red-latency",
@@ -641,7 +618,7 @@ const serviceRed: DashboardTemplate = {
       "stat",
       serverAverageLatencySql,
       { x: 9, y: 0, w: 3, h: 3 },
-      "ms"
+      "ms",
     ),
     singleQueryPanel(
       "red-request-trend",
@@ -649,7 +626,7 @@ const serviceRed: DashboardTemplate = {
       "timeseries",
       qpsTrendSql,
       { x: 0, y: 3, w: 6, h: 5 },
-      " QPS"
+      " QPS",
     ),
     {
       id: "red-error-rate-trend",
@@ -658,11 +635,11 @@ const serviceRed: DashboardTemplate = {
       sql: serverErrorSpanTrendSql,
       queries: [
         query("red-error-rate-trend", "A", serverErrorSpanTrendSql),
-        query("red-error-rate-trend", "B", serverSpanTrendSql)
+        query("red-error-rate-trend", "B", serverSpanTrendSql),
       ],
       formula: "A / B * 100",
       unit: "%",
-      layout: { x: 6, y: 3, w: 6, h: 5 }
+      layout: { x: 6, y: 3, w: 6, h: 5 },
     },
     singleQueryPanel(
       "red-slow-services",
@@ -670,9 +647,9 @@ const serviceRed: DashboardTemplate = {
       "bar",
       slowestServicesSql,
       { x: 0, y: 8, w: 12, h: 5 },
-      "ms"
-    )
-  ]
+      "ms",
+    ),
+  ],
 };
 
 const logsAnalysis: DashboardTemplate = {
@@ -688,48 +665,45 @@ const logsAnalysis: DashboardTemplate = {
       x: 0,
       y: 0,
       w: 4,
-      h: 3
+      h: 3,
     }),
     singleQueryPanel("logs-errors", "错误日志", "stat", errorLogCountSql, {
       x: 4,
       y: 0,
       w: 4,
-      h: 3
+      h: 3,
     }),
     singleQueryPanel("logs-warnings", "警告日志", "stat", warningLogCountSql, {
       x: 8,
       y: 0,
       w: 4,
-      h: 3
+      h: 3,
     }),
     singleQueryPanel("logs-trend", "日志趋势", "timeseries", logTrendSql, {
       x: 0,
       y: 3,
       w: 6,
-      h: 5
+      h: 5,
     }),
-    singleQueryPanel(
-      "logs-top-services",
-      "服务日志量",
-      "bar",
-      topLogServicesSql,
-      { x: 6, y: 3, w: 6, h: 5 }
-    ),
-    singleQueryPanel(
-      "logs-error-trend",
-      "错误趋势",
-      "timeseries",
-      errorLogTrendSql,
-      { x: 0, y: 8, w: 6, h: 5 }
-    ),
-    singleQueryPanel(
-      "logs-recent-errors",
-      "最近错误",
-      "table",
-      recentErrorsSql,
-      { x: 6, y: 8, w: 6, h: 5 }
-    )
-  ]
+    singleQueryPanel("logs-top-services", "服务日志量", "bar", topLogServicesSql, {
+      x: 6,
+      y: 3,
+      w: 6,
+      h: 5,
+    }),
+    singleQueryPanel("logs-error-trend", "错误趋势", "timeseries", errorLogTrendSql, {
+      x: 0,
+      y: 8,
+      w: 6,
+      h: 5,
+    }),
+    singleQueryPanel("logs-recent-errors", "最近错误", "table", recentErrorsSql, {
+      x: 6,
+      y: 8,
+      w: 6,
+      h: 5,
+    }),
+  ],
 };
 
 const tracePerformance: DashboardTemplate = {
@@ -745,13 +719,13 @@ const tracePerformance: DashboardTemplate = {
       x: 0,
       y: 0,
       w: 4,
-      h: 3
+      h: 3,
     }),
     singleQueryPanel("trace-errors", "错误链路", "stat", errorTraceCountSql, {
       x: 4,
       y: 0,
       w: 4,
-      h: 3
+      h: 3,
     }),
     singleQueryPanel(
       "trace-latency",
@@ -759,13 +733,13 @@ const tracePerformance: DashboardTemplate = {
       "stat",
       averageTraceLatencySql,
       { x: 8, y: 0, w: 4, h: 3 },
-      "ms"
+      "ms",
     ),
     singleQueryPanel("trace-trend", "请求趋势", "timeseries", traceTrendSql, {
       x: 0,
       y: 3,
       w: 6,
-      h: 5
+      h: 5,
     }),
     singleQueryPanel(
       "trace-latency-trend",
@@ -773,7 +747,7 @@ const tracePerformance: DashboardTemplate = {
       "timeseries",
       traceLatencyTrendSql,
       { x: 6, y: 3, w: 6, h: 5 },
-      "ms"
+      "ms",
     ),
     singleQueryPanel(
       "trace-slow-services",
@@ -781,16 +755,15 @@ const tracePerformance: DashboardTemplate = {
       "bar",
       slowestServicesSql,
       { x: 0, y: 8, w: 5, h: 5 },
-      "ms"
+      "ms",
     ),
-    singleQueryPanel(
-      "trace-slow-spans",
-      "最慢 Span",
-      "table",
-      slowestSpansSql,
-      { x: 5, y: 8, w: 7, h: 5 }
-    )
-  ]
+    singleQueryPanel("trace-slow-spans", "最慢 Span", "table", slowestSpansSql, {
+      x: 5,
+      y: 8,
+      w: 7,
+      h: 5,
+    }),
+  ],
 };
 
 const runtimeDependencies: DashboardTemplate = {
@@ -808,7 +781,7 @@ const runtimeDependencies: DashboardTemplate = {
       "gauge",
       containerCpuSql,
       { x: 0, y: 0, w: 3, h: 4 },
-      "%"
+      "%",
     ),
     singleQueryPanel(
       "runtime-memory",
@@ -816,20 +789,19 @@ const runtimeDependencies: DashboardTemplate = {
       "gauge",
       containerMemorySql,
       { x: 3, y: 0, w: 3, h: 4 },
-      "%"
+      "%",
     ),
-    singleQueryPanel(
-      "runtime-db-connections",
-      "数据库连接峰值",
-      "stat",
-      dbConnectionsSql,
-      { x: 6, y: 0, w: 3, h: 4 }
-    ),
+    singleQueryPanel("runtime-db-connections", "数据库连接峰值", "stat", dbConnectionsSql, {
+      x: 6,
+      y: 0,
+      w: 3,
+      h: 4,
+    }),
     singleQueryPanel("runtime-kafka-lag", "Kafka 堆积峰值", "stat", kafkaLagSql, {
       x: 9,
       y: 0,
       w: 3,
-      h: 4
+      h: 4,
     }),
     singleQueryPanel(
       "runtime-cpu-trend",
@@ -837,7 +809,7 @@ const runtimeDependencies: DashboardTemplate = {
       "timeseries",
       containerCpuTrendSql,
       { x: 0, y: 4, w: 6, h: 5 },
-      "%"
+      "%",
     ),
     singleQueryPanel(
       "runtime-memory-trend",
@@ -845,22 +817,21 @@ const runtimeDependencies: DashboardTemplate = {
       "timeseries",
       containerMemoryTrendSql,
       { x: 6, y: 4, w: 6, h: 5 },
-      "%"
+      "%",
     ),
-    singleQueryPanel(
-      "runtime-collector-queue",
-      "Collector 队列",
-      "stat",
-      collectorQueueSql,
-      { x: 0, y: 9, w: 3, h: 4 }
-    ),
+    singleQueryPanel("runtime-collector-queue", "Collector 队列", "stat", collectorQueueSql, {
+      x: 0,
+      y: 9,
+      w: 3,
+      h: 4,
+    }),
     singleQueryPanel(
       "runtime-collector-memory",
       "Collector 内存",
       "stat",
       collectorMemorySql,
       { x: 3, y: 9, w: 3, h: 4 },
-      "MiB"
+      "MiB",
     ),
     singleQueryPanel(
       "runtime-top-containers",
@@ -868,9 +839,9 @@ const runtimeDependencies: DashboardTemplate = {
       "bar",
       topContainersSql,
       { x: 6, y: 9, w: 6, h: 4 },
-      "%"
-    )
-  ]
+      "%",
+    ),
+  ],
 };
 
 const qpsAnalysis: DashboardTemplate = {
@@ -882,36 +853,28 @@ const qpsAnalysis: DashboardTemplate = {
   tags: ["QPS", "接口", "服务"],
   accent: "green",
   panels: [
-    singleQueryPanel(
-      "qps-service",
-      "服务 QPS",
-      "stat",
-      qpsSql,
-      { x: 0, y: 0, w: 3, h: 3 },
-      " QPS"
-    ),
+    singleQueryPanel("qps-service", "服务 QPS", "stat", qpsSql, { x: 0, y: 0, w: 3, h: 3 }, " QPS"),
     singleQueryPanel(
       "qps-interface",
       "接口 QPS",
       "stat",
       qpsSql,
       { x: 3, y: 0, w: 3, h: 3 },
-      " QPS"
+      " QPS",
     ),
-    singleQueryPanel(
-      "qps-request-count",
-      "请求 Span",
-      "stat",
-      serverSpanCountSql,
-      { x: 6, y: 0, w: 3, h: 3 }
-    ),
+    singleQueryPanel("qps-request-count", "请求 Span", "stat", serverSpanCountSql, {
+      x: 6,
+      y: 0,
+      w: 3,
+      h: 3,
+    }),
     singleQueryPanel(
       "qps-latency",
       "平均延迟",
       "stat",
       serverAverageLatencySql,
       { x: 9, y: 0, w: 3, h: 3 },
-      "ms"
+      "ms",
     ),
     singleQueryPanel(
       "qps-trend",
@@ -919,7 +882,7 @@ const qpsAnalysis: DashboardTemplate = {
       "timeseries",
       qpsTrendSql,
       { x: 0, y: 3, w: 7, h: 5 },
-      " QPS"
+      " QPS",
     ),
     singleQueryPanel(
       "qps-top-services",
@@ -927,7 +890,7 @@ const qpsAnalysis: DashboardTemplate = {
       "bar",
       topServiceQpsSql,
       { x: 7, y: 3, w: 5, h: 5 },
-      " QPS"
+      " QPS",
     ),
     singleQueryPanel(
       "qps-top-interfaces",
@@ -935,7 +898,7 @@ const qpsAnalysis: DashboardTemplate = {
       "bar",
       topInterfaceQpsSql,
       { x: 0, y: 8, w: 6, h: 5 },
-      " QPS"
+      " QPS",
     ),
     singleQueryPanel(
       "qps-slow-interfaces",
@@ -943,9 +906,9 @@ const qpsAnalysis: DashboardTemplate = {
       "bar",
       topInterfaceLatencySql,
       { x: 6, y: 8, w: 6, h: 5 },
-      "ms"
-    )
-  ]
+      "ms",
+    ),
+  ],
 };
 
 const endpointPerformance: DashboardTemplate = {
@@ -963,7 +926,7 @@ const endpointPerformance: DashboardTemplate = {
       "stat",
       qpsSql,
       { x: 0, y: 0, w: 3, h: 3 },
-      " QPS"
+      " QPS",
     ),
     {
       id: "endpoint-success-rate",
@@ -972,11 +935,11 @@ const endpointPerformance: DashboardTemplate = {
       sql: serverErrorSpanCountSql,
       queries: [
         query("endpoint-success-rate", "A", serverErrorSpanCountSql),
-        query("endpoint-success-rate", "B", serverSpanCountSql)
+        query("endpoint-success-rate", "B", serverSpanCountSql),
       ],
       formula: "(1 - A / B) * 100",
       unit: "%",
-      layout: { x: 3, y: 0, w: 3, h: 3 }
+      layout: { x: 3, y: 0, w: 3, h: 3 },
     },
     singleQueryPanel(
       "endpoint-latency",
@@ -984,22 +947,21 @@ const endpointPerformance: DashboardTemplate = {
       "stat",
       serverAverageLatencySql,
       { x: 6, y: 0, w: 3, h: 3 },
-      "ms"
+      "ms",
     ),
-    singleQueryPanel(
-      "endpoint-request-count",
-      "请求 Span",
-      "stat",
-      serverSpanCountSql,
-      { x: 9, y: 0, w: 3, h: 3 }
-    ),
+    singleQueryPanel("endpoint-request-count", "请求 Span", "stat", serverSpanCountSql, {
+      x: 9,
+      y: 0,
+      w: 3,
+      h: 3,
+    }),
     singleQueryPanel(
       "endpoint-qps-trend",
       "QPS 趋势",
       "timeseries",
       qpsTrendSql,
       { x: 0, y: 3, w: 6, h: 5 },
-      " QPS"
+      " QPS",
     ),
     singleQueryPanel(
       "endpoint-top-qps",
@@ -1007,7 +969,7 @@ const endpointPerformance: DashboardTemplate = {
       "bar",
       topInterfaceQpsSql,
       { x: 6, y: 3, w: 6, h: 5 },
-      " QPS"
+      " QPS",
     ),
     singleQueryPanel(
       "endpoint-top-errors",
@@ -1015,7 +977,7 @@ const endpointPerformance: DashboardTemplate = {
       "bar",
       topInterfaceErrorRateSql,
       { x: 0, y: 8, w: 6, h: 5 },
-      "%"
+      "%",
     ),
     singleQueryPanel(
       "endpoint-top-latency",
@@ -1023,16 +985,15 @@ const endpointPerformance: DashboardTemplate = {
       "bar",
       topInterfaceLatencySql,
       { x: 6, y: 8, w: 6, h: 5 },
-      "ms"
+      "ms",
     ),
-    singleQueryPanel(
-      "endpoint-slow-spans",
-      "最慢接口请求",
-      "table",
-      slowestSpansSql,
-      { x: 0, y: 13, w: 12, h: 5 }
-    )
-  ]
+    singleQueryPanel("endpoint-slow-spans", "最慢接口请求", "table", slowestSpansSql, {
+      x: 0,
+      y: 13,
+      w: 12,
+      h: 5,
+    }),
+  ],
 };
 
 const databaseMessaging: DashboardTemplate = {
@@ -1044,56 +1005,49 @@ const databaseMessaging: DashboardTemplate = {
   tags: ["数据库", "Kafka", "连接池"],
   accent: "amber",
   panels: [
-    singleQueryPanel(
-      "deps-db-connections",
-      "数据库连接峰值",
-      "stat",
-      dbConnectionsSql,
-      { x: 0, y: 0, w: 4, h: 3 }
-    ),
-    singleQueryPanel(
-      "deps-kafka-lag",
-      "Kafka 堆积峰值",
-      "stat",
-      kafkaLagSql,
-      { x: 4, y: 0, w: 4, h: 3 }
-    ),
-    singleQueryPanel(
-      "deps-kafka-brokers",
-      "Kafka Broker",
-      "stat",
-      kafkaBrokersSql,
-      { x: 8, y: 0, w: 4, h: 3 }
-    ),
-    singleQueryPanel(
-      "deps-db-trend",
-      "数据库连接趋势",
-      "timeseries",
-      dbConnectionTrendSql,
-      { x: 0, y: 3, w: 6, h: 5 }
-    ),
-    singleQueryPanel(
-      "deps-kafka-trend",
-      "Kafka 堆积趋势",
-      "timeseries",
-      kafkaLagTrendSql,
-      { x: 6, y: 3, w: 6, h: 5 }
-    ),
-    singleQueryPanel(
-      "deps-kafka-topics",
-      "Topic 堆积排行",
-      "bar",
-      topKafkaTopicsSql,
-      { x: 0, y: 8, w: 6, h: 5 }
-    ),
-    singleQueryPanel(
-      "deps-db-pools",
-      "数据库连接池排行",
-      "bar",
-      topDbPoolsSql,
-      { x: 6, y: 8, w: 6, h: 5 }
-    )
-  ]
+    singleQueryPanel("deps-db-connections", "数据库连接峰值", "stat", dbConnectionsSql, {
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 3,
+    }),
+    singleQueryPanel("deps-kafka-lag", "Kafka 堆积峰值", "stat", kafkaLagSql, {
+      x: 4,
+      y: 0,
+      w: 4,
+      h: 3,
+    }),
+    singleQueryPanel("deps-kafka-brokers", "Kafka Broker", "stat", kafkaBrokersSql, {
+      x: 8,
+      y: 0,
+      w: 4,
+      h: 3,
+    }),
+    singleQueryPanel("deps-db-trend", "数据库连接趋势", "timeseries", dbConnectionTrendSql, {
+      x: 0,
+      y: 3,
+      w: 6,
+      h: 5,
+    }),
+    singleQueryPanel("deps-kafka-trend", "Kafka 堆积趋势", "timeseries", kafkaLagTrendSql, {
+      x: 6,
+      y: 3,
+      w: 6,
+      h: 5,
+    }),
+    singleQueryPanel("deps-kafka-topics", "Topic 堆积排行", "bar", topKafkaTopicsSql, {
+      x: 0,
+      y: 8,
+      w: 6,
+      h: 5,
+    }),
+    singleQueryPanel("deps-db-pools", "数据库连接池排行", "bar", topDbPoolsSql, {
+      x: 6,
+      y: 8,
+      w: 6,
+      h: 5,
+    }),
+  ],
 };
 
 const collectorHealth: DashboardTemplate = {
@@ -1111,7 +1065,7 @@ const collectorHealth: DashboardTemplate = {
       "stat",
       controlPlaneRequestRateSql,
       { x: 0, y: 0, w: 3, h: 3 },
-      "req/min"
+      "req/min",
     ),
     singleQueryPanel(
       "control-plane-error-rate",
@@ -1119,14 +1073,14 @@ const collectorHealth: DashboardTemplate = {
       "stat",
       controlPlaneErrorRateSql,
       { x: 3, y: 0, w: 3, h: 3 },
-      "%"
+      "%",
     ),
     singleQueryPanel(
       "control-plane-active-requests",
       "控制面活跃请求",
       "stat",
       controlPlaneActiveRequestsSql,
-      { x: 6, y: 0, w: 3, h: 3 }
+      { x: 6, y: 0, w: 3, h: 3 },
     ),
     singleQueryPanel(
       "control-plane-heap",
@@ -1134,43 +1088,41 @@ const collectorHealth: DashboardTemplate = {
       "stat",
       controlPlaneHeapSql,
       { x: 9, y: 0, w: 3, h: 3 },
-      "MiB"
+      "MiB",
     ),
     singleQueryPanel(
       "control-plane-error-logs",
       "控制面错误日志",
       "timeseries",
       controlPlaneErrorLogTrendSql,
-      { x: 0, y: 3, w: 6, h: 5 }
+      { x: 0, y: 3, w: 6, h: 5 },
     ),
     singleQueryPanel(
       "control-plane-recent-logs",
       "最近控制面日志",
       "table",
       controlPlaneRecentLogsSql,
-      { x: 6, y: 3, w: 6, h: 5 }
+      { x: 6, y: 3, w: 6, h: 5 },
     ),
-    singleQueryPanel(
-      "collector-queue",
-      "队列大小",
-      "stat",
-      collectorQueueSql,
-      { x: 0, y: 8, w: 3, h: 3 }
-    ),
-    singleQueryPanel(
-      "collector-capacity",
-      "队列容量",
-      "stat",
-      collectorQueueCapacitySql,
-      { x: 3, y: 8, w: 3, h: 3 }
-    ),
+    singleQueryPanel("collector-queue", "队列大小", "stat", collectorQueueSql, {
+      x: 0,
+      y: 8,
+      w: 3,
+      h: 3,
+    }),
+    singleQueryPanel("collector-capacity", "队列容量", "stat", collectorQueueCapacitySql, {
+      x: 3,
+      y: 8,
+      w: 3,
+      h: 3,
+    }),
     singleQueryPanel(
       "collector-memory",
       "Collector 内存",
       "stat",
       collectorMemorySql,
       { x: 6, y: 8, w: 3, h: 3 },
-      "MiB"
+      "MiB",
     ),
     singleQueryPanel(
       "collector-uptime",
@@ -1178,24 +1130,23 @@ const collectorHealth: DashboardTemplate = {
       "stat",
       collectorUptimeSql,
       { x: 9, y: 8, w: 3, h: 3 },
-      "h"
+      "h",
     ),
-    singleQueryPanel(
-      "collector-queue-trend",
-      "队列趋势",
-      "timeseries",
-      collectorQueueTrendSql,
-      { x: 0, y: 11, w: 6, h: 5 }
-    ),
+    singleQueryPanel("collector-queue-trend", "队列趋势", "timeseries", collectorQueueTrendSql, {
+      x: 0,
+      y: 11,
+      w: 6,
+      h: 5,
+    }),
     singleQueryPanel(
       "collector-memory-trend",
       "内存趋势",
       "timeseries",
       collectorMemoryTrendSql,
       { x: 6, y: 11, w: 6, h: 5 },
-      "MiB"
-    )
-  ]
+      "MiB",
+    ),
+  ],
 };
 
 export const dashboardTemplates: DashboardTemplate[] = [
@@ -1207,7 +1158,7 @@ export const dashboardTemplates: DashboardTemplate[] = [
     category: "自定义",
     tags: ["空白", "自定义"],
     accent: "neutral",
-    panels: []
+    panels: [],
   },
   tenantOverview,
   serviceRed,
@@ -1217,7 +1168,7 @@ export const dashboardTemplates: DashboardTemplate[] = [
   qpsAnalysis,
   endpointPerformance,
   databaseMessaging,
-  collectorHealth
+  collectorHealth,
 ];
 
 export const dashboardPanelPresets: DashboardPanelPreset[] = [
@@ -1231,7 +1182,7 @@ export const dashboardPanelPresets: DashboardPanelPreset[] = [
     formula: "",
     unit: " QPS",
     width: 3,
-    height: 3
+    height: 3,
   },
   {
     id: "qps-trend",
@@ -1243,7 +1194,7 @@ export const dashboardPanelPresets: DashboardPanelPreset[] = [
     formula: "",
     unit: " QPS",
     width: 6,
-    height: 5
+    height: 5,
   },
   {
     id: "top-interface-qps",
@@ -1255,7 +1206,7 @@ export const dashboardPanelPresets: DashboardPanelPreset[] = [
     formula: "",
     unit: " QPS",
     width: 6,
-    height: 5
+    height: 5,
   },
   {
     id: "log-trend",
@@ -1266,7 +1217,7 @@ export const dashboardPanelPresets: DashboardPanelPreset[] = [
     queries: [query("preset-log-trend", "A", logTrendSql)],
     formula: "",
     width: 6,
-    height: 5
+    height: 5,
   },
   {
     id: "log-total",
@@ -1277,7 +1228,7 @@ export const dashboardPanelPresets: DashboardPanelPreset[] = [
     queries: [query("preset-log-total", "A", logCountSql)],
     formula: "",
     width: 3,
-    height: 3
+    height: 3,
   },
   {
     id: "error-rate",
@@ -1287,12 +1238,12 @@ export const dashboardPanelPresets: DashboardPanelPreset[] = [
     type: "stat",
     queries: [
       query("preset-error-rate", "A", errorTraceCountSql),
-      query("preset-error-rate", "B", rootTraceCountSql)
+      query("preset-error-rate", "B", rootTraceCountSql),
     ],
     formula: "A / B * 100",
     unit: "%",
     width: 3,
-    height: 3
+    height: 3,
   },
   {
     id: "top-services",
@@ -1303,7 +1254,7 @@ export const dashboardPanelPresets: DashboardPanelPreset[] = [
     queries: [query("preset-top-services", "A", topLogServicesSql)],
     formula: "",
     width: 6,
-    height: 5
+    height: 5,
   },
   {
     id: "recent-errors",
@@ -1314,7 +1265,7 @@ export const dashboardPanelPresets: DashboardPanelPreset[] = [
     queries: [query("preset-recent-errors", "A", recentErrorsSql)],
     formula: "",
     width: 6,
-    height: 5
+    height: 5,
   },
   {
     id: "latency-trend",
@@ -1326,19 +1277,18 @@ export const dashboardPanelPresets: DashboardPanelPreset[] = [
     formula: "",
     unit: "ms",
     width: 6,
-    height: 5
-  }
+    height: 5,
+  },
 ];
 
 export function getDashboardTemplate(id: DashboardTemplateId) {
-  return dashboardTemplates.find((template) => template.id === id) ??
-    dashboardTemplates[0];
+  return dashboardTemplates.find((template) => template.id === id) ?? dashboardTemplates[0];
 }
 
 export function buildDashboardTemplateDefinition(
   id: DashboardTemplateId,
   name: string,
-  folder: string
+  folder: string,
 ) {
   const template = getDashboardTemplate(id);
   const resourceName =
@@ -1347,9 +1297,7 @@ export function buildDashboardTemplateDefinition(
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "") ||
-    (template.id === "blank"
-      ? "observatory-dashboard"
-      : `observatory-${template.id}`);
+    (template.id === "blank" ? "observatory-dashboard" : `observatory-${template.id}`);
   return {
     apiVersion: "perses.dev/v1alpha1",
     kind: "Dashboard",
@@ -1358,20 +1306,20 @@ export function buildDashboardTemplateDefinition(
       labels: {
         "observatory.dashboard.editor": "true",
         "observatory.template": template.id,
-        ...(folder.trim() ? { "observatory.folder": folder.trim() } : {})
-      }
+        ...(folder.trim() ? { "observatory.folder": folder.trim() } : {}),
+      },
     },
     spec: {
       duration: "1h",
       variables: [
         { name: "service", value: "" },
-        { name: "route", value: "" }
+        { name: "route", value: "" },
       ],
       panels: template.panels.map((panel) => ({
         ...panel,
         queries: panel.queries.map((item) => ({ ...item })),
-        layout: { ...panel.layout }
-      }))
-    }
+        layout: { ...panel.layout },
+      })),
+    },
   };
 }

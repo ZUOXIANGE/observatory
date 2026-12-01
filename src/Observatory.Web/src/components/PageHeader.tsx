@@ -5,7 +5,7 @@ export function PageHeader({
   eyebrow,
   title,
   description,
-  actions
+  actions,
 }: {
   eyebrow?: string;
   title: string;
@@ -40,8 +40,11 @@ export function PageHeader({
           </Typography>
         )}
       </Box>
-      {actions && <Stack direction="row" spacing={1}>{actions}</Stack>}
+      {actions && (
+        <Stack direction="row" spacing={1}>
+          {actions}
+        </Stack>
+      )}
     </Stack>
   );
 }
-

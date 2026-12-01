@@ -74,14 +74,7 @@ export type LogAttributeValue = {
   count: number;
 };
 
-export type LogAttributeOperator =
-  | "eq"
-  | "ne"
-  | "contains"
-  | "gt"
-  | "gte"
-  | "lt"
-  | "lte";
+export type LogAttributeOperator = "eq" | "ne" | "contains" | "gt" | "gte" | "lt" | "lte";
 
 export type LogAttributeFacet = {
   key: string;
@@ -152,4 +145,3 @@ export type TraceResponse = {
   truncated: boolean;
   warnings: string[];
 };
-

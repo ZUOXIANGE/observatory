@@ -22,16 +22,9 @@ import {
   TableRow,
   Tabs,
   TextField,
-  Typography
+  Typography,
 } from "@mui/material";
-import {
-  CheckCircle2,
-  CircleAlert,
-  MessageSquare,
-  Plus,
-  RefreshCw,
-  RotateCcw
-} from "lucide-react";
+import { CheckCircle2, CircleAlert, MessageSquare, Plus, RefreshCw, RotateCcw } from "lucide-react";
 import { toQueryString } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { PageHeader } from "../components/PageHeader";
@@ -111,8 +104,8 @@ export function IncidentsPage() {
           tenantId: activeTenant.id,
           status,
           severity,
-          priority
-        })}`
+          priority,
+        })}`,
       );
       if (version === loadVersion.current) {
         setIncidents(rows);
@@ -221,11 +214,7 @@ export function IncidentsPage() {
             />
           )}
           {priority && (
-            <Chip
-              size="small"
-              label={`优先级 ${priority}`}
-              onDelete={() => setPriority("")}
-            />
+            <Chip size="small" label={`优先级 ${priority}`} onDelete={() => setPriority("")} />
           )}
           <Box sx={{ flex: 1 }} />
           <Button
@@ -302,9 +291,7 @@ export function IncidentsPage() {
                       />
                     </TableCell>
                     <TableCell>
-                      {incident.assigneeUserId
-                        ? incident.assigneeUserId.slice(0, 8)
-                        : "未指派"}
+                      {incident.assigneeUserId ? incident.assigneeUserId.slice(0, 8) : "未指派"}
                       {` · ${incident.watcherCount} 关注`}
                     </TableCell>
                     <TableCell>
@@ -347,7 +334,7 @@ export function IncidentsPage() {
 function IncidentDetailDialog({
   incidentId,
   onClose,
-  onChanged
+  onChanged,
 }: {
   incidentId: string;
   onClose: () => void;
@@ -376,12 +363,8 @@ function IncidentDetailDialog({
     setError("");
     try {
       const [nextIncident, nextMembers] = await Promise.all([
-        request<IncidentDetail>(
-          `/api/v1/incidents/${incidentId}?tenantId=${activeTenant.id}`
-        ),
-        request<IncidentMember[]>(
-          `/api/v1/incidents/members?tenantId=${activeTenant.id}`
-        )
+        request<IncidentDetail>(`/api/v1/incidents/${incidentId}?tenantId=${activeTenant.id}`),
+        request<IncidentMember[]>(`/api/v1/incidents/members?tenantId=${activeTenant.id}`),
       ]);
       setIncident(nextIncident);
       setMembers(nextMembers);
@@ -414,21 +397,18 @@ function IncidentDetailDialog({
     setSaving(true);
     setError("");
     try {
-      const updated = await request<IncidentDetail>(
-        `/api/v1/incidents/${incident.id}/status`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            tenantId: activeTenant.id,
-            status: nextStatus,
-            message,
-            closedReason:
-              nextStatus === "resolved"
-                ? window.prompt("关闭原因", closedReason || "问题已恢复") ?? message
-                : undefined
-          })
-        }
-      );
+      const updated = await request<IncidentDetail>(`/api/v1/incidents/${incident.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          tenantId: activeTenant.id,
+          status: nextStatus,
+          message,
+          closedReason:
+            nextStatus === "resolved"
+              ? (window.prompt("关闭原因", closedReason || "问题已恢复") ?? message)
+              : undefined,
+        }),
+      });
       setIncident(updated);
       onChanged();
     } catch (exception) {
@@ -455,9 +435,9 @@ function IncidentDetailDialog({
             priority,
             watcherUserIds: watcherIds,
             postmortem,
-            closedReason
-          })
-        }
+            closedReason,
+          }),
+        },
       );
       setIncident(updated);
       onChanged();
@@ -474,17 +454,14 @@ function IncidentDetailDialog({
     }
     setSaving(true);
     try {
-      await request<IncidentDetail>(
-        `/api/v1/incidents/${incident.id}/merge`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            tenantId: activeTenant.id,
-            targetIncidentId: mergeTargetId,
-            message: "重复事件合并"
-          })
-        }
-      );
+      await request<IncidentDetail>(`/api/v1/incidents/${incident.id}/merge`, {
+        method: "POST",
+        body: JSON.stringify({
+          tenantId: activeTenant.id,
+          targetIncidentId: mergeTargetId,
+          message: "重复事件合并",
+        }),
+      });
       onChanged();
       onClose();
     } catch (exception) {
@@ -501,16 +478,13 @@ function IncidentDetailDialog({
     setSaving(true);
     setError("");
     try {
-      const updated = await request<IncidentDetail>(
-        `/api/v1/incidents/${incident.id}/comments`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            tenantId: activeTenant.id,
-            message: comment
-          })
-        }
-      );
+      const updated = await request<IncidentDetail>(`/api/v1/incidents/${incident.id}/comments`, {
+        method: "POST",
+        body: JSON.stringify({
+          tenantId: activeTenant.id,
+          message: comment,
+        }),
+      });
       setIncident(updated);
       setComment("");
       onChanged();
@@ -584,7 +558,11 @@ function IncidentDetailDialog({
         </Stack>
       </DialogTitle>
       <DialogContent dividers>
-        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+        )}
         {loading && !incident && <LoadingState label="正在加载事件时间线" />}
         {incident && (
           <Stack spacing={2}>
@@ -608,8 +586,7 @@ function IncidentDetailDialog({
                 value={
                   members.find((member) => member.userId === incident.assigneeUserId)
                     ?.displayName ??
-                  members.find((member) => member.userId === incident.assigneeUserId)
-                    ?.userName ??
+                  members.find((member) => member.userId === incident.assigneeUserId)?.userName ??
                   "未指派"
                 }
               />
@@ -631,7 +608,7 @@ function IncidentDetailDialog({
                           height: 9,
                           mt: 0.8,
                           borderRadius: "50%",
-                          bgcolor: event.eventType === "comment" ? "#46748b" : "#2f7565"
+                          bgcolor: event.eventType === "comment" ? "#46748b" : "#2f7565",
                         }}
                       />
                       {index < incident.events.length - 1 && (
@@ -663,7 +640,7 @@ function IncidentDetailDialog({
                   bgcolor: "#f3f0e8",
                   borderRadius: 1,
                   fontSize: 12.5,
-                  overflow: "auto"
+                  overflow: "auto",
                 }}
               >
                 {JSON.stringify(JSON.parse(incident.labelsJson || "{}"), null, 2)}
@@ -704,7 +681,7 @@ function IncidentDetailDialog({
                     setWatcherIds(
                       typeof event.target.value === "string"
                         ? event.target.value.split(",")
-                        : event.target.value
+                        : event.target.value,
                     )
                   }
                   displayEmpty
@@ -792,7 +769,7 @@ function IncidentDetailDialog({
 function CreateIncidentDialog({
   open,
   onClose,
-  onCreated
+  onCreated,
 }: {
   open: boolean;
   onClose: () => void;
@@ -821,8 +798,8 @@ function CreateIncidentDialog({
           description,
           severity,
           priority,
-          labelsJson: "{}"
-        })
+          labelsJson: "{}",
+        }),
       });
       setTitle("");
       setDescription("");
@@ -927,9 +904,7 @@ function severityColor(value: string): "error" | "warning" | "default" {
 }
 
 function incidentStatusLabel(value: string) {
-  return value === "acknowledged"
-    ? "Acknowledged"
-    : value.charAt(0).toUpperCase() + value.slice(1);
+  return value === "acknowledged" ? "Acknowledged" : value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function incidentSeverityLabel(value: string) {

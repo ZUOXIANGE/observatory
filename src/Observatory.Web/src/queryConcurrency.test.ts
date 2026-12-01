@@ -39,9 +39,7 @@ describe("createConcurrencyLimiter", () => {
   it("releases a slot when a task fails", async () => {
     const run = createConcurrencyLimiter(1);
 
-    await expect(run(async () => Promise.reject(new Error("failed")))).rejects.toThrow(
-      "failed"
-    );
+    await expect(run(async () => Promise.reject(new Error("failed")))).rejects.toThrow("failed");
     await expect(run(async () => "next")).resolves.toBe("next");
   });
 });

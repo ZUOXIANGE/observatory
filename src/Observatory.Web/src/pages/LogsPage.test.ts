@@ -3,7 +3,7 @@ import {
   buildAggregatedHistogram,
   buildHistogram,
   formatLogDetailValue,
-  histogramIntervalMinutes
+  histogramIntervalMinutes,
 } from "./LogsPage";
 import type { TelemetryRow } from "../types";
 
@@ -13,12 +13,12 @@ describe("buildHistogram", () => {
     const rows = [
       {
         ts: String(BigInt(now - 10 * 60_000) * 1_000_000n),
-        severity: "info"
+        severity: "info",
       },
       {
         ts: String(BigInt(now - 2 * 60_000) * 1_000_000n),
-        severity: "error"
-      }
+        severity: "error",
+      },
     ] as TelemetryRow[];
 
     const histogram = buildHistogram(rows, 1, now);
@@ -37,18 +37,18 @@ describe("buildHistogram", () => {
           bucket: String((from + 5 * 60_000) * 1_000_000),
           total: "1200",
           errors: "3",
-          warnings: "8"
+          warnings: "8",
         },
         {
           bucket: String((from + 35 * 60_000) * 1_000_000),
           total: "800",
           errors: "0",
-          warnings: "2"
-        }
+          warnings: "2",
+        },
       ],
       1,
       from,
-      to
+      to,
     );
 
     expect(histogram.buckets.reduce((sum, bucket) => sum + bucket.count, 0)).toBe(2000);
@@ -60,7 +60,7 @@ describe("buildHistogram", () => {
 describe("formatLogDetailValue", () => {
   it("pretty-prints serialized log attributes", () => {
     expect(formatLogDetailValue('{"http.status_code":200}')).toBe(
-      '{\n  "http.status_code": 200\n}'
+      '{\n  "http.status_code": 200\n}',
     );
   });
 

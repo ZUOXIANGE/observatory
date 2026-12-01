@@ -20,7 +20,7 @@ import {
   TableRow,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from "@mui/material";
 import {
   CheckCircle2,
@@ -31,7 +31,7 @@ import {
   RefreshCw,
   Search,
   Settings2,
-  XCircle
+  XCircle,
 } from "lucide-react";
 import { useAuth } from "../auth/AuthProvider";
 import { PageHeader } from "../components/PageHeader";
@@ -96,76 +96,78 @@ export function StreamsPage() {
   const [configOpen, setConfigOpen] = useState(false);
   const [configLoading, setConfigLoading] = useState(false);
   const [configSaving, setConfigSaving] = useState(false);
-  const [configPreview, setConfigPreview] =
-    useState<CollectorConfigPreview | null>(null);
-  const [configVersions, setConfigVersions] =
-    useState<CollectorConfigVersion[]>([]);
+  const [configPreview, setConfigPreview] = useState<CollectorConfigPreview | null>(null);
+  const [configVersions, setConfigVersions] = useState<CollectorConfigVersion[]>([]);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState({
     displayName: "",
     description: "",
     signal: "logs" as Stream["signal"],
-    retentionDays: "30"
+    retentionDays: "30",
   });
 
-  const selectStream = useCallback(async (stream: Stream) => {
-    if (!activeTenant || !/^[a-z0-9_]+$/i.test(stream.name)) {
-      return;
-    }
-    setSelected(stream);
-    setPreview(null);
-    try {
-      const timeField = stream.fields.find((field) =>
-        /^(timestamp|time|ts|greptime_timestamp)$/i.test(field.name)
-      );
-      if (!timeField) {
-        setError("该数据流没有可识别的时间字段，无法执行受控预览。");
+  const selectStream = useCallback(
+    async (stream: Stream) => {
+      if (!activeTenant || !/^[a-z0-9_]+$/i.test(stream.name)) {
         return;
       }
-      const safeTimeField = timeField.name.replace(/[^a-z0-9_]/gi, "");
-      const rows = await request<TelemetryQueryResult>("/api/v1/query/sql", {
-        method: "POST",
-        body: JSON.stringify({
-          tenantId: activeTenant.id,
-          sql: `SELECT * FROM ${stream.name}
+      setSelected(stream);
+      setPreview(null);
+      try {
+        const timeField = stream.fields.find((field) =>
+          /^(timestamp|time|ts|greptime_timestamp)$/i.test(field.name),
+        );
+        if (!timeField) {
+          setError("该数据流没有可识别的时间字段，无法执行受控预览。");
+          return;
+        }
+        const safeTimeField = timeField.name.replace(/[^a-z0-9_]/gi, "");
+        const rows = await request<TelemetryQueryResult>("/api/v1/query/sql", {
+          method: "POST",
+          body: JSON.stringify({
+            tenantId: activeTenant.id,
+            sql: `SELECT * FROM ${stream.name}
 WHERE ${safeTimeField} >= now() - INTERVAL '1 hour'
 LIMIT 25`,
-          limit: 25
-        })
-      });
-      setPreview(rows);
-    } catch (exception) {
-      setError(exception instanceof Error ? exception.message : "数据流详情加载失败。");
-    }
-  }, [activeTenant, request]);
+            limit: 25,
+          }),
+        });
+        setPreview(rows);
+      } catch (exception) {
+        setError(exception instanceof Error ? exception.message : "数据流详情加载失败。");
+      }
+    },
+    [activeTenant, request],
+  );
 
-  const loadStreams = useCallback(async (preferredName?: string) => {
-    if (!activeTenant) {
-      return;
-    }
-    setLoading(true);
-    setError("");
-    try {
-      const next = await request<Stream[]>(
-        `/api/v1/streams?tenantId=${encodeURIComponent(activeTenant.id)}`
-      );
-      setStreams(next);
-      if (!next.length) {
-        setSelected(null);
-        setPreview(null);
+  const loadStreams = useCallback(
+    async (preferredName?: string) => {
+      if (!activeTenant) {
         return;
       }
+      setLoading(true);
+      setError("");
+      try {
+        const next = await request<Stream[]>(
+          `/api/v1/streams?tenantId=${encodeURIComponent(activeTenant.id)}`,
+        );
+        setStreams(next);
+        if (!next.length) {
+          setSelected(null);
+          setPreview(null);
+          return;
+        }
 
-      const target =
-        next.find((stream) => stream.name === preferredName) ??
-        next[0];
-      await selectStream(target);
-    } catch (exception) {
-      setError(exception instanceof Error ? exception.message : "数据流加载失败。");
-    } finally {
-      setLoading(false);
-    }
-  }, [activeTenant, request, selectStream]);
+        const target = next.find((stream) => stream.name === preferredName) ?? next[0];
+        await selectStream(target);
+      } catch (exception) {
+        setError(exception instanceof Error ? exception.message : "数据流加载失败。");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [activeTenant, request, selectStream],
+  );
 
   useEffect(() => {
     void loadStreams();
@@ -176,9 +178,9 @@ LIMIT 25`,
       streams.filter((stream) =>
         `${stream.name} ${stream.displayName} ${stream.description ?? ""}`
           .toLowerCase()
-          .includes(filter.trim().toLowerCase())
+          .includes(filter.trim().toLowerCase()),
       ),
-    [filter, streams]
+    [filter, streams],
   );
 
   const endpointBase =
@@ -194,7 +196,7 @@ LIMIT 25`,
       displayName: selected.displayName,
       description: selected.description ?? "",
       signal: selected.signal,
-      retentionDays: String(selected.retentionDays ?? 30)
+      retentionDays: String(selected.retentionDays ?? 30),
     });
     setEditing(true);
   };
@@ -226,12 +228,12 @@ LIMIT 25`,
             displayName: draft.displayName.trim(),
             description: draft.description.trim() || null,
             signal: draft.signal,
-            retentionDays
-          })
-        }
+            retentionDays,
+          }),
+        },
       );
       setStreams((current) =>
-        current.map((stream) => (stream.name === updated.name ? updated : stream))
+        current.map((stream) => (stream.name === updated.name ? updated : stream)),
       );
       setSelected(updated);
       setEditing(false);
@@ -248,16 +250,12 @@ LIMIT 25`,
     try {
       const [preview, versions] = await Promise.all([
         request<CollectorConfigPreview>("/api/v1/ingestion/config-preview"),
-        request<CollectorConfigVersion[]>(
-          "/api/v1/ingestion/config-versions?limit=50"
-        )
+        request<CollectorConfigVersion[]>("/api/v1/ingestion/config-versions?limit=50"),
       ]);
       setConfigPreview(preview);
       setConfigVersions(versions);
     } catch (exception) {
-      setError(
-        exception instanceof Error ? exception.message : "Collector 配置加载失败。"
-      );
+      setError(exception instanceof Error ? exception.message : "Collector 配置加载失败。");
     } finally {
       setConfigLoading(false);
     }
@@ -268,13 +266,11 @@ LIMIT 25`,
     setError("");
     try {
       await request<CollectorConfigVersion>("/api/v1/ingestion/config-versions", {
-        method: "POST"
+        method: "POST",
       });
       await loadCollectorConfig();
     } catch (exception) {
-      setError(
-        exception instanceof Error ? exception.message : "Collector 配置发布失败。"
-      );
+      setError(exception instanceof Error ? exception.message : "Collector 配置发布失败。");
     } finally {
       setConfigSaving(false);
     }
@@ -286,13 +282,11 @@ LIMIT 25`,
     try {
       await request<CollectorConfigVersion>(
         `/api/v1/ingestion/config-versions/${version.id}/activate`,
-        { method: "POST" }
+        { method: "POST" },
       );
       await loadCollectorConfig();
     } catch (exception) {
-      setError(
-        exception instanceof Error ? exception.message : "Collector 配置激活失败。"
-      );
+      setError(exception instanceof Error ? exception.message : "Collector 配置激活失败。");
     } finally {
       setConfigSaving(false);
     }
@@ -327,14 +321,10 @@ LIMIT 25`,
                   return;
                 }
                 setChecking(true);
-                void request<IngestCheckResponse>(
-                  `/api/v1/tenants/${activeTenant.id}/ingest-check`
-                )
+                void request<IngestCheckResponse>(`/api/v1/tenants/${activeTenant.id}/ingest-check`)
                   .then(setCheck)
                   .catch((exception: unknown) =>
-                    setError(
-                      exception instanceof Error ? exception.message : "接入自检失败。"
-                    )
+                    setError(exception instanceof Error ? exception.message : "接入自检失败。"),
                   )
                   .finally(() => setChecking(false));
               }}
@@ -353,12 +343,7 @@ LIMIT 25`,
         }
       />
 
-      {error && (
-        <ErrorState
-          message={error}
-          onRetry={() => void loadStreams(selected?.name)}
-        />
-      )}
+      {error && <ErrorState message={error} onRetry={() => void loadStreams(selected?.name)} />}
 
       <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }}>
         <Stack direction={{ xs: "column", md: "row" }} spacing={1.25}>
@@ -377,18 +362,23 @@ LIMIT 25`,
                       size="small"
                       aria-label="复制租户标识"
                       onClick={() =>
-                        activeTenant &&
-                        void navigator.clipboard?.writeText(activeTenant.id)
+                        activeTenant && void navigator.clipboard?.writeText(activeTenant.id)
                       }
                     >
                       <Copy size={15} />
                     </IconButton>
                   </Tooltip>
                 </InputAdornment>
-              )
+              ),
             }}
           />
-          <TextField label="OTLP HTTP" value={endpointBase} size="small" fullWidth InputProps={{ readOnly: true }} />
+          <TextField
+            label="OTLP HTTP"
+            value={endpointBase}
+            size="small"
+            fullWidth
+            InputProps={{ readOnly: true }}
+          />
           <TextField
             label="本地 OTLP gRPC"
             value={endpointBase.replace(":4318", ":4317")}
@@ -404,7 +394,7 @@ LIMIT 25`,
           display: "grid",
           gridTemplateColumns: { xs: "1fr", lg: "320px minmax(0, 1fr)" },
           gap: 2,
-          alignItems: "start"
+          alignItems: "start",
         }}
       >
         <Paper variant="outlined" sx={{ overflow: "hidden", position: { lg: "sticky" }, top: 76 }}>
@@ -420,7 +410,7 @@ LIMIT 25`,
                   <InputAdornment position="start">
                     <Search size={15} />
                   </InputAdornment>
-                )
+                ),
               }}
             />
           </Box>
@@ -439,17 +429,12 @@ LIMIT 25`,
                   px: 1.25,
                   py: 1,
                   cursor: "pointer",
-                  "&:hover": { bgcolor: "#f2eee5" }
+                  "&:hover": { bgcolor: "#f2eee5" },
                 }}
               >
                 <Stack direction="row" spacing={1} alignItems="center">
                   <Database size={15} color="#2f7565" />
-                  <Typography
-                    variant="body2"
-                    fontWeight={650}
-                    noWrap
-                    sx={{ flex: 1 }}
-                  >
+                  <Typography variant="body2" fontWeight={650} noWrap sx={{ flex: 1 }}>
                     {stream.displayName}
                   </Typography>
                   <SignalChip signal={stream.signal} />
@@ -462,7 +447,7 @@ LIMIT 25`,
                   sx={{
                     mt: 0.25,
                     pl: 3,
-                    fontFamily: '"Cascadia Code", Consolas, monospace'
+                    fontFamily: '"Cascadia Code", Consolas, monospace',
                   }}
                 >
                   {stream.name}
@@ -498,7 +483,7 @@ LIMIT 25`,
                   display="block"
                   sx={{
                     mt: 0.35,
-                    fontFamily: '"Cascadia Code", Consolas, monospace'
+                    fontFamily: '"Cascadia Code", Consolas, monospace',
                   }}
                 >
                   {selected?.name ?? "—"}
@@ -530,32 +515,23 @@ LIMIT 25`,
                   display: "grid",
                   gridTemplateColumns: {
                     xs: "repeat(2, minmax(0, 1fr))",
-                    md: "repeat(4, minmax(0, 1fr))"
+                    md: "repeat(4, minmax(0, 1fr))",
                   },
-                  gap: 1.25
+                  gap: 1.25,
                 }}
               >
                 <StreamStat label="字段" value={String(selected.fieldCount)} />
                 <StreamStat
                   label="保留"
-                  value={
-                    selected.retentionDays
-                      ? `${selected.retentionDays} 天`
-                      : "未设置"
-                  }
+                  value={selected.retentionDays ? `${selected.retentionDays} 天` : "未设置"}
                 />
                 <StreamStat
                   label="行数"
                   value={
-                    selected.rowCount === null
-                      ? "—"
-                      : selected.rowCount.toLocaleString("zh-CN")
+                    selected.rowCount === null ? "—" : selected.rowCount.toLocaleString("zh-CN")
                   }
                 />
-                <StreamStat
-                  label="数据量"
-                  value={formatBytes(selected.dataBytes)}
-                />
+                <StreamStat label="数据量" value={formatBytes(selected.dataBytes)} />
               </Box>
             )}
           </Paper>
@@ -594,7 +570,7 @@ LIMIT 25`,
                         <TableCell
                           sx={{
                             fontFamily: '"Cascadia Code", Consolas, monospace',
-                            fontSize: 12.5
+                            fontSize: 12.5,
                           }}
                         >
                           {field.name}
@@ -682,7 +658,7 @@ LIMIT 25`,
               onChange={(event) =>
                 setDraft((current) => ({
                   ...current,
-                  signal: event.target.value as Stream["signal"]
+                  signal: event.target.value as Stream["signal"],
                 }))
               }
               size="small"
@@ -698,7 +674,7 @@ LIMIT 25`,
               onChange={(event) =>
                 setDraft((current) => ({
                   ...current,
-                  retentionDays: event.target.value
+                  retentionDays: event.target.value,
                 }))
               }
               type="number"
@@ -771,8 +747,7 @@ LIMIT 25`,
                 size="small"
                 color="success"
                 label={`ACTIVE v${
-                  configVersions.find((version) => version.status === "active")
-                    ?.version ?? "—"
+                  configVersions.find((version) => version.status === "active")?.version ?? "—"
                 }`}
               />
               <Typography
@@ -801,8 +776,8 @@ LIMIT 25`,
               inputProps={{
                 style: {
                   fontFamily: '"Cascadia Code", Consolas, monospace',
-                  fontSize: 12
-                }
+                  fontSize: 12,
+                },
               }}
             />
 
@@ -810,7 +785,7 @@ LIMIT 25`,
               sx={{
                 maxHeight: 280,
                 border: "1px solid",
-                borderColor: "divider"
+                borderColor: "divider",
               }}
             >
               <Table stickyHeader size="small">
@@ -841,7 +816,7 @@ LIMIT 25`,
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
                           fontFamily: "monospace",
-                          fontSize: 12
+                          fontSize: 12,
                         }}
                       >
                         {version.checksum}
@@ -874,9 +849,7 @@ LIMIT 25`,
 }
 
 function StreamPreview({ result }: { result: TelemetryQueryResult }) {
-  const columns = result.columns.length
-    ? result.columns
-    : Object.keys(result.rows[0] ?? {});
+  const columns = result.columns.length ? result.columns : Object.keys(result.rows[0] ?? {});
   return (
     <TableContainer sx={{ maxHeight: 450 }}>
       <Table stickyHeader size="small" sx={{ minWidth: Math.max(760, columns.length * 150) }}>
@@ -898,7 +871,7 @@ function StreamPreview({ result }: { result: TelemetryQueryResult }) {
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
-                    fontSize: 12.5
+                    fontSize: 12.5,
                   }}
                 >
                   {formatValue(row[column])}

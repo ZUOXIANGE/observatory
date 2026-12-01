@@ -11,20 +11,20 @@ const authState = vi.hoisted(() => ({
       displayName: "Admin",
       isPlatformAdmin: true,
       createdAt: "2026-12-01T00:00:00Z",
-      tenantIds: ["tenant-a", "tenant-b"]
+      tenantIds: ["tenant-a", "tenant-b"],
     },
     tenants: [
       { id: "tenant-a", name: "Tenant A" },
-      { id: "tenant-b", name: "Tenant B" }
+      { id: "tenant-b", name: "Tenant B" },
     ],
     activeTenantId: "tenant-a",
     setActiveTenantId: vi.fn(),
-    logout: vi.fn()
-  }
+    logout: vi.fn(),
+  },
 }));
 
 vi.mock("../auth/AuthProvider", () => ({
-  useAuth: () => authState.value
+  useAuth: () => authState.value,
 }));
 
 describe("AppShell tenant switching", () => {
@@ -34,9 +34,7 @@ describe("AppShell tenant switching", () => {
   });
 
   it("returns dashboard detail routes to the dashboard list", () => {
-    expect(getTenantSwitchRedirect("/dashboards/dashboard-a")).toBe(
-      "/dashboards"
-    );
+    expect(getTenantSwitchRedirect("/dashboards/dashboard-a")).toBe("/dashboards");
     expect(getTenantSwitchRedirect("/dashboards")).toBeNull();
   });
 
@@ -46,18 +44,13 @@ describe("AppShell tenant switching", () => {
         <Routes>
           <Route element={<AppShell />}>
             <Route path="/dashboards" element={<div>Dashboard list</div>} />
-            <Route
-              path="/dashboards/:dashboardId"
-              element={<div>Dashboard detail</div>}
-            />
+            <Route path="/dashboards/:dashboardId" element={<div>Dashboard detail</div>} />
           </Route>
         </Routes>
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
-    fireEvent.mouseDown(
-      screen.getByRole("combobox", { name: "选择租户" })
-    );
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "选择租户" }));
     fireEvent.click(screen.getByRole("option", { name: "Tenant B" }));
 
     expect(authState.value.setActiveTenantId).toHaveBeenCalledWith("tenant-b");

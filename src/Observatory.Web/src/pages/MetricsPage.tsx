@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   Alert,
   Box,
@@ -28,35 +21,22 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
-  Typography
+  Typography,
 } from "@mui/material";
-import {
-  ChartNoAxesCombined,
-  Play,
-  Plus,
-  RefreshCw,
-  Search,
-  Table2,
-  Trash2
-} from "lucide-react";
+import { ChartNoAxesCombined, Play, Plus, RefreshCw, Search, Table2, Trash2 } from "lucide-react";
 import { toQueryString } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState } from "../components/PageState";
 import { SavedSearchBar } from "../components/SavedSearchBar";
-import {
-  MultiSeriesChart
-} from "../components/MultiSeriesChart";
+import { MultiSeriesChart } from "../components/MultiSeriesChart";
 import { evaluateMetricFormula, type FormulaSeries } from "../metricExpression";
-import {
-  aggregateResultSeries,
-  buildResultSeries
-} from "../telemetrySeries";
+import { aggregateResultSeries, buildResultSeries } from "../telemetrySeries";
 import type {
   MetricCatalogItem,
   MetricMetadata,
   MetricTagValue,
-  TelemetryQueryResult
+  TelemetryQueryResult,
 } from "../types";
 
 type QueryMode = "sql" | "promql";
@@ -85,9 +65,7 @@ export function MetricsPage() {
   const [selectedTagKey, setSelectedTagKey] = useState("");
   const [filter, setFilter] = useState("");
   const [groupFilter, setGroupFilter] = useState("");
-  const [queries, setQueries] = useState<MetricQuery[]>(() => [
-    createQuery("A")
-  ]);
+  const [queries, setQueries] = useState<MetricQuery[]>(() => [createQuery("A")]);
   const [activeQueryId, setActiveQueryId] = useState("metric-query-a");
   const [formula, setFormula] = useState("");
   const [view, setView] = useState(0);
@@ -101,10 +79,10 @@ export function MetricsPage() {
   const updateQuery = useCallback(
     (queryId: string, updater: (query: MetricQuery) => MetricQuery) => {
       setQueries((current) =>
-        current.map((query) => (query.id === queryId ? updater(query) : query))
+        current.map((query) => (query.id === queryId ? updater(query) : query)),
       );
     },
-    []
+    [],
   );
 
   const executeQuery = useCallback(
@@ -117,7 +95,7 @@ export function MetricsPage() {
         updateQuery(query.id, (current) => ({
           ...current,
           error: "请输入查询语句。",
-          result: null
+          result: null,
         }));
         return;
       }
@@ -125,7 +103,7 @@ export function MetricsPage() {
       updateQuery(query.id, (current) => ({
         ...current,
         loading: true,
-        error: ""
+        error: "",
       }));
       try {
         const result =
@@ -135,42 +113,36 @@ export function MetricsPage() {
                 body: JSON.stringify({
                   tenantId: activeTenant.id,
                   sql: query.sql,
-                  limit: 500
-                })
+                  limit: 500,
+                }),
               })
             : await request<TelemetryQueryResult>("/api/v1/query/promql", {
                 method: "POST",
                 body: JSON.stringify({
                   tenantId: activeTenant.id,
                   query: query.promql,
-                  from: new Date(
-                    Date.now() - query.hours * 60 * 60 * 1000
-                  ).toISOString(),
+                  from: new Date(Date.now() - query.hours * 60 * 60 * 1000).toISOString(),
                   to: new Date().toISOString(),
-                  stepSeconds:
-                    query.hours <= 1 ? 30 : query.hours <= 24 ? 300 : 1800,
-                  limit: 2000
-                })
+                  stepSeconds: query.hours <= 1 ? 30 : query.hours <= 24 ? 300 : 1800,
+                  limit: 2000,
+                }),
               });
         updateQuery(query.id, (current) => ({
           ...current,
           result,
           error: "",
-          loading: false
+          loading: false,
         }));
       } catch (exception) {
         updateQuery(query.id, (current) => ({
           ...current,
           result: null,
-          error:
-            exception instanceof Error
-              ? exception.message
-              : `${query.label} 查询失败。`,
-          loading: false
+          error: exception instanceof Error ? exception.message : `${query.label} 查询失败。`,
+          loading: false,
         }));
       }
     },
-    [activeTenant, request, updateQuery]
+    [activeTenant, request, updateQuery],
   );
 
   const selectTable = useCallback(
@@ -186,31 +158,26 @@ export function MetricsPage() {
             body: JSON.stringify({
               tenantId: activeTenant.id,
               sql: `DESCRIBE ${table}`,
-              limit: 200
-            })
+              limit: 200,
+            }),
           }),
           request<MetricMetadata>(
             `/api/v1/metrics/${encodeURIComponent(table)}/metadata${toQueryString({
-              tenantId: activeTenant.id
-            })}`
-          )
+              tenantId: activeTenant.id,
+            })}`,
+          ),
         ]);
         setMetricMetadata(metadata);
         setTagValues([]);
         setSelectedTagKey("");
         const columns = schema.rows
-          .map((row) =>
-            String(
-              row.column_name ?? row.Field ?? Object.values(row)[0] ?? ""
-            )
-          )
+          .map((row) => String(row.column_name ?? row.Field ?? Object.values(row)[0] ?? ""))
           .filter(Boolean);
         const timeColumn =
           columns.find((column) => /^(timestamp|time|ts)$/i.test(column)) ??
           columns.find((column) => /timestamp|time/i.test(column));
         const nextQuery: MetricQuery = {
-          ...(queriesRef.current.find((query) => query.id === queryId) ??
-            createQuery("A")),
+          ...(queriesRef.current.find((query) => query.id === queryId) ?? createQuery("A")),
           id: queryId,
           mode: "sql",
           table,
@@ -219,20 +186,16 @@ export function MetricsPage() {
             ? `SELECT * FROM ${table}\nORDER BY ${timeColumn} DESC\nLIMIT 500`
             : `SELECT * FROM ${table}\nLIMIT 500`,
           result: null,
-          error: ""
+          error: "",
         };
         updateQuery(queryId, () => nextQuery);
         setActiveQueryId(queryId);
         await executeQuery(nextQuery);
       } catch (exception) {
-        setError(
-          exception instanceof Error
-            ? exception.message
-            : "指标 Schema 加载失败。"
-        );
+        setError(exception instanceof Error ? exception.message : "指标 Schema 加载失败。");
       }
     },
-    [activeTenant, executeQuery, request, updateQuery]
+    [activeTenant, executeQuery, request, updateQuery],
   );
 
   const loadTables = useCallback(async () => {
@@ -244,25 +207,20 @@ export function MetricsPage() {
     try {
       const catalog = await request<MetricCatalogItem[]>(
         `/api/v1/metrics/catalog${toQueryString({
-          tenantId: activeTenant.id
-        })}`
+          tenantId: activeTenant.id,
+        })}`,
       );
       const names = catalog.map((item) => item.table);
       setMetricCatalog(catalog);
       if (names.length && !initializedRef.current) {
         initializedRef.current = true;
         await selectTable(
-          names.find((name) => name === "traces_span_metrics_calls_total") ??
-            names[0],
-          "metric-query-a"
+          names.find((name) => name === "traces_span_metrics_calls_total") ?? names[0],
+          "metric-query-a",
         );
       }
     } catch (exception) {
-      setError(
-        exception instanceof Error
-          ? exception.message
-          : "指标目录加载失败。"
-      );
+      setError(exception instanceof Error ? exception.message : "指标目录加载失败。");
     } finally {
       setLoadingTables(false);
     }
@@ -276,44 +234,31 @@ export function MetricsPage() {
     () =>
       metricCatalog.filter(
         (metric) =>
-          (metric.table
-            .toLowerCase()
-            .includes(filter.trim().toLowerCase()) ||
+          (metric.table.toLowerCase().includes(filter.trim().toLowerCase()) ||
             metric.name.toLowerCase().includes(filter.trim().toLowerCase())) &&
-          (!groupFilter || metric.group === groupFilter)
+          (!groupFilter || metric.group === groupFilter),
       ),
-    [filter, groupFilter, metricCatalog]
+    [filter, groupFilter, metricCatalog],
   );
   const groups = useMemo(
     () => [...new Set(metricCatalog.map((metric) => metric.group))].sort(),
-    [metricCatalog]
+    [metricCatalog],
   );
-  const activeQuery =
-    queries.find((query) => query.id === activeQueryId) ?? queries[0];
+  const activeQuery = queries.find((query) => query.id === activeQueryId) ?? queries[0];
   const formulaEvaluation = useMemo(() => {
     const inputs = Object.fromEntries(
-      queries.map((query) => [
-        query.label,
-        aggregateResultSeries(query.result, query.label)
-      ])
+      queries.map((query) => [query.label, aggregateResultSeries(query.result, query.label)]),
     ) as Record<string, FormulaSeries>;
     return evaluateMetricFormula(formula, inputs);
   }, [formula, queries]);
   const querySeries = useMemo(
-    () =>
-      queries.flatMap((query) =>
-        buildResultSeries(query.result, query.label)
-      ),
-    [queries]
+    () => queries.flatMap((query) => buildResultSeries(query.result, query.label)),
+    [queries],
   );
-  const chartSeries =
-    formulaEvaluation.result?.points.length
-      ? [formulaEvaluation.result]
-      : querySeries;
-  const totalRows = queries.reduce(
-    (sum, query) => sum + (query.result?.rows.length ?? 0),
-    0
-  );
+  const chartSeries = formulaEvaluation.result?.points.length
+    ? [formulaEvaluation.result]
+    : querySeries;
+  const totalRows = queries.reduce((sum, query) => sum + (query.result?.rows.length ?? 0), 0);
   const loadTagValues = async (tag: string) => {
     if (!activeTenant || !activeQuery.table) {
       return;
@@ -324,9 +269,9 @@ export function MetricsPage() {
           `/api/v1/metrics/${encodeURIComponent(activeQuery.table)}/tags${toQueryString({
             tenantId: activeTenant.id,
             tag,
-            hours: 24
-          })}`
-        )
+            hours: 24,
+          })}`,
+        ),
       );
     } catch {
       setTagValues([]);
@@ -335,7 +280,7 @@ export function MetricsPage() {
 
   const executeAll = async () => {
     const runnable = queries.filter((query) =>
-      query.mode === "sql" ? query.sql.trim() : query.promql.trim()
+      query.mode === "sql" ? query.sql.trim() : query.promql.trim(),
     );
     if (!runnable.length) {
       setError("至少需要一条可执行的查询。");
@@ -369,7 +314,7 @@ export function MetricsPage() {
       label,
       result: null,
       error: "",
-      loading: false
+      loading: false,
     };
     setQueries((current) => [...current, next]);
     setActiveQueryId(next.id);
@@ -403,7 +348,7 @@ export function MetricsPage() {
                 sql: activeQuery.sql,
                 promql: activeQuery.promql,
                 table: activeQuery.table,
-                hours: activeQuery.hours
+                hours: activeQuery.hours,
               })}
               onApply={(definition) => {
                 const next = {
@@ -412,7 +357,7 @@ export function MetricsPage() {
                   sql: String(definition.sql ?? activeQuery.sql),
                   promql: String(definition.promql ?? activeQuery.promql),
                   table: String(definition.table ?? activeQuery.table),
-                  hours: Number(definition.hours ?? activeQuery.hours)
+                  hours: Number(definition.hours ?? activeQuery.hours),
                 };
                 updateQuery(activeQuery.id, () => next);
                 void executeQuery(next);
@@ -445,18 +390,15 @@ export function MetricsPage() {
           display: "grid",
           gridTemplateColumns: { xs: "1fr", lg: "280px minmax(0, 1fr)" },
           gap: 2,
-          alignItems: "start"
+          alignItems: "start",
         }}
       >
-        <Paper
-          variant="outlined"
-          sx={{ overflow: "hidden", position: { lg: "sticky" }, top: 76 }}
-        >
+        <Paper variant="outlined" sx={{ overflow: "hidden", position: { lg: "sticky" }, top: 76 }}>
           <Box
             sx={{
               p: 1.5,
               borderBottom: "1px solid",
-              borderColor: "divider"
+              borderColor: "divider",
             }}
           >
             <TextField
@@ -470,7 +412,7 @@ export function MetricsPage() {
                   <InputAdornment position="start">
                     <Search size={15} />
                   </InputAdornment>
-                )
+                ),
               }}
             />
             <TextField
@@ -500,17 +442,13 @@ export function MetricsPage() {
                   width: "100%",
                   border: 0,
                   borderRadius: 1,
-                  bgcolor:
-                    activeQuery.table === metric.table ? "#e3eee9" : "transparent",
-                  color:
-                    activeQuery.table === metric.table
-                      ? "primary.dark"
-                      : "text.primary",
+                  bgcolor: activeQuery.table === metric.table ? "#e3eee9" : "transparent",
+                  color: activeQuery.table === metric.table ? "primary.dark" : "text.primary",
                   textAlign: "left",
                   px: 1.25,
                   py: 1,
                   cursor: "pointer",
-                  "&:hover": { bgcolor: "#f2eee5" }
+                  "&:hover": { bgcolor: "#f2eee5" },
                 }}
               >
                 <Stack direction="row" spacing={0.75} alignItems="center">
@@ -526,20 +464,12 @@ export function MetricsPage() {
                       {metric.table}
                     </Typography>
                   </Box>
-                  <Chip
-                    size="small"
-                    variant="outlined"
-                    label={`${metric.type} · ${metric.unit}`}
-                  />
+                  <Chip size="small" variant="outlined" label={`${metric.type} · ${metric.unit}`} />
                 </Stack>
               </Box>
             ))}
             {!visibleCatalog.length && !loadingTables && (
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                sx={{ p: 1.5 }}
-              >
+              <Typography variant="caption" color="text.secondary" sx={{ p: 1.5 }}>
                 没有匹配的指标表。
               </Typography>
             )}
@@ -555,7 +485,7 @@ export function MetricsPage() {
                 pl: 1.5,
                 pr: 1,
                 borderBottom: "1px solid",
-                borderColor: "divider"
+                borderColor: "divider",
               }}
             >
               <Tabs
@@ -608,7 +538,7 @@ export function MetricsPage() {
                 px: 2,
                 py: 1.25,
                 borderBottom: "1px solid",
-                borderColor: "divider"
+                borderColor: "divider",
               }}
             >
               <Box sx={{ minWidth: 0 }}>
@@ -632,7 +562,7 @@ export function MetricsPage() {
                     if (value) {
                       updateQuery(activeQuery.id, (current) => ({
                         ...current,
-                        mode: value
+                        mode: value,
                       }));
                     }
                   }}
@@ -648,7 +578,7 @@ export function MetricsPage() {
                     onChange={(event) =>
                       updateQuery(activeQuery.id, (current) => ({
                         ...current,
-                        hours: Number(event.target.value)
+                        hours: Number(event.target.value),
                       }))
                     }
                     sx={{ width: 130 }}
@@ -681,13 +611,7 @@ export function MetricsPage() {
                       标签：{metricMetadata.tagKeys.join(", ") || "无"}
                     </Typography>
                   </Stack>
-                  <Stack
-                    direction="row"
-                    spacing={0.75}
-                    flexWrap="wrap"
-                    useFlexGap
-                    sx={{ mt: 1 }}
-                  >
+                  <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
                     {metricMetadata.tagKeys.map((tag) => (
                       <Chip
                         key={tag}
@@ -716,20 +640,14 @@ export function MetricsPage() {
                               : current.sql,
                             promql: suggestion.trimStart().toUpperCase().startsWith("SELECT")
                               ? current.promql
-                              : suggestion
+                              : suggestion,
                           }))
                         }
                       />
                     ))}
                   </Stack>
                   {selectedTagKey && tagValues.length > 0 && (
-                    <Stack
-                      direction="row"
-                      spacing={0.75}
-                      flexWrap="wrap"
-                      useFlexGap
-                      sx={{ mt: 1 }}
-                    >
+                    <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
                       {tagValues.slice(0, 20).map((item) => (
                         <Chip
                           key={item.value}
@@ -739,7 +657,7 @@ export function MetricsPage() {
                             updateQuery(activeQuery.id, (current) => ({
                               ...current,
                               mode: "sql",
-                              sql: `${current.sql.trimEnd()}\nAND ${selectedTagKey} = '${item.value.replaceAll("'", "''")}'`
+                              sql: `${current.sql.trimEnd()}\nAND ${selectedTagKey} = '${item.value.replaceAll("'", "''")}'`,
                             }))
                           }
                         />
@@ -755,7 +673,7 @@ export function MetricsPage() {
                     const value = event.target.value;
                     updateQuery(activeQuery.id, (current) => ({
                       ...current,
-                      sql: value
+                      sql: value,
                     }));
                   }}
                   onKeyDown={onEditorKeyDown}
@@ -767,11 +685,10 @@ export function MetricsPage() {
                   inputProps={{
                     "aria-label": "指标 SQL",
                     style: {
-                      fontFamily:
-                        '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
+                      fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
                       fontSize: 12.5,
-                      lineHeight: 1.6
-                    }
+                      lineHeight: 1.6,
+                    },
                   }}
                 />
               ) : (
@@ -781,7 +698,7 @@ export function MetricsPage() {
                     const value = event.target.value;
                     updateQuery(activeQuery.id, (current) => ({
                       ...current,
-                      promql: value
+                      promql: value,
                     }));
                   }}
                   onKeyDown={onEditorKeyDown}
@@ -793,37 +710,23 @@ export function MetricsPage() {
                   inputProps={{
                     "aria-label": "PromQL 查询",
                     style: {
-                      fontFamily:
-                        '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
+                      fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
                       fontSize: 12.5,
-                      lineHeight: 1.6
-                    }
+                      lineHeight: 1.6,
+                    },
                   }}
                 />
               )}
-              <Stack
-                direction="row"
-                gap={0.75}
-                flexWrap="wrap"
-                useFlexGap
-                sx={{ mt: 1 }}
-              >
+              <Stack direction="row" gap={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
                 {activeQuery.mode === "sql" &&
-                  activeQuery.columns.slice(0, 8).map((column) => (
-                    <Chip
-                      key={column}
-                      size="small"
-                      variant="outlined"
-                      label={column}
-                    />
-                  ))}
-                {activeQuery.mode === "sql" &&
-                  activeQuery.columns.length > 8 && (
-                    <Chip
-                      size="small"
-                      label={`+${activeQuery.columns.length - 8}`}
-                    />
-                  )}
+                  activeQuery.columns
+                    .slice(0, 8)
+                    .map((column) => (
+                      <Chip key={column} size="small" variant="outlined" label={column} />
+                    ))}
+                {activeQuery.mode === "sql" && activeQuery.columns.length > 8 && (
+                  <Chip size="small" label={`+${activeQuery.columns.length - 8}`} />
+                )}
               </Stack>
               {activeQuery.error && (
                 <Alert severity="error" sx={{ mt: 1.5 }}>
@@ -837,7 +740,7 @@ export function MetricsPage() {
                 px: 1.5,
                 py: 1.25,
                 borderTop: "1px solid",
-                borderColor: "divider"
+                borderColor: "divider",
               }}
             >
               <TextField
@@ -849,8 +752,7 @@ export function MetricsPage() {
                 placeholder="例如 A / B 或 (A - B) * 100"
                 error={Boolean(formulaEvaluation.error)}
                 helperText={
-                  formulaEvaluation.error ??
-                  "支持 A-D、数字、括号与 + - * /，按时间点对齐计算。"
+                  formulaEvaluation.error ?? "支持 A-D、数字、括号与 + - * /，按时间点对齐计算。"
                 }
                 inputProps={{ "aria-label": "指标公式" }}
               />
@@ -864,26 +766,15 @@ export function MetricsPage() {
               justifyContent="space-between"
               sx={{ borderBottom: "1px solid", borderColor: "divider" }}
             >
-              <Tabs
-                value={view}
-                onChange={(_, value: number) => setView(value)}
-              >
-                <Tab
-                  icon={<ChartNoAxesCombined size={16} />}
-                  iconPosition="start"
-                  label="趋势"
-                />
+              <Tabs value={view} onChange={(_, value: number) => setView(value)}>
+                <Tab icon={<ChartNoAxesCombined size={16} />} iconPosition="start" label="趋势" />
                 <Tab
                   icon={<Table2 size={16} />}
                   iconPosition="start"
                   label={`数据 · ${activeQuery.label}`}
                 />
               </Tabs>
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                sx={{ pr: 2 }}
-              >
+              <Typography variant="caption" color="text.secondary" sx={{ pr: 2 }}>
                 {totalRows} 行 · {queries.length} 路查询
               </Typography>
             </Stack>
@@ -919,7 +810,7 @@ function createQuery(label: (typeof labels)[number]): MetricQuery {
     hours: 1,
     result: null,
     error: "",
-    loading: false
+    loading: false,
   };
 }
 
@@ -932,9 +823,7 @@ export function pickDefaultMetricTable(tables: string[]) {
 }
 
 function MetricTable({ result }: { result: TelemetryQueryResult }) {
-  const columns = result.columns.length
-    ? result.columns
-    : Object.keys(result.rows[0] ?? {});
+  const columns = result.columns.length ? result.columns : Object.keys(result.rows[0] ?? {});
   if (!result.rows.length) {
     return (
       <Box sx={{ p: 2 }}>
@@ -945,11 +834,7 @@ function MetricTable({ result }: { result: TelemetryQueryResult }) {
 
   return (
     <TableContainer sx={{ maxHeight: 520 }}>
-      <Table
-        stickyHeader
-        size="small"
-        sx={{ minWidth: Math.max(760, columns.length * 150) }}
-      >
+      <Table stickyHeader size="small" sx={{ minWidth: Math.max(760, columns.length * 150) }}>
         <TableHead>
           <TableRow>
             {columns.map((column) => (
@@ -968,7 +853,7 @@ function MetricTable({ result }: { result: TelemetryQueryResult }) {
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
-                    fontSize: 12.5
+                    fontSize: 12.5,
                   }}
                 >
                   {formatMetricCell(row[column])}

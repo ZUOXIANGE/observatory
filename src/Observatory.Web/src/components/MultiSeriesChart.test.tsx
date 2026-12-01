@@ -10,10 +10,10 @@ describe("MultiSeriesChart", () => {
         series={[
           {
             name: "A",
-            points: [{ timestamp: 1_795_880_000_000, label: "now", value: 42 }]
-          }
+            points: [{ timestamp: 1_795_880_000_000, label: "now", value: 42 }],
+          },
         ]}
-      />
+      />,
     );
 
     expect(container.querySelectorAll("circle")).toHaveLength(1);

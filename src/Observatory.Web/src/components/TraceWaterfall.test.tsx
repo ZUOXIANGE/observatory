@@ -19,7 +19,7 @@ const root: TraceSpan = {
   spanEvents: "[]",
   spanLinks: "[]",
   resourceAttributes: "{}",
-  isOrphan: false
+  isOrphan: false,
 };
 
 const orphan: TraceSpan = {
@@ -29,7 +29,7 @@ const orphan: TraceSpan = {
   spanName: "async.audit.persist",
   timestamp: "2026-11-28T00:00:00.05Z",
   timestampEnd: "2026-11-28T00:00:00.08Z",
-  isOrphan: true
+  isOrphan: true,
 };
 
 const trace: TraceResponse = {
@@ -40,10 +40,10 @@ const trace: TraceResponse = {
     serviceCount: 1,
     errorCount: 0,
     startTime: root.timestamp,
-    durationMs: 200
+    durationMs: 200,
   },
   truncated: false,
-  warnings: []
+  warnings: [],
 };
 
 describe("TraceWaterfall", () => {

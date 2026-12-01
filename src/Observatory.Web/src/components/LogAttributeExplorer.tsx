@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Box,
   Button,
@@ -19,29 +13,18 @@ import {
   Stack,
   TextField,
   Tooltip,
-  Typography
+  Typography,
 } from "@mui/material";
-import {
-  ChevronDown,
-  ChevronRight,
-  History,
-  Plus,
-  RefreshCw,
-  Search,
-  X
-} from "lucide-react";
+import { ChevronDown, ChevronRight, History, Plus, RefreshCw, Search, X } from "lucide-react";
 import { toQueryString } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
-import {
-  buildAttributeTree,
-  type AttributeTreeNode
-} from "../logAttributes";
+import { buildAttributeTree, type AttributeTreeNode } from "../logAttributes";
 import type {
   LogAttributeFacet,
   LogAttributeFilter,
   LogAttributeOperator,
   LogAttributeValue,
-  TelemetryQueryResult
+  TelemetryQueryResult,
 } from "../types";
 import { timeRange } from "../utils";
 
@@ -73,7 +56,7 @@ const typeLabels: Record<LogAttributeFacet["type"], string> = {
   number: "数值",
   boolean: "布尔",
   json: "JSON",
-  mixed: "混合"
+  mixed: "混合",
 };
 
 export function LogAttributeExplorer({
@@ -84,7 +67,7 @@ export function LogAttributeExplorer({
   context,
   seedFilter,
   onApply,
-  onReloadFacets
+  onReloadFacets,
 }: LogAttributeExplorerProps) {
   const { request } = useAuth();
   const [fieldSearch, setFieldSearch] = useState("");
@@ -103,11 +86,11 @@ export function LogAttributeExplorer({
   const tree = useMemo(() => buildAttributeTree(facets), [facets]);
   const selectedFacet = useMemo(
     () => facets.find((facet) => facet.key === selectedKey),
-    [facets, selectedKey]
+    [facets, selectedKey],
   );
   const availableOperators = useMemo(
     () => operatorsForType(selectedFacet?.type ?? "string"),
-    [selectedFacet?.type]
+    [selectedFacet?.type],
   );
   const supportsValueFilter = selectedFacet?.type !== "json";
   const singleValueOperator = isSingleValueOperator(operator);
@@ -115,31 +98,22 @@ export function LogAttributeExplorer({
   const filteredFields = useMemo(() => {
     const normalized = fieldSearch.trim().toLowerCase();
     return facets
-      .filter(
-        (facet) =>
-          !normalized || facet.key.toLowerCase().includes(normalized)
-      )
-      .sort(
-        (left, right) =>
-          right.count - left.count || left.key.localeCompare(right.key)
-      );
+      .filter((facet) => !normalized || facet.key.toLowerCase().includes(normalized))
+      .sort((left, right) => right.count - left.count || left.key.localeCompare(right.key));
   }, [facets, fieldSearch]);
   const frequentFields = useMemo(
     () =>
       [...facets]
-        .sort(
-          (left, right) =>
-            right.count - left.count || left.key.localeCompare(right.key)
-        )
+        .sort((left, right) => right.count - left.count || left.key.localeCompare(right.key))
         .slice(0, 8),
-    [facets]
+    [facets],
   );
   const recentFields = useMemo(
     () =>
       recentKeys
         .map((key) => facets.find((facet) => facet.key === key))
         .filter((facet): facet is LogAttributeFacet => Boolean(facet)),
-    [facets, recentKeys]
+    [facets, recentKeys],
   );
   const filterSignature = JSON.stringify(context.filters);
 
@@ -155,9 +129,7 @@ export function LogAttributeExplorer({
     setOperator(seedFilter?.operator ?? "eq");
     setSelectedValues(seedFilter?.values ?? []);
     setCustomValue(
-      seedFilter && isSingleValueOperator(seedFilter.operator)
-        ? seedFilter.values[0] ?? ""
-        : ""
+      seedFilter && isSingleValueOperator(seedFilter.operator) ? (seedFilter.values[0] ?? "") : "",
     );
     setValueRows([]);
   }, [open, seedFilter]);
@@ -171,54 +143,53 @@ export function LogAttributeExplorer({
       return;
     }
 
-    const timer = window.setTimeout(() => {
-      void (async () => {
-        setValuesLoading(true);
-        try {
-          const range = timeRange(context.hours);
-          const otherFilters = context.filters.filter(
-            (filter) => filter.key !== selectedKey
-          );
-          const result = await request<TelemetryQueryResult>(
-            `/api/v1/logs/attributes/values${toQueryString({
-              tenantId: context.tenantId,
-              service: context.service || undefined,
-              severity: context.severity || undefined,
-              traceId: context.traceId || undefined,
-              search: context.search || undefined,
-              attributeKey: selectedKey,
-              attributeFilters: otherFilters.length
-                ? JSON.stringify(otherFilters)
-                : undefined,
-              valueSearch: valueSearch.trim() || undefined,
-              ...range,
-              limit: 200
-            })}`
-          );
-          if (requestId !== valueRequestSequence.current) {
-            return;
+    const timer = window.setTimeout(
+      () => {
+        void (async () => {
+          setValuesLoading(true);
+          try {
+            const range = timeRange(context.hours);
+            const otherFilters = context.filters.filter((filter) => filter.key !== selectedKey);
+            const result = await request<TelemetryQueryResult>(
+              `/api/v1/logs/attributes/values${toQueryString({
+                tenantId: context.tenantId,
+                service: context.service || undefined,
+                severity: context.severity || undefined,
+                traceId: context.traceId || undefined,
+                search: context.search || undefined,
+                attributeKey: selectedKey,
+                attributeFilters: otherFilters.length ? JSON.stringify(otherFilters) : undefined,
+                valueSearch: valueSearch.trim() || undefined,
+                ...range,
+                limit: 200,
+              })}`,
+            );
+            if (requestId !== valueRequestSequence.current) {
+              return;
+            }
+            setValueRows(
+              result.rows
+                .map((row) => ({
+                  value: String(row.value ?? ""),
+                  count: Number(row.total ?? 0),
+                }))
+                .filter((item) => item.value),
+            );
+            setValuesTruncated(result.truncated);
+          } catch {
+            if (requestId === valueRequestSequence.current) {
+              setValueRows([]);
+              setValuesTruncated(false);
+            }
+          } finally {
+            if (requestId === valueRequestSequence.current) {
+              setValuesLoading(false);
+            }
           }
-          setValueRows(
-            result.rows
-              .map((row) => ({
-                value: String(row.value ?? ""),
-                count: Number(row.total ?? 0)
-              }))
-              .filter((item) => item.value)
-          );
-          setValuesTruncated(result.truncated);
-        } catch {
-          if (requestId === valueRequestSequence.current) {
-            setValueRows([]);
-            setValuesTruncated(false);
-          }
-        } finally {
-          if (requestId === valueRequestSequence.current) {
-            setValuesLoading(false);
-          }
-        }
-      })();
-    }, valueSearch.trim() ? 250 : 0);
+        })();
+      },
+      valueSearch.trim() ? 250 : 0,
+    );
     return () => {
       window.clearTimeout(timer);
       if (valueRequestSequence.current === requestId) {
@@ -239,7 +210,7 @@ export function LogAttributeExplorer({
     selectedFacet?.values,
     selectedKey,
     supportsValueFilter,
-    valueSearch
+    valueSearch,
   ]);
 
   const selectField = (facet: LogAttributeFacet) => {
@@ -248,14 +219,11 @@ export function LogAttributeExplorer({
     setOperator(existing?.operator ?? "eq");
     setSelectedValues(existing?.values ?? []);
     setCustomValue(
-      existing && isSingleValueOperator(existing.operator)
-        ? existing.values[0] ?? ""
-        : ""
+      existing && isSingleValueOperator(existing.operator) ? (existing.values[0] ?? "") : "",
     );
     setValueSearch("");
     setValueRows(facet.values);
-    const next = [facet.key, ...recentKeys.filter((key) => key !== facet.key)]
-      .slice(0, 8);
+    const next = [facet.key, ...recentKeys.filter((key) => key !== facet.key)].slice(0, 8);
     setRecentKeys(next);
     saveRecentKeys(next);
   };
@@ -276,16 +244,12 @@ export function LogAttributeExplorer({
       return;
     }
     setSelectedValues((current) =>
-      current.includes(value)
-        ? current.filter((item) => item !== value)
-        : [...current, value]
+      current.includes(value) ? current.filter((item) => item !== value) : [...current, value],
     );
   };
 
   const apply = () => {
-    const values = singleValueOperator
-      ? [customValue.trim()].filter(Boolean)
-      : selectedValues;
+    const values = singleValueOperator ? [customValue.trim()].filter(Boolean) : selectedValues;
     if (!selectedKey || !values.length) {
       return;
     }
@@ -301,9 +265,9 @@ export function LogAttributeExplorer({
         paper: {
           sx: {
             width: { xs: "100%", md: 920 },
-            maxWidth: "100%"
-          }
-        }
+            maxWidth: "100%",
+          },
+        },
       }}
     >
       <Stack
@@ -345,8 +309,8 @@ export function LogAttributeExplorer({
           gridTemplateColumns: { xs: "1fr", md: "330px minmax(0, 1fr)" },
           gridTemplateRows: {
             xs: "minmax(220px, 42vh) minmax(0, 1fr)",
-            md: "minmax(0, 1fr)"
-          }
+            md: "minmax(0, 1fr)",
+          },
         }}
       >
         <Box
@@ -357,7 +321,7 @@ export function LogAttributeExplorer({
             borderBottom: { xs: "1px solid", md: 0 },
             borderColor: "divider",
             display: "flex",
-            flexDirection: "column"
+            flexDirection: "column",
           }}
         >
           <Box sx={{ p: 1.5, pb: 1 }}>
@@ -369,7 +333,7 @@ export function LogAttributeExplorer({
               placeholder="搜索属性字段"
               inputProps={{ "aria-label": "搜索属性字段" }}
               InputProps={{
-                startAdornment: <Search size={15} style={{ marginRight: 8 }} />
+                startAdornment: <Search size={15} style={{ marginRight: 8 }} />,
               }}
             />
             <Stack
@@ -383,11 +347,7 @@ export function LogAttributeExplorer({
               </Typography>
               {facetsLoading && <CircularProgress size={14} />}
             </Stack>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ display: "block", mt: 0.5 }}
-            >
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
               字段目录基于当前范围内最近最多 1,000 条匹配日志
             </Typography>
           </Box>
@@ -396,11 +356,7 @@ export function LogAttributeExplorer({
             {fieldSearch.trim() ? (
               <Stack spacing={0.25}>
                 {filteredFields.length === 0 ? (
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
-                    sx={{ p: 2 }}
-                  >
+                  <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
                     没有匹配的属性字段
                   </Typography>
                 ) : (
@@ -473,14 +429,12 @@ export function LogAttributeExplorer({
                 minHeight: 260,
                 display: "grid",
                 placeItems: "center",
-                color: "text.secondary"
+                color: "text.secondary",
               }}
             >
               <Stack alignItems="center" spacing={1}>
                 <Search size={26} strokeWidth={1.5} />
-                <Typography variant="body2">
-                  从左侧选择属性字段
-                </Typography>
+                <Typography variant="body2">从左侧选择属性字段</Typography>
               </Stack>
             </Box>
           ) : (
@@ -490,18 +444,12 @@ export function LogAttributeExplorer({
                   sx={{
                     fontFamily: "monospace",
                     fontWeight: 700,
-                    overflowWrap: "anywhere"
+                    overflowWrap: "anywhere",
                   }}
                 >
                   {selectedKey}
                 </Typography>
-                <Stack
-                  direction="row"
-                  spacing={0.75}
-                  flexWrap="wrap"
-                  useFlexGap
-                  sx={{ mt: 0.75 }}
-                >
+                <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 0.75 }}>
                   <Chip
                     size="small"
                     variant="outlined"
@@ -528,7 +476,7 @@ export function LogAttributeExplorer({
                     p: 1.5,
                     border: "1px dashed",
                     borderColor: "divider",
-                    borderRadius: 1
+                    borderRadius: 1,
                   }}
                 >
                   JSON 对象字段仅用于字段发现，暂不支持属性值条件。
@@ -538,11 +486,7 @@ export function LogAttributeExplorer({
                   <Select
                     size="small"
                     value={operator}
-                    onChange={(event) =>
-                      changeOperator(
-                        event.target.value as LogAttributeOperator
-                      )
-                    }
+                    onChange={(event) => changeOperator(event.target.value as LogAttributeOperator)}
                     inputProps={{ "aria-label": "属性筛选操作符" }}
                   >
                     {availableOperators.map((item) => (
@@ -569,20 +513,11 @@ export function LogAttributeExplorer({
                         value={valueSearch}
                         onChange={(event) => setValueSearch(event.target.value)}
                         InputProps={{
-                          startAdornment: (
-                            <Search size={15} style={{ marginRight: 8 }} />
-                          ),
-                          endAdornment: valuesLoading ? (
-                            <CircularProgress size={16} />
-                          ) : undefined
+                          startAdornment: <Search size={15} style={{ marginRight: 8 }} />,
+                          endAdornment: valuesLoading ? <CircularProgress size={16} /> : undefined,
                         }}
                       />
-                      <Stack
-                        direction="row"
-                        spacing={0.75}
-                        flexWrap="wrap"
-                        useFlexGap
-                      >
+                      <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
                         {selectedValues.map((value) => (
                           <Chip
                             key={value}
@@ -591,7 +526,7 @@ export function LogAttributeExplorer({
                             label={value}
                             onDelete={() =>
                               setSelectedValues((current) =>
-                                current.filter((item) => item !== value)
+                                current.filter((item) => item !== value),
                               )
                             }
                           />
@@ -603,15 +538,11 @@ export function LogAttributeExplorer({
                           overflowY: "auto",
                           border: "1px solid",
                           borderColor: "divider",
-                          borderRadius: 1
+                          borderRadius: 1,
                         }}
                       >
                         {visibleValues.length === 0 ? (
-                          <Typography
-                            variant="body2"
-                            color="text.secondary"
-                            sx={{ p: 2 }}
-                          >
+                          <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
                             没有匹配的属性值
                           </Typography>
                         ) : (
@@ -636,9 +567,7 @@ export function LogAttributeExplorer({
                           size="small"
                           label="自定义值"
                           value={customValue}
-                          onChange={(event) =>
-                            setCustomValue(event.target.value)
-                          }
+                          onChange={(event) => setCustomValue(event.target.value)}
                           inputProps={{ maxLength: 240 }}
                           onKeyDown={(event) => {
                             if (event.key === "Enter" && customValue.trim()) {
@@ -672,9 +601,7 @@ export function LogAttributeExplorer({
                   variant="contained"
                   disabled={
                     !supportsValueFilter ||
-                    (singleValueOperator
-                      ? !customValue.trim()
-                      : selectedValues.length === 0)
+                    (singleValueOperator ? !customValue.trim() : selectedValues.length === 0)
                   }
                   onClick={apply}
                 >
@@ -695,7 +622,7 @@ function AttributeTreeBranch({
   selectedKey,
   expandedGroups,
   onToggle,
-  onSelect
+  onSelect,
 }: {
   node: AttributeTreeNode;
   depth: number;
@@ -717,7 +644,7 @@ function AttributeTreeBranch({
           pr: 0.75,
           borderRadius: 1,
           bgcolor: node.field?.key === selectedKey ? "action.selected" : "transparent",
-          "&:hover": { bgcolor: "action.hover" }
+          "&:hover": { bgcolor: "action.hover" },
         }}
       >
         {hasChildren ? (
@@ -746,7 +673,7 @@ function AttributeTreeBranch({
             textAlign: "left",
             cursor: node.field ? "pointer" : "default",
             color: "inherit",
-            font: "inherit"
+            font: "inherit",
           }}
         >
           <Tooltip title={node.field?.key ?? node.path} placement="right">
@@ -755,7 +682,7 @@ function AttributeTreeBranch({
               noWrap
               sx={{
                 fontFamily: node.field ? "monospace" : "inherit",
-                fontWeight: node.field ? 500 : 650
+                fontWeight: node.field ? 500 : 650,
               }}
             >
               {node.segment}
@@ -789,7 +716,7 @@ function FieldSection({
   title,
   fields,
   selectedKey,
-  onSelect
+  onSelect,
 }: {
   icon?: ReactNode;
   title: string;
@@ -829,7 +756,7 @@ function FieldButton({
   label,
   facet,
   selected,
-  onClick
+  onClick,
 }: {
   label: string;
   facet: LogAttributeFacet;
@@ -853,15 +780,11 @@ function FieldButton({
         color: "inherit",
         textAlign: "left",
         cursor: "pointer",
-        "&:hover": { bgcolor: "action.hover" }
+        "&:hover": { bgcolor: "action.hover" },
       }}
     >
       <Tooltip title={label} placement="right">
-        <Typography
-          variant="body2"
-          noWrap
-          sx={{ flex: 1, minWidth: 0, fontFamily: "monospace" }}
-        >
+        <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, fontFamily: "monospace" }}>
           {label}
         </Typography>
       </Tooltip>
@@ -881,7 +804,7 @@ function FieldButton({
 function ValueRow({
   item,
   checked,
-  onClick
+  onClick,
 }: {
   item: LogAttributeValue;
   checked: boolean;
@@ -906,23 +829,17 @@ function ValueRow({
         textAlign: "left",
         cursor: "pointer",
         "&:last-of-type": { borderBottom: 0 },
-        "&:hover": { bgcolor: "action.hover" }
+        "&:hover": { bgcolor: "action.hover" },
       }}
     >
-      <Checkbox
-        size="small"
-        checked={checked}
-        tabIndex={-1}
-        disableRipple
-        sx={{ p: 0.25 }}
-      />
+      <Checkbox size="small" checked={checked} tabIndex={-1} disableRipple sx={{ p: 0.25 }} />
       <Typography
         variant="body2"
         sx={{
           flex: 1,
           minWidth: 0,
           fontFamily: "monospace",
-          overflowWrap: "anywhere"
+          overflowWrap: "anywhere",
         }}
       >
         {item.value}
@@ -938,7 +855,7 @@ function operatorsForType(type: LogAttributeFacet["type"]) {
   const common: Array<{ value: LogAttributeOperator; label: string }> = [
     { value: "eq", label: "等于" },
     { value: "ne", label: "不等于" },
-    { value: "contains", label: "包含文本" }
+    { value: "contains", label: "包含文本" },
   ];
   if (type !== "number") {
     return common;
@@ -949,7 +866,7 @@ function operatorsForType(type: LogAttributeFacet["type"]) {
     { value: "gt", label: "大于" },
     { value: "gte", label: "大于等于" },
     { value: "lt", label: "小于" },
-    { value: "lte", label: "小于等于" }
+    { value: "lte", label: "小于等于" },
   ];
 }
 

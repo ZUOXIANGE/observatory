@@ -19,16 +19,10 @@ const colors = [
   "#587a3f",
   "#a75d4d",
   "#5d6f9c",
-  "#7c6a4f"
+  "#7c6a4f",
 ];
 
-export function MultiSeriesChart({
-  title,
-  series
-}: {
-  title: string;
-  series: MultiChartSeries[];
-}) {
+export function MultiSeriesChart({ title, series }: { title: string; series: MultiChartSeries[] }) {
   const visible = series.filter((item) => item.points.length).slice(0, 8);
   if (!visible.length) {
     return (
@@ -59,8 +53,7 @@ export function MultiSeriesChart({
     minimumTime === maximumTime
       ? left + plotWidth / 2
       : left + ((timestamp - minimumTime) / timeSpan) * plotWidth;
-  const y = (value: number) =>
-    top + (1 - (value - minimumValue) / valueSpan) * plotHeight;
+  const y = (value: number) => top + (1 - (value - minimumValue) / valueSpan) * plotHeight;
 
   return (
     <Box>
@@ -81,7 +74,7 @@ export function MultiSeriesChart({
                   width: 8,
                   height: 8,
                   borderRadius: "50%",
-                  bgcolor: colors[index % colors.length]
+                  bgcolor: colors[index % colors.length],
                 }}
               />
               <Typography variant="caption" color="text.secondary" noWrap>
@@ -102,20 +95,8 @@ export function MultiSeriesChart({
           const gridY = top + fraction * plotHeight;
           return (
             <g key={fraction}>
-              <line
-                x1={left}
-                x2={left + plotWidth}
-                y1={gridY}
-                y2={gridY}
-                stroke="#e2ddd2"
-              />
-              <text
-                x={left - 9}
-                y={gridY + 4}
-                textAnchor="end"
-                fill="#73807a"
-                fontSize="11"
-              >
+              <line x1={left} x2={left + plotWidth} y1={gridY} y2={gridY} stroke="#e2ddd2" />
+              <text x={left - 9} y={gridY + 4} textAnchor="end" fill="#73807a" fontSize="11">
                 {formatNumber(maximumValue - fraction * valueSpan)}
               </text>
             </g>
@@ -123,15 +104,11 @@ export function MultiSeriesChart({
         })}
         {visible.map((item, index) => {
           const color = colors[index % colors.length];
-          const points = item.points
-            .slice()
-            .sort((a, b) => a.timestamp - b.timestamp)
+          const points = item.points.slice().sort((a, b) => a.timestamp - b.timestamp);
           return (
             <g key={item.name}>
               <polyline
-                points={points
-                  .map((point) => `${x(point.timestamp)},${y(point.value)}`)
-                  .join(" ")}
+                points={points.map((point) => `${x(point.timestamp)},${y(point.value)}`).join(" ")}
                 fill="none"
                 stroke={color}
                 strokeWidth="2.2"
@@ -157,13 +134,7 @@ export function MultiSeriesChart({
         <text x={left} y={height - 12} fill="#73807a" fontSize="11" textAnchor="start">
           {new Date(minimumTime).toLocaleTimeString()}
         </text>
-        <text
-          x={left + plotWidth}
-          y={height - 12}
-          fill="#73807a"
-          fontSize="11"
-          textAnchor="end"
-        >
+        <text x={left + plotWidth} y={height - 12} fill="#73807a" fontSize="11" textAnchor="end">
           {new Date(maximumTime).toLocaleTimeString()}
         </text>
       </Box>

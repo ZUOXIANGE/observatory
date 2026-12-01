@@ -13,7 +13,7 @@ import {
   Tooltip,
   Typography,
   useMediaQuery,
-  useTheme
+  useTheme,
 } from "@mui/material";
 import {
   Bell,
@@ -30,7 +30,7 @@ import {
   Siren,
   SquareTerminal,
   UserRound,
-  Waypoints
+  Waypoints,
 } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
@@ -46,7 +46,7 @@ const navigation = [
   { to: "/alerts", label: "告警", icon: Bell },
   { to: "/incidents", label: "事件", icon: Siren },
   { to: "/dashboards", label: "仪表盘", icon: PanelTop },
-  { to: "/access", label: "访问控制", icon: KeyRound }
+  { to: "/access", label: "访问控制", icon: KeyRound },
 ];
 
 const drawerWidth = 224;
@@ -87,34 +87,23 @@ export function AppShell() {
         bgcolor: "#132522",
         color: "#ecf1ed",
         display: "flex",
-        flexDirection: "column"
+        flexDirection: "column",
       }}
     >
-      <Stack
-        direction="row"
-        spacing={1.25}
-        alignItems="center"
-        sx={{ px: 2.5, pt: 2.4, pb: 2.1 }}
-      >
+      <Stack direction="row" spacing={1.25} alignItems="center" sx={{ px: 2.5, pt: 2.4, pb: 2.1 }}>
         <BrandMark />
         <Box>
           <Typography fontWeight={750} fontSize={18} lineHeight={1.15}>
             观星台
           </Typography>
-          <Typography
-            variant="caption"
-            sx={{ color: "#8fa9a0", letterSpacing: "0.1em" }}
-          >
+          <Typography variant="caption" sx={{ color: "#8fa9a0", letterSpacing: "0.1em" }}>
             OBSERVATORY
           </Typography>
         </Box>
       </Stack>
 
       <Box sx={{ px: 1.25, pt: 1 }}>
-        <Typography
-          variant="caption"
-          sx={{ px: 1.5, color: "#829b92", letterSpacing: "0.1em" }}
-        >
+        <Typography variant="caption" sx={{ px: 1.5, color: "#829b92", letterSpacing: "0.1em" }}>
           工作区
         </Typography>
         <Stack spacing={0.4} sx={{ mt: 0.6 }}>
@@ -139,9 +128,9 @@ export function AppShell() {
                   fontSize: 14,
                   "&.active": {
                     color: "#ffffff",
-                    bgcolor: "#29453d"
+                    bgcolor: "#29453d",
                   },
-                  "&:hover": { bgcolor: "#203a33" }
+                  "&:hover": { bgcolor: "#203a33" },
                 }}
               >
                 <Icon size={18} strokeWidth={1.8} />
@@ -166,7 +155,7 @@ export function AppShell() {
                 flex: 1,
                 color: "inherit",
                 textDecoration: "none",
-                "&:hover": { color: "#ffffff" }
+                "&:hover": { color: "#ffffff" },
               }}
             >
               <Stack direction="row" spacing={1} alignItems="center">
@@ -207,7 +196,7 @@ export function AppShell() {
             flexShrink: 0,
             position: "sticky",
             top: 0,
-            height: "100vh"
+            height: "100vh",
           }}
         >
           {navigationContent}
@@ -233,16 +222,12 @@ export function AppShell() {
             backdropFilter: "blur(10px)",
             borderBottom: "1px solid",
             borderColor: "divider",
-            color: "text.primary"
+            color: "text.primary",
           }}
         >
           <Toolbar sx={{ minHeight: 60, gap: 1.25 }}>
             {!desktop && (
-              <IconButton
-                edge="start"
-                onClick={() => setMobileOpen(true)}
-                aria-label="打开导航"
-              >
+              <IconButton edge="start" onClick={() => setMobileOpen(true)} aria-label="打开导航">
                 <Menu size={20} />
               </IconButton>
             )}
@@ -252,9 +237,9 @@ export function AppShell() {
                   ? "运行总览"
                   : location.pathname === "/profile"
                     ? "个人资料"
-                  : navigation.find((item) =>
-                        location.pathname.startsWith(item.to) && item.to !== "/"
-                      )?.label ?? "控制台"}
+                    : (navigation.find(
+                        (item) => location.pathname.startsWith(item.to) && item.to !== "/",
+                      )?.label ?? "控制台")}
               </Typography>
             </Stack>
 
@@ -268,7 +253,7 @@ export function AppShell() {
                 minWidth: { xs: 145, sm: 200 },
                 bgcolor: "#f7f4ec",
                 fontSize: 13,
-                "& fieldset": { borderColor: "#d9d3c7" }
+                "& fieldset": { borderColor: "#d9d3c7" },
               }}
               inputProps={{ "aria-label": "选择租户" }}
             >
@@ -280,7 +265,7 @@ export function AppShell() {
                         width: 7,
                         height: 7,
                         borderRadius: "50%",
-                        bgcolor: "success.main"
+                        bgcolor: "success.main",
                       }}
                     />
                     <span>{tenant.name}</span>
@@ -307,7 +292,7 @@ export function AppShell() {
             px: { xs: 2, sm: 2.5, lg: 4 },
             py: { xs: 2.25, lg: 3.25 },
             maxWidth: 1640,
-            mx: "auto"
+            mx: "auto",
           }}
         >
           <Box key={activeTenantId ?? "no-tenant"}>
@@ -320,12 +305,8 @@ export function AppShell() {
             spacing={0.5}
             sx={{ py: 1.5, color: "text.secondary" }}
           >
-            <Typography variant="caption">
-              观星台 Observatory · Control Plane v0.1
-            </Typography>
-            <Typography variant="caption">
-              遥测数据经 Collector 统一写入
-            </Typography>
+            <Typography variant="caption">观星台 Observatory · Control Plane v0.1</Typography>
+            <Typography variant="caption">遥测数据经 Collector 统一写入</Typography>
           </Stack>
         </Box>
       </Box>
@@ -345,7 +326,7 @@ function BrandMark() {
         height: 32,
         display: "block",
         borderRadius: 1,
-        boxShadow: "0 0 0 1px #4e7469"
+        boxShadow: "0 0 0 1px #4e7469",
       }}
     />
   );

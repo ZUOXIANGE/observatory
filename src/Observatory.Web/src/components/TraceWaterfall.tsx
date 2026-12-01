@@ -1,25 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import {
-  Box,
-  Chip,
-  Divider,
-  IconButton,
-  Paper,
-  Stack,
-  Tooltip,
-  Typography
-} from "@mui/material";
-import {
-  AlertTriangle,
-  Braces,
-  Clock3,
-  Copy,
-  Database,
-  GitBranch,
-  Server,
-  X
-} from "lucide-react";
+import { Box, Chip, Divider, IconButton, Paper, Stack, Tooltip, Typography } from "@mui/material";
+import { AlertTriangle, Braces, Clock3, Copy, Database, GitBranch, Server, X } from "lucide-react";
 import type { TraceResponse, TraceSpan } from "../types";
 import { formatDuration, formatTimestamp, parseJson } from "../utils";
 
@@ -44,7 +26,7 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
     count: rows.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => ROW_HEIGHT,
-    overscan: 12
+    overscan: 12,
   });
 
   const renderRow = (row: WaterfallRow) => {
@@ -59,7 +41,7 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
             height: ROW_HEIGHT,
             px: 2,
             bgcolor: "#f1eee6",
-            borderBottom: "1px solid #e3ded3"
+            borderBottom: "1px solid #e3ded3",
           }}
         >
           <AlertTriangle size={15} color="#9a6a21" />
@@ -74,17 +56,11 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
     }
 
     const { span, depth } = row.value;
-    const startMs = Math.max(
-      0,
-      new Date(span.timestamp).getTime() - timeline.start
-    );
+    const startMs = Math.max(0, new Date(span.timestamp).getTime() - timeline.start);
     const durationMs = span.durationNano / 1_000_000;
-    const leftPercent =
-      timeline.totalMs <= 0 ? 0 : (startMs / timeline.totalMs) * 100;
+    const leftPercent = timeline.totalMs <= 0 ? 0 : (startMs / timeline.totalMs) * 100;
     const widthPercent =
-      timeline.totalMs <= 0
-        ? 100
-        : Math.max((durationMs / timeline.totalMs) * 100, 0.5);
+      timeline.totalMs <= 0 ? 100 : Math.max((durationMs / timeline.totalMs) * 100, 0.5);
     const isError = span.statusCode.toUpperCase() === "ERROR";
 
     return (
@@ -109,8 +85,8 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
           "&:hover": { bgcolor: "#f6f3eb" },
           "&:focus-visible": {
             outline: "2px solid #2f7565",
-            outlineOffset: -2
-          }
+            outlineOffset: -2,
+          },
         }}
       >
         <Stack
@@ -125,7 +101,7 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
               depth > 0
                 ? "linear-gradient(to right, transparent 9px, #d7d2c8 9px, #d7d2c8 10px, transparent 10px)"
                 : "none",
-            backgroundRepeat: "no-repeat"
+            backgroundRepeat: "no-repeat",
           }}
         >
           <SpanKindIcon kind={span.spanKind} error={isError} />
@@ -154,7 +130,7 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
               height: 16,
               bgcolor: isError ? "#c45f4b" : span.isOrphan ? "#909892" : "#4b8b78",
               borderRadius: "2px",
-              opacity: span.isOrphan ? 0.72 : 1
+              opacity: span.isOrphan ? 0.72 : 1,
             }}
           />
           <Typography
@@ -165,7 +141,7 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
               right: 8,
               bgcolor: "rgba(255,253,248,.84)",
               px: 0.5,
-              color: isError ? "error.dark" : "text.secondary"
+              color: isError ? "error.dark" : "text.secondary",
             }}
           >
             {formatDuration(durationMs)}
@@ -181,7 +157,7 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
       sx={{
         mt: 2,
         borderColor: "divider",
-        overflow: "hidden"
+        overflow: "hidden",
       }}
     >
       <Box
@@ -192,7 +168,7 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
           gridTemplateColumns: { xs: "300px minmax(420px, 1fr)", lg: "380px 1fr" },
           bgcolor: "#faf8f2",
           borderBottom: "1px solid #ddd9ce",
-          minWidth: 720
+          minWidth: 720,
         }}
       >
         <Typography variant="caption" fontWeight={750} color="text.secondary">
@@ -210,7 +186,7 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
               <Box
                 sx={{
                   height: virtualizer.getTotalSize(),
-                  position: "relative"
+                  position: "relative",
                 }}
               >
                 {virtualizer.getVirtualItems().map((virtualRow) => {
@@ -222,7 +198,7 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
                         position: "absolute",
                         insetInline: 0,
                         top: 0,
-                        transform: `translateY(${virtualRow.start}px)`
+                        transform: `translateY(${virtualRow.start}px)`,
                       }}
                     >
                       {renderRow(row)}
@@ -237,20 +213,12 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
         </Box>
       </Box>
 
-      {selected && (
-        <SpanDetail span={selected} onClose={() => setSelected(null)} />
-      )}
+      {selected && <SpanDetail span={selected} onClose={() => setSelected(null)} />}
     </Paper>
   );
 }
 
-export function SpanDetail({
-  span,
-  onClose
-}: {
-  span: TraceSpan;
-  onClose: () => void;
-}) {
+export function SpanDetail({ span, onClose }: { span: TraceSpan; onClose: () => void }) {
   const attributes = parseJson(span.spanAttributes);
   const events = parseJson(span.spanEvents);
 
@@ -284,10 +252,7 @@ export function SpanDetail({
         <DetailItem label="Service" value={span.serviceName} />
         <DetailItem label="Kind" value={span.spanKind} />
         <DetailItem label="Start" value={formatTimestamp(span.timestamp)} />
-        <DetailItem
-          label="Duration"
-          value={formatDuration(span.durationNano / 1_000_000)}
-        />
+        <DetailItem label="Duration" value={formatDuration(span.durationNano / 1_000_000)} />
         <DetailItem label="Span ID" value={span.spanId} copyable />
         <DetailItem label="Parent" value={span.parentSpanId ?? "root"} />
       </Stack>
@@ -312,7 +277,7 @@ export function SpanDetail({
 function DetailItem({
   label,
   value,
-  copyable = false
+  copyable = false,
 }: {
   label: string;
   value: string;
@@ -360,7 +325,7 @@ function JsonBlock({ title, value }: { title: string; value: unknown }) {
           bgcolor: "#162622",
           color: "#dfe9e4",
           fontSize: 12,
-          borderRadius: 1
+          borderRadius: 1,
         }}
       >
         {JSON.stringify(value ?? {}, null, 2)}
@@ -411,7 +376,7 @@ function flattenSpans(trace: TraceResponse): WaterfallRow[] {
     rows.push({
       kind: "span",
       key: `span-${span.spanId}`,
-      value: { span, depth }
+      value: { span, depth },
     });
     for (const child of children.get(span.spanId) ?? []) {
       append(child, depth + 1);
@@ -430,7 +395,7 @@ function flattenSpans(trace: TraceResponse): WaterfallRow[] {
       kind: "group",
       key: "orphan-group",
       label: "孤儿 Span",
-      count: orphans.length
+      count: orphans.length,
     });
     orphans.forEach((span) => append(span, 0));
   }
