@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Modules.Identity;
 
@@ -17,6 +18,7 @@ public sealed class ApiWebApplicationFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.ConfigureLogging(logging => logging.ClearProviders());
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -25,6 +27,7 @@ public sealed class ApiWebApplicationFactory : WebApplicationFactory<Program>
                 ["Auth:Audience"] = "observatory-tests",
                 ["Auth:SigningKey"] = "integration-test-signing-key-at-least-thirty-two-bytes",
                 ["ConnectionStrings:Platform"] = "Host=localhost;Database=unused",
+                ["Observability:Enabled"] = "false",
                 ["Audit:SpoolDirectory"] =
                     Path.Combine(Path.GetTempPath(), "observatory-tests", _databaseName),
             });

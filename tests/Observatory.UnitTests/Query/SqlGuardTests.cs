@@ -31,6 +31,12 @@ public sealed class SqlGuardTests
     [InlineData("SELECT * FROM logs")]
     [InlineData("SELECT * FROM logs WHERE service_name = 'checkout'")]
     [InlineData("SELECT * FROM logs WHERE ts >= now() - INTERVAL '1 hour' OR true")]
+    [InlineData("SELECT * FROM logs WHERE ts = ts")]
+    [InlineData("SELECT * FROM logs WHERE ts >= 0")]
+    [InlineData("SELECT * FROM logs WHERE ts < now()")]
+    [InlineData("SELECT * FROM logs WHERE ts != now()")]
+    [InlineData("SELECT * FROM logs WHERE ts >= now() - INTERVAL '8 day'")]
+    [InlineData("SELECT * FROM logs WHERE ts >= TIMESTAMP '2020-01-01 00:00:00'")]
     public void Requires_time_constraint_for_tenant_queries(string sql)
     {
         var result = _guard.Validate(
@@ -97,5 +103,20 @@ public sealed class SqlGuardTests
 
         Assert.False(result.IsAllowed);
         Assert.Contains("greptime_physical_table", result.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(
+        "SELECT * INTO copied_logs FROM logs WHERE ts >= now() - INTERVAL '1 hour'")]
+    [InlineData(
+        "SELECT * FROM logs WHERE ts >= now() - INTERVAL '1 hour' FOR UPDATE")]
+    public void Rejects_select_into_and_locking_queries(string sql)
+    {
+        var result = _guard.Validate(
+            sql,
+            AllowedTables,
+            requireTimeConstraint: true);
+
+        Assert.False(result.IsAllowed);
     }
 }

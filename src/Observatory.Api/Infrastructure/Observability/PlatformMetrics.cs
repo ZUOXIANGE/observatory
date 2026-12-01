@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Text;
 
@@ -5,7 +7,18 @@ namespace Observatory.Api.Infrastructure.Observability;
 
 public sealed class PlatformMetrics
 {
+    public const string MeterName = "Observatory.Platform";
+
     private readonly object _lock = new();
+    private readonly Meter _meter = new(MeterName, "0.1.0");
+    private readonly Counter<long> _queryCounter;
+    private readonly Histogram<double> _queryDuration;
+    private readonly Counter<long> _tenantProvisionCounter;
+    private readonly Counter<long> _configPublishCounter;
+    private readonly Counter<long> _quotaEvaluationCounter;
+    private readonly Counter<long> _auditFlushFailureCounter;
+    private readonly Counter<long> _httpRequestCounter;
+    private readonly Counter<long> _httpErrorCounter;
     private readonly Dictionary<(string Kind, string Outcome), long> _queries = [];
     private readonly Dictionary<(string Kind, string Outcome), double> _querySeconds = [];
     private readonly Dictionary<string, long> _tenantProvision = [];
@@ -15,19 +28,66 @@ public sealed class PlatformMetrics
     private long _httpRequests;
     private long _httpErrors;
 
+    public PlatformMetrics()
+    {
+        _queryCounter = _meter.CreateCounter<long>(
+            "observatory_query_total",
+            description: "Completed platform queries.");
+        _queryDuration = _meter.CreateHistogram<double>(
+            "observatory_query_duration_seconds",
+            unit: "s",
+            description: "Platform query duration.");
+        _tenantProvisionCounter = _meter.CreateCounter<long>(
+            "observatory_tenant_provision_total",
+            description: "Tenant provisioning outcomes.");
+        _configPublishCounter = _meter.CreateCounter<long>(
+            "observatory_config_publish_total",
+            description: "Collector configuration publication outcomes.");
+        _quotaEvaluationCounter = _meter.CreateCounter<long>(
+            "observatory_tenant_quota_evaluation_total",
+            description: "Tenant quota evaluation outcomes.");
+        _auditFlushFailureCounter = _meter.CreateCounter<long>(
+            "observatory_audit_flush_failures_total",
+            description: "Durable audit flush failures.");
+        _httpRequestCounter = _meter.CreateCounter<long>(
+            "observatory_http_requests_total",
+            description: "Control-plane HTTP requests.");
+        _httpErrorCounter = _meter.CreateCounter<long>(
+            "observatory_http_errors_total",
+            description: "Control-plane HTTP responses with status 5xx.");
+        _meter.CreateObservableGauge(
+            "observatory_build_info",
+            () => new Measurement<long>(
+                1,
+                new KeyValuePair<string, object?>("version", "0.1.0")),
+            description: "Observatory control-plane build information.");
+    }
+
     public void QueryCompleted(string kind, string outcome, double durationMs)
     {
+        var seconds = Math.Max(0, durationMs) / 1000d;
+        var tags = new TagList
+        {
+            { "kind", kind },
+            { "outcome", outcome },
+        };
+        _queryCounter.Add(1, tags);
+        _queryDuration.Record(seconds, tags);
+
         lock (_lock)
         {
             Increment(_queries, (kind, outcome));
             _querySeconds[(kind, outcome)] =
                 _querySeconds.GetValueOrDefault((kind, outcome)) +
-                Math.Max(0, durationMs) / 1000d;
+                seconds;
         }
     }
 
     public void TenantProvisioned(string outcome)
     {
+        _tenantProvisionCounter.Add(
+            1,
+            new KeyValuePair<string, object?>("outcome", outcome));
         lock (_lock)
         {
             Increment(_tenantProvision, outcome);
@@ -36,6 +96,9 @@ public sealed class PlatformMetrics
 
     public void ConfigPublished(string outcome)
     {
+        _configPublishCounter.Add(
+            1,
+            new KeyValuePair<string, object?>("outcome", outcome));
         lock (_lock)
         {
             Increment(_configPublish, outcome);
@@ -44,20 +107,32 @@ public sealed class PlatformMetrics
 
     public void TenantQuotaEvaluated(string outcome)
     {
+        _quotaEvaluationCounter.Add(
+            1,
+            new KeyValuePair<string, object?>("outcome", outcome));
         lock (_lock)
         {
             Increment(_quotaEvaluation, outcome);
         }
     }
 
-    public void AuditFlushFailed() =>
+    public void AuditFlushFailed()
+    {
+        _auditFlushFailureCounter.Add(1);
         Interlocked.Increment(ref _auditFlushFailures);
+    }
 
     public void HttpRequestCompleted(int statusCode)
     {
+        var tags = new TagList
+        {
+            { "http.response.status_code", statusCode },
+        };
+        _httpRequestCounter.Add(1, tags);
         Interlocked.Increment(ref _httpRequests);
         if (statusCode >= 500)
         {
+            _httpErrorCounter.Add(1, tags);
             Interlocked.Increment(ref _httpErrors);
         }
     }

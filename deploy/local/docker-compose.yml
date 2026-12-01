@@ -94,6 +94,13 @@ services:
       Telemetry__AdminPassword: ${GREPTIME_ADMIN_PASSWORD:-}
       Ingestion__PublishedConfigPath: /var/lib/observatory/collector/config.yaml
       Ingestion__PullToken: ${CONFIG_PULL_TOKEN:-local-config-pull-token-change-me}
+      Observability__Enabled: "true"
+      Observability__OtlpEndpoint: http://otel-collector:4317
+      Observability__ServiceName: observatory-control-plane
+      Observability__TenantId: 10000000-0000-0000-0000-000000000002
+      Observability__TraceSampleRatio: "1"
+      Observability__MetricExportIntervalMilliseconds: "15000"
+      Observability__ExportLogs: "true"
       Audit__SpoolDirectory: /var/lib/observatory/audit
     depends_on:
       postgres:

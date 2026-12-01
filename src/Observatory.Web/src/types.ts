@@ -53,6 +53,7 @@ export type TelemetryQueryResult = {
   rows: TelemetryRow[];
   truncated: boolean;
   notice?: string | null;
+  nextCursor?: string | null;
 };
 
 export type SavedSearch = {

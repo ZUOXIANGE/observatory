@@ -10,11 +10,9 @@ public static class IdentityEndpoints
     public static RouteGroupBuilder MapAuthenticationEndpoints(this RouteGroupBuilder group)
     {
         group.MapPost("/login", LoginAsync)
-            .AllowAnonymous()
-            .RequireRateLimiting("auth");
+            .AllowAnonymous();
         group.MapPost("/refresh", RefreshAsync)
-            .AllowAnonymous()
-            .RequireRateLimiting("auth");
+            .AllowAnonymous();
         group.MapPost("/logout", LogoutAsync).AllowAnonymous();
         group.MapGet("/me", MeAsync).RequireAuthorization();
         return group;
@@ -23,9 +21,17 @@ public static class IdentityEndpoints
     private static async Task<IResult> LoginAsync(
         LoginRequest request,
         AuthService auth,
+        AuthRateLimiter rateLimiter,
         HttpContext http,
         CancellationToken cancellationToken)
     {
+        if (!rateLimiter.TryAcquire(
+                "login",
+                AuthRateLimiter.NormalizeUserName(request.UserName)))
+        {
+            return RateLimited();
+        }
+
         var result = await auth.LoginAsync(
             request.UserName,
             request.Password,
@@ -38,9 +44,17 @@ public static class IdentityEndpoints
     private static async Task<IResult> RefreshAsync(
         RefreshRequest request,
         AuthService auth,
+        AuthRateLimiter rateLimiter,
         HttpContext http,
         CancellationToken cancellationToken)
     {
+        if (!rateLimiter.TryAcquire(
+                "refresh",
+                AuthRateLimiter.HashSecret(request.RefreshToken)))
+        {
+            return RateLimited();
+        }
+
         var result = await auth.RefreshAsync(
             request.RefreshToken,
             GetDeviceFingerprint(http),
@@ -94,5 +108,11 @@ public static class IdentityEndpoints
         var client = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         return $"{client}|{userAgent}";
     }
+
+    private static IResult RateLimited() =>
+        Results.Ok(new ApiEnvelope<object>(
+            BusinessCodes.RateLimited,
+            "请求过于频繁，请稍后重试。",
+            null));
 }
 

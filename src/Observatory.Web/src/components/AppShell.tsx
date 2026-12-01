@@ -32,7 +32,7 @@ import {
   UserRound,
   Waypoints
 } from "lucide-react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 
 const navigation = [
@@ -51,12 +51,34 @@ const navigation = [
 
 const drawerWidth = 224;
 
+export function getTenantSwitchRedirect(pathname: string) {
+  if (/^\/dashboards\/[^/]+\/?$/.test(pathname)) {
+    return "/dashboards";
+  }
+  if (/^\/traces\/[^/]+\/?$/.test(pathname)) {
+    return "/traces";
+  }
+  return null;
+}
+
 export function AppShell() {
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up("lg"));
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
   const { user, tenants, activeTenantId, setActiveTenantId, logout } = useAuth();
+
+  const switchTenant = (tenantId: string) => {
+    if (tenantId === activeTenantId) {
+      return;
+    }
+    const redirect = getTenantSwitchRedirect(location.pathname);
+    setActiveTenantId(tenantId);
+    if (redirect) {
+      navigate(redirect, { replace: true });
+    }
+  };
 
   const navigationContent = (
     <Box
@@ -239,7 +261,7 @@ export function AppShell() {
             <Select
               size="small"
               value={activeTenantId ?? ""}
-              onChange={(event) => setActiveTenantId(event.target.value)}
+              onChange={(event) => switchTenant(event.target.value)}
               displayEmpty
               IconComponent={ChevronDown}
               sx={{

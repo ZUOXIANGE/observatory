@@ -6,12 +6,33 @@ receivers:
         endpoint: 0.0.0.0:4317
       http:
         endpoint: 0.0.0.0:4318
+  prometheus/self:
+    config:
+      scrape_configs:
+        - job_name: observatory-collector
+          scrape_interval: 15s
+          scrape_timeout: 10s
+          static_configs:
+            - targets: ["127.0.0.1:8888"]
+              labels:
+                service_instance_id: "${env:HOSTNAME}"
 
 processors:
   memory_limiter:
     check_interval: 1s
     limit_mib: 1024
     spike_limit_mib: 256
+  resource/self:
+    attributes:
+      - key: tenant_id
+        value: "10000000-0000-0000-0000-000000000002"
+        action: upsert
+      - key: service.name
+        value: observatory-collector
+        action: upsert
+      - key: service.instance.id
+        value: "${env:HOSTNAME}"
+        action: upsert
   tail_sampling/t_demo_commerce:
     decision_wait: 30s
     num_traces: 50000
@@ -185,7 +206,13 @@ service:
   extensions: [health_check, file_storage]
   telemetry:
     resource:
-      service.name: observatory-collector
+      attributes:
+        - name: service.name
+          value: observatory-collector
+        - name: service.instance.id
+          value: "${env:HOSTNAME}"
+        - name: tenant_id
+          value: "10000000-0000-0000-0000-000000000002"
     metrics:
       readers:
         - pull:
@@ -206,6 +233,10 @@ service:
       receivers: [otlp]
       processors: [memory_limiter]
       exporters: [routing/traces]
+    metrics/self:
+      receivers: [prometheus/self]
+      processors: [memory_limiter, resource/self]
+      exporters: [otlp_http/metrics/t_platform]
     metrics/quarantine:
       receivers: [routing/metrics]
       exporters: [file/quarantine]

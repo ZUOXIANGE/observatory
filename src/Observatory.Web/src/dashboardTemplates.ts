@@ -70,6 +70,8 @@ const traceWindow = `timestamp >= now() - INTERVAL '${hoursVariable} hour'`;
 const metricWindow = `greptime_timestamp >= now() - INTERVAL '${hoursVariable} hour'`;
 const logServiceFilter = `('${serviceVariable}' = '' OR service_name = '${serviceVariable}')`;
 const traceServiceFilter = `('${serviceVariable}' = '' OR service_name = '${serviceVariable}')`;
+const platformServiceFilter = "service_name = 'observatory-control-plane'";
+const collectorServiceFilter = "service_name = 'observatory-collector'";
 const rootSpanFilter = "(parent_span_id IS NULL OR parent_span_id = '')";
 const serverSpanFilter = "span_kind = 'SPAN_KIND_SERVER'";
 const errorSpanFilter =
@@ -379,36 +381,102 @@ WHERE ${metricWindow}`.trim();
 const collectorQueueSql = `
 SELECT MAX(greptime_value) AS value
 FROM otelcol_exporter_queue_size
-WHERE ${metricWindow}`.trim();
+WHERE ${metricWindow}
+  AND ${collectorServiceFilter}`.trim();
 
 const collectorQueueCapacitySql = `
 SELECT MAX(greptime_value) AS value
 FROM otelcol_exporter_queue_capacity
-WHERE ${metricWindow}`.trim();
+WHERE ${metricWindow}
+  AND ${collectorServiceFilter}`.trim();
 
 const collectorQueueTrendSql = `
 SELECT ${metricBucketExpression} AS timestamp, MAX(greptime_value) AS value
 FROM otelcol_exporter_queue_size
 WHERE ${metricWindow}
+  AND ${collectorServiceFilter}
 GROUP BY timestamp
 ORDER BY timestamp`.trim();
 
 const collectorMemorySql = `
 SELECT MAX(greptime_value) / 1048576.0 AS value
-FROM otelcol_process_memory_rss_bytes
-WHERE ${metricWindow}`.trim();
+FROM otelcol_process_memory_rss
+WHERE ${metricWindow}
+  AND ${collectorServiceFilter}`.trim();
 
 const collectorUptimeSql = `
 SELECT MAX(greptime_value) / 3600.0 AS value
-FROM otelcol_process_uptime_seconds_total
-WHERE ${metricWindow}`.trim();
+FROM otelcol_process_uptime_total
+WHERE ${metricWindow}
+  AND ${collectorServiceFilter}`.trim();
 
 const collectorMemoryTrendSql = `
 SELECT ${metricBucketExpression} AS timestamp, MAX(greptime_value) / 1048576.0 AS value
-FROM otelcol_process_memory_rss_bytes
+FROM otelcol_process_memory_rss
 WHERE ${metricWindow}
+  AND ${collectorServiceFilter}
 GROUP BY timestamp
 ORDER BY timestamp`.trim();
+
+const controlPlaneRequestRateSql = `
+SELECT SUM(max_value - min_value) / (${hoursVariable} * 60.0) AS value
+FROM (
+  SELECT http_response_status_code,
+         MAX(greptime_value) AS max_value,
+         MIN(greptime_value) AS min_value,
+         MAX(greptime_timestamp) AS greptime_timestamp
+  FROM observatory_http_requests_total
+  WHERE ${metricWindow}
+    AND ${platformServiceFilter}
+  GROUP BY http_response_status_code
+) AS per_status
+WHERE greptime_timestamp >= now() - INTERVAL '${hoursVariable} hour'`.trim();
+
+const controlPlaneErrorRateSql = `
+SELECT 100.0 *
+       SUM(CASE WHEN TRY_CAST(http_response_status_code AS INT) >= 500
+                THEN max_value - min_value ELSE 0 END)
+       / NULLIF(SUM(max_value - min_value), 0) AS value
+FROM (
+  SELECT http_response_status_code,
+         MAX(greptime_value) AS max_value,
+         MIN(greptime_value) AS min_value,
+         MAX(greptime_timestamp) AS greptime_timestamp
+  FROM observatory_http_requests_total
+  WHERE ${metricWindow}
+    AND ${platformServiceFilter}
+  GROUP BY http_response_status_code
+) AS per_status
+WHERE greptime_timestamp >= now() - INTERVAL '${hoursVariable} hour'`.trim();
+
+const controlPlaneActiveRequestsSql = `
+SELECT MAX(greptime_value) AS value
+FROM http_server_active_requests
+WHERE ${metricWindow}
+  AND ${platformServiceFilter}`.trim();
+
+const controlPlaneHeapSql = `
+SELECT MAX(greptime_value) / 1048576.0 AS value
+FROM dotnet_gc_last_collection_heap_size_bytes
+WHERE ${metricWindow}
+  AND ${platformServiceFilter}`.trim();
+
+const controlPlaneErrorLogTrendSql = `
+SELECT ${bucketExpression} AS timestamp, COUNT(*) AS value
+FROM opentelemetry_logs
+WHERE ${logWindow}
+  AND ${platformServiceFilter}
+  AND ${errorLogFilter}
+GROUP BY timestamp
+ORDER BY timestamp`.trim();
+
+const controlPlaneRecentLogsSql = `
+SELECT timestamp AS time, severity_text AS severity, body AS message
+FROM opentelemetry_logs
+WHERE ${logWindow}
+  AND ${platformServiceFilter}
+ORDER BY timestamp DESC
+LIMIT 20`.trim();
 
 const dbConnectionTrendSql = `
 SELECT ${metricBucketExpression} AS timestamp, MAX(greptime_value) AS value
@@ -1030,33 +1098,78 @@ const databaseMessaging: DashboardTemplate = {
 
 const collectorHealth: DashboardTemplate = {
   id: "collector-health",
-  name: "Collector 自监控",
-  description: "Collector 队列、内存与运行时长，用于发现采集侧积压。",
+  name: "平台自监控",
+  description: "控制面请求、内存与日志，以及 Collector 队列、内存和运行时长。",
   folder: "内置模板",
   category: "基础设施",
-  tags: ["Collector", "队列", "内存"],
+  tags: ["控制面", "Collector", "队列", "内存"],
   accent: "slate",
   panels: [
+    singleQueryPanel(
+      "control-plane-request-rate",
+      "控制面请求速率",
+      "stat",
+      controlPlaneRequestRateSql,
+      { x: 0, y: 0, w: 3, h: 3 },
+      "req/min"
+    ),
+    singleQueryPanel(
+      "control-plane-error-rate",
+      "控制面 5xx 比例",
+      "stat",
+      controlPlaneErrorRateSql,
+      { x: 3, y: 0, w: 3, h: 3 },
+      "%"
+    ),
+    singleQueryPanel(
+      "control-plane-active-requests",
+      "控制面活跃请求",
+      "stat",
+      controlPlaneActiveRequestsSql,
+      { x: 6, y: 0, w: 3, h: 3 }
+    ),
+    singleQueryPanel(
+      "control-plane-heap",
+      "控制面 GC 堆",
+      "stat",
+      controlPlaneHeapSql,
+      { x: 9, y: 0, w: 3, h: 3 },
+      "MiB"
+    ),
+    singleQueryPanel(
+      "control-plane-error-logs",
+      "控制面错误日志",
+      "timeseries",
+      controlPlaneErrorLogTrendSql,
+      { x: 0, y: 3, w: 6, h: 5 }
+    ),
+    singleQueryPanel(
+      "control-plane-recent-logs",
+      "最近控制面日志",
+      "table",
+      controlPlaneRecentLogsSql,
+      { x: 6, y: 3, w: 6, h: 5 }
+    ),
     singleQueryPanel(
       "collector-queue",
       "队列大小",
       "stat",
       collectorQueueSql,
-      { x: 0, y: 0, w: 3, h: 3 }
+      { x: 0, y: 8, w: 3, h: 3 }
     ),
     singleQueryPanel(
       "collector-capacity",
       "队列容量",
       "stat",
       collectorQueueCapacitySql,
-      { x: 3, y: 0, w: 3, h: 3 }
+      { x: 3, y: 8, w: 3, h: 3 }
     ),
     singleQueryPanel(
       "collector-memory",
       "Collector 内存",
       "stat",
       collectorMemorySql,
-      { x: 6, y: 0, w: 3, h: 3 },
+      { x: 6, y: 8, w: 3, h: 3 },
       "MiB"
     ),
     singleQueryPanel(
@@ -1064,7 +1177,7 @@ const collectorHealth: DashboardTemplate = {
       "运行时长",
       "stat",
       collectorUptimeSql,
-      { x: 9, y: 0, w: 3, h: 3 },
+      { x: 9, y: 8, w: 3, h: 3 },
       "h"
     ),
     singleQueryPanel(
@@ -1072,14 +1185,14 @@ const collectorHealth: DashboardTemplate = {
       "队列趋势",
       "timeseries",
       collectorQueueTrendSql,
-      { x: 0, y: 3, w: 6, h: 5 }
+      { x: 0, y: 11, w: 6, h: 5 }
     ),
     singleQueryPanel(
       "collector-memory-trend",
       "内存趋势",
       "timeseries",
       collectorMemoryTrendSql,
-      { x: 6, y: 3, w: 6, h: 5 },
+      { x: 6, y: 11, w: 6, h: 5 },
       "MiB"
     )
   ]

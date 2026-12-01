@@ -25,6 +25,7 @@ public sealed class DemoTelemetryQueryDriver(TimeProvider clock) : ITelemetryQue
             "logs.by_trace" => Logs(now, rowLimit, traceId),
             "logs.stats" => LogStats(),
             "logs.attributes" => LogAttributes(),
+            "logs.attribute_keys" => LogAttributeKeys(),
             "logs.context" => Logs(now, rowLimit, traceId),
             "traces.by_trace" => Trace(traceId, now, rowLimit),
             "traces.search" => TraceSearch(now, rowLimit, traceId),
@@ -226,5 +227,24 @@ public sealed class DemoTelemetryQueryDriver(TimeProvider clock) : ITelemetryQue
             ],
             false,
             "Demo log attributes.");
+
+    private static TelemetryQueryResult LogAttributeKeys() =>
+        new(
+            "logs.attribute_keys",
+            ["key", "total"],
+            [
+                new Dictionary<string, object?>
+                {
+                    ["key"] = "deployment.environment",
+                    ["total"] = 12,
+                },
+                new Dictionary<string, object?>
+                {
+                    ["key"] = "host.name",
+                    ["total"] = 12,
+                },
+            ],
+            false,
+            "Demo log attribute keys.");
 }
 

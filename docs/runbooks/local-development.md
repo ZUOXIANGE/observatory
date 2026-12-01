@@ -18,6 +18,36 @@ cd D:\AI\Otel
 | OTLP gRPC | `127.0.0.1:4317` |
 | OTLP HTTP | `127.0.0.1:4318` |
 | Collector Health | `http://localhost:13133` |
+| Collector Prometheus 输出（仅排障） | `http://localhost:18888/metrics` |
+
+## 平台自监控
+
+本地栈不需要外部 Prometheus。控制面通过 `Observability__OtlpEndpoint`
+把三类信号发给 Collector；Collector 通过内置 `prometheus/self`
+接收器抓取自身的 `127.0.0.1:8888/metrics`，两者都写入 `t_platform`。
+
+验证控制面数据已经落库：
+
+```powershell
+$body = @{ sql = "SELECT service_name, COUNT(*) AS points FROM observatory_http_requests_total WHERE greptime_timestamp >= now() - INTERVAL '15 minute' GROUP BY service_name" }
+Invoke-RestMethod -Method Post `
+  -Uri 'http://localhost:14000/v1/sql?db=t_platform' `
+  -ContentType 'application/x-www-form-urlencoded' `
+  -Body $body
+```
+
+结果应包含 `observatory-control-plane`。Collector 自身指标查询
+`otelcol_exporter_queue_size` 时应包含 `observatory-collector`。
+
+控制面导出配置位于 `Observability` 配置节：
+
+| 配置 | 默认值 | 说明 |
+|---|---|---|
+| `Enabled` | `true` | 是否启用平台自身 OTLP 导出 |
+| `OtlpEndpoint` | `http://localhost:4317` | Compose 内为 `http://otel-collector:4317` |
+| `TenantId` | `10000000-0000-0000-0000-000000000002` | 平台租户 |
+| `MetricExportIntervalMilliseconds` | `15000` | 指标导出间隔 |
+| `ExportLogs` | `true` | 是否同时导出结构化日志 |
 
 ## 停止
 

@@ -21,7 +21,7 @@
 - Collector 配置版本、发布、激活与历史回滚，运行中的 Collector 自动拉取并热重载
 - Collector 持久发送队列、失败重试、手动内存保护，以及按租户配置的错误/慢链路/概率 tail sampling
 - 租户 SQL 动态表白名单、强制时间范围、只读查询并发/QPS 闸门、写入流量/存储/series 配额与超限隔离路由
-- 控制面 `/health/ready`、`/metrics` 与 Collector Prometheus 指标，以及外部自监控告警规则
+- 控制面通过 OTLP 将 traces、logs、metrics 写入 `t_platform`，Collector 自抓取自身指标后回写 GreptimeDB，无需外部 Prometheus
 - Kubernetes Helm Chart、租户 OTLP Agent、NetworkPolicy、PDB、PostgreSQL 备份 CronJob 与生产运维 Runbook
 - 持久化审计 spool，数据库暂时不可用时保留事件并在恢复后幂等写入
 - 指标浏览器、PromQL、SQL 指标公式与多序列图表
@@ -63,6 +63,32 @@ cd D:\AI\Otel
 ```
 
 这些凭据只用于本地开发。通过环境变量 `AUTH_SIGNING_KEY` 和 `SEED_ADMIN_PASSWORD` 覆盖默认值。
+
+## 平台自监控
+
+平台自身作为 `Platform` 租户接入同一条 Collector 链路，不依赖外部 Prometheus：
+
+```text
+控制面 OTLP/gRPC -> Collector -> t_platform
+Collector /metrics -> 内置 prometheusreceiver -> t_platform
+```
+
+控制面资源固定带有：
+
+```text
+tenant_id = 10000000-0000-0000-0000-000000000002
+service.name = observatory-control-plane
+```
+
+Collector 自身指标固定带有：
+
+```text
+tenant_id = 10000000-0000-0000-0000-000000000002
+service.name = observatory-collector
+service.instance.id = 容器 HOSTNAME
+```
+
+登录后切换到 `Platform` 租户，在仪表盘模板中使用“平台自监控”查看控制面请求、5xx、GC 堆、错误日志，以及 Collector 队列、内存和运行时长。控制面 `/metrics` 仍保留用于兼容和排障，但不是平台自监控的前置条件。
 
 ## 写入演示遥测
 

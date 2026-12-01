@@ -82,6 +82,10 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.controlPlane.existingSecrets.authSigningKey }}
                   key: signingKey
+            {{- range $index, $network := .Values.controlPlane.forwardedHeaders.knownNetworks }}
+            - name: ForwardedHeaders__KnownNetworks__{{ $index }}
+              value: {{ $network | quote }}
+            {{- end }}
             {{- if .Values.controlPlane.seed.enabled }}
             - name: Seed__Enabled
               value: "true"
@@ -138,6 +142,20 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.controlPlane.existingSecrets.ingestion }}
                   key: pullToken
+            - name: Observability__Enabled
+              value: {{ .Values.controlPlane.observability.enabled | quote }}
+            - name: Observability__OtlpEndpoint
+              value: {{ printf "http://%s-collector:%v" (include "observatory.fullname" .) .Values.collector.service.grpcPort | quote }}
+            - name: Observability__ServiceName
+              value: observatory-control-plane
+            - name: Observability__TenantId
+              value: {{ .Values.controlPlane.observability.tenantId | quote }}
+            - name: Observability__TraceSampleRatio
+              value: {{ .Values.controlPlane.observability.traceSampleRatio | quote }}
+            - name: Observability__MetricExportIntervalMilliseconds
+              value: {{ .Values.controlPlane.observability.metricExportIntervalMilliseconds | quote }}
+            - name: Observability__ExportLogs
+              value: {{ .Values.controlPlane.observability.exportLogs | quote }}
             - name: Audit__SpoolDirectory
               value: /var/lib/observatory/audit
           readinessProbe:

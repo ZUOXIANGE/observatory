@@ -28,6 +28,18 @@ controlPlane:
     authSigningKey: observatory-auth
     telemetry: observatory-telemetry
     ingestion: observatory-ingestion
+  forwardedHeaders:
+    knownNetworks:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+      - fc00::/7
+  observability:
+    enabled: true
+    tenantId: 10000000-0000-0000-0000-000000000002
+    traceSampleRatio: 1
+    metricExportIntervalMilliseconds: 15000
+    exportLogs: true
   podDisruptionBudget:
     minAvailable: 1
 
@@ -64,7 +76,7 @@ networkPolicy:
     observatory.io/ingestion-client: "true"
 
 monitoring:
-  enabled: true
+  enabled: false
   scrapeInterval: 30s
   prometheusNamespace: monitoring
 

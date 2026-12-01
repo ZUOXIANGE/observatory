@@ -18,7 +18,8 @@ public sealed record TelemetryQueryResult(
     IReadOnlyList<string> Columns,
     IReadOnlyList<IReadOnlyDictionary<string, object?>> Rows,
     bool Truncated,
-    string? Notice = null);
+    string? Notice = null,
+    string? NextCursor = null);
 
 public sealed record LogAttributeFilter(
     string Key,

@@ -21,6 +21,12 @@ public sealed partial class CollectorConfigRenderer
             throw new ArgumentException("At least one tenant is required.", nameof(source));
         }
 
+        var platformTenant = tenants.FirstOrDefault(
+            tenant => string.Equals(
+                tenant.StorageDatabase,
+                "t_platform",
+                StringComparison.Ordinal));
+
         foreach (var tenant in tenants)
         {
             if (!DatabasePattern().IsMatch(tenant.StorageDatabase))
@@ -47,12 +53,39 @@ public sealed partial class CollectorConfigRenderer
         yaml.AppendLine("        endpoint: 0.0.0.0:4317");
         yaml.AppendLine("      http:");
         yaml.AppendLine("        endpoint: 0.0.0.0:4318");
+        if (platformTenant is not null)
+        {
+            yaml.AppendLine("  prometheus/self:");
+            yaml.AppendLine("    config:");
+            yaml.AppendLine("      scrape_configs:");
+            yaml.AppendLine("        - job_name: observatory-collector");
+            yaml.AppendLine("          scrape_interval: 15s");
+            yaml.AppendLine("          scrape_timeout: 10s");
+            yaml.AppendLine("          static_configs:");
+            yaml.AppendLine("            - targets: [\"127.0.0.1:8888\"]");
+            yaml.AppendLine("              labels:");
+            yaml.AppendLine("                service_instance_id: \"${env:HOSTNAME}\"");
+        }
         yaml.AppendLine();
         yaml.AppendLine("processors:");
         yaml.AppendLine("  memory_limiter:");
         yaml.AppendLine("    check_interval: 1s");
         yaml.AppendLine("    limit_mib: 1024");
         yaml.AppendLine("    spike_limit_mib: 256");
+        if (platformTenant is not null)
+        {
+            yaml.AppendLine("  resource/self:");
+            yaml.AppendLine("    attributes:");
+            yaml.AppendLine("      - key: tenant_id");
+            yaml.AppendLine($"        value: \"{platformTenant.TenantId}\"");
+            yaml.AppendLine("        action: upsert");
+            yaml.AppendLine("      - key: service.name");
+            yaml.AppendLine("        value: observatory-collector");
+            yaml.AppendLine("        action: upsert");
+            yaml.AppendLine("      - key: service.instance.id");
+            yaml.AppendLine("        value: \"${env:HOSTNAME}\"");
+            yaml.AppendLine("        action: upsert");
+        }
         foreach (var tenant in tenants)
         {
             RenderTailSamplingProcessor(yaml, tenant);
@@ -110,7 +143,16 @@ public sealed partial class CollectorConfigRenderer
         yaml.AppendLine("  extensions: [health_check, file_storage]");
         yaml.AppendLine("  telemetry:");
         yaml.AppendLine("    resource:");
-        yaml.AppendLine("      service.name: observatory-collector");
+        yaml.AppendLine("      attributes:");
+        yaml.AppendLine("        - name: service.name");
+        yaml.AppendLine("          value: observatory-collector");
+        yaml.AppendLine("        - name: service.instance.id");
+        yaml.AppendLine("          value: \"${env:HOSTNAME}\"");
+        if (platformTenant is not null)
+        {
+            yaml.AppendLine("        - name: tenant_id");
+            yaml.AppendLine($"          value: \"{platformTenant.TenantId}\"");
+        }
         yaml.AppendLine("    metrics:");
         yaml.AppendLine("      readers:");
         yaml.AppendLine("        - pull:");
@@ -122,6 +164,13 @@ public sealed partial class CollectorConfigRenderer
         RenderIngressPipeline(yaml, "metrics", "routing/metrics");
         RenderIngressPipeline(yaml, "logs", "routing/logs");
         RenderIngressPipeline(yaml, "traces", "routing/traces");
+        if (platformTenant is not null)
+        {
+            yaml.AppendLine("    metrics/self:");
+            yaml.AppendLine("      receivers: [prometheus/self]");
+            yaml.AppendLine("      processors: [memory_limiter, resource/self]");
+            yaml.AppendLine("      exporters: [otlp_http/metrics/t_platform]");
+        }
         RenderQuarantinePipeline(yaml, "metrics");
         RenderQuarantinePipeline(yaml, "logs");
         RenderQuarantinePipeline(yaml, "traces");

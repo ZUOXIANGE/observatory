@@ -23,7 +23,8 @@ public sealed record QueryVariables(
     string? SortDirection = null,
     IReadOnlyList<LogAttributeFilter>? AttributeFilters = null,
     IReadOnlyList<string>? AttributeKeys = null,
-    string? ValueSearch = null);
+    string? ValueSearch = null,
+    string? Cursor = null);
 
 public sealed record QueryTimeRange(DateTimeOffset? From, DateTimeOffset? To);
 
@@ -66,6 +67,7 @@ public sealed class TelemetryTemplateCatalog
             "logs.facets" => RenderLogFacets(timeRange, requestedLimit),
             "logs.stats" => RenderLogStats(variables, timeRange),
             "logs.attributes" => RenderLogAttributes(variables, timeRange, requestedLimit),
+            "logs.attribute_keys" => RenderLogAttributeKeys(variables, timeRange, requestedLimit),
             "logs.attribute_counts" => RenderLogAttributeCounts(variables, timeRange),
             "logs.attribute_values" => RenderLogAttributeValues(variables, timeRange, requestedLimit),
             "logs.context" => RenderLogContext(variables, timeRange, requestedLimit),
@@ -93,18 +95,14 @@ public sealed class TelemetryTemplateCatalog
         }
 
         var limit = ClampLimit(requestedLimit, 100, 500);
-        var sortColumn = variables.SortBy?.Trim().ToLowerInvariant() switch
+        var sortColumn = LogCursorCodec.NormalizeSortBy(variables.SortBy);
+        var sortDirection = LogCursorCodec.NormalizeDirection(variables.SortDirection);
+        var sortExpression = sortColumn switch
         {
-            "service" or "service_name" => "service_name",
-            "severity" => "severity_text",
+            "service_name" => "COALESCE(service_name, '')",
+            "severity_text" => "COALESCE(severity_text, '')",
             _ => "timestamp",
         };
-        var sortDirection = string.Equals(
-            variables.SortDirection,
-            "asc",
-            StringComparison.OrdinalIgnoreCase)
-            ? "ASC"
-            : "DESC";
         var parameters = new Dictionary<string, object?>
         {
             ["From"] = range.Value!.From!.Value.UtcDateTime,
@@ -113,10 +111,29 @@ public sealed class TelemetryTemplateCatalog
             ["Severity"] = EmptyToNull(variables.Severity),
             ["TraceId"] = EmptyToNull(variables.TraceId),
             ["Search"] = EmptyToNull(variables.Search),
-            ["BeforeTimestamp"] = variables.BeforeTimestamp?.UtcDateTime ??
-                DateTime.UtcNow.AddYears(100),
             ["Limit"] = limit + 1,
         };
+        var cursorPredicate = string.Empty;
+        if (!string.IsNullOrWhiteSpace(variables.Cursor))
+        {
+            if (!LogCursorCodec.TryDecode(variables.Cursor, out var cursor) ||
+                cursor.SortBy != sortColumn ||
+                cursor.SortDirection != sortDirection)
+            {
+                return OperationResult<RenderedQuery>.Failure(
+                    BusinessCodes.QueryShapeRequired,
+                    "日志分页游标无效或与当前排序不一致。");
+            }
+            cursorPredicate = LogCursorCodec.BuildPredicate(
+                cursor,
+                sortExpression,
+                parameters);
+        }
+        else if (variables.BeforeTimestamp is not null)
+        {
+            parameters["BeforeTimestamp"] = variables.BeforeTimestamp.Value.UtcDateTime;
+            cursorPredicate = "AND timestamp < @BeforeTimestamp";
+        }
         var attributePredicate = BuildLogAttributePredicate(parameters, variables);
         var sql = $"""
             SELECT timestamp AS ts, service_name, severity_text AS severity,
@@ -129,8 +146,8 @@ public sealed class TelemetryTemplateCatalog
               AND (@TraceId IS NULL OR trace_id = @TraceId)
               AND (@Search IS NULL OR body @@ @Search)
               {attributePredicate}
-              AND timestamp < @BeforeTimestamp
-            ORDER BY {sortColumn} {sortDirection}
+              {cursorPredicate}
+            ORDER BY {LogCursorCodec.OrderBy(sortExpression, sortDirection)}
             LIMIT @Limit
             """;
 
@@ -276,6 +293,50 @@ public sealed class TelemetryTemplateCatalog
             """;
         return OperationResult<RenderedQuery>.Success(
             new RenderedQuery("logs.attribute_counts", sql, parameters, LogTables));
+    }
+
+    private static OperationResult<RenderedQuery> RenderLogAttributeKeys(
+        QueryVariables variables,
+        QueryTimeRange timeRange,
+        int requestedLimit)
+    {
+        var range = ValidateRange(timeRange, TimeSpan.FromDays(7));
+        if (!range.IsSuccess)
+        {
+            return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
+        }
+
+        var limit = ClampLimit(requestedLimit, 160, 160);
+        var parameters = new Dictionary<string, object?>
+        {
+            ["From"] = range.Value!.From!.Value.UtcDateTime,
+            ["To"] = range.Value.To!.Value.UtcDateTime,
+            ["Service"] = EmptyToNull(variables.Service),
+            ["Severity"] = EmptyToNull(variables.Severity),
+            ["TraceId"] = EmptyToNull(variables.TraceId),
+            ["Search"] = EmptyToNull(variables.Search),
+            ["Limit"] = limit,
+        };
+        var attributePredicate = BuildLogAttributePredicate(parameters, variables);
+        var sql = $"""
+            SELECT key, COUNT(*) AS total
+            FROM opentelemetry_logs
+            CROSS JOIN UNNEST(json_keys(log_attributes)) AS attribute_keys(key)
+            WHERE timestamp >= @From
+              AND timestamp < @To
+              AND (@Service IS NULL OR service_name = @Service)
+              AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
+              AND (@TraceId IS NULL OR trace_id = @TraceId)
+              AND (@Search IS NULL OR body @@ @Search)
+              {attributePredicate}
+              AND key IS NOT NULL
+              AND key <> ''
+            GROUP BY key
+            ORDER BY total DESC, key ASC
+            LIMIT @Limit
+            """;
+        return OperationResult<RenderedQuery>.Success(
+            new RenderedQuery("logs.attribute_keys", sql, parameters, LogTables));
     }
 
     private static OperationResult<RenderedQuery> RenderLogAttributeValues(

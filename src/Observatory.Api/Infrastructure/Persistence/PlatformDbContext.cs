@@ -95,6 +95,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.Property(item => item.Id).ValueGeneratedNever();
             entity.Property(item => item.Name).HasMaxLength(200).IsRequired();
             entity.Property(item => item.DefinitionJson).HasColumnType("jsonb").IsRequired();
+            entity.Property(item => item.Version).IsConcurrencyToken();
             entity.HasIndex(item => new { item.TenantId, item.Name }).IsUnique();
             entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId).OnDelete(DeleteBehavior.Cascade);
         });

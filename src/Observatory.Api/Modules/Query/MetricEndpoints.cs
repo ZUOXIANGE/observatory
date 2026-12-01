@@ -286,20 +286,23 @@ public static partial class MetricEndpoints
         var suggestions = new List<string> { metric.PromqlHint };
         var timeColumn =
             columns.FirstOrDefault(column =>
-                column.StartsWith("greptime_", StringComparison.OrdinalIgnoreCase)) ??
+                column.Equals("greptime_timestamp", StringComparison.OrdinalIgnoreCase)) ??
             columns.FirstOrDefault(column =>
                 column.Equals("timestamp", StringComparison.OrdinalIgnoreCase)) ??
             columns.FirstOrDefault(column =>
-                column.Equals("ts", StringComparison.OrdinalIgnoreCase));
+                column.Equals("ts", StringComparison.OrdinalIgnoreCase)) ??
+            columns.FirstOrDefault(column =>
+                column.StartsWith("greptime_", StringComparison.OrdinalIgnoreCase) &&
+                column.Contains("timestamp", StringComparison.OrdinalIgnoreCase));
         if (timeColumn is not null)
         {
             suggestions.Add(
-                $"SELECT * FROM {metric.Table} ORDER BY {timeColumn} DESC LIMIT 500");
-        }
-        foreach (var tag in tagKeys.Take(3))
-        {
-            suggestions.Add(
-                $"SELECT {tag}, COUNT(*) AS total FROM {metric.Table} GROUP BY {tag} ORDER BY total DESC");
+                $"SELECT * FROM {metric.Table} WHERE {timeColumn} >= now() - INTERVAL '24 hour' ORDER BY {timeColumn} DESC LIMIT 500");
+            foreach (var tag in tagKeys.Take(3))
+            {
+                suggestions.Add(
+                    $"SELECT {tag}, COUNT(*) AS total FROM {metric.Table} WHERE {timeColumn} >= now() - INTERVAL '24 hour' GROUP BY {tag} ORDER BY total DESC LIMIT 200");
+            }
         }
         return suggestions;
     }

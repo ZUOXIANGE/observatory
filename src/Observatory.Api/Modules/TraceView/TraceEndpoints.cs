@@ -240,7 +240,29 @@ public static class TraceEndpoints
                 null));
         }
 
+        var keyResult = await queryService.ExecuteTemplateAsync(
+            user,
+            new TelemetryQueryRequest(
+                "logs.attribute_keys",
+                tenantId,
+                new QueryVariables(
+                    Service: service,
+                    Severity: severity,
+                    TraceId: traceId,
+                    Search: search,
+                    AttributeKey: attributeKey,
+                    AttributeValue: attributeValue,
+                    AttributeFilters: parsedFilters.Value),
+                new QueryTimeRange(from, to),
+                160),
+            cancellationToken);
         var facets = BuildAttributeFacets(result.Value!.Rows);
+        if (keyResult.IsSuccess)
+        {
+            facets = MergeDiscoveredAttributeKeys(
+                facets,
+                keyResult.Value!.Rows);
+        }
         if (facets.Count == 0)
         {
             return Results.Ok(new ApiEnvelope<IReadOnlyList<LogAttributeFacet>>(
@@ -393,6 +415,7 @@ public static class TraceEndpoints
         string? attributeKey,
         string? attributeValue,
         string? attributeFilters,
+        string? cursor,
         DateTimeOffset? before,
         string? sortBy,
         string? sortDirection,
@@ -434,12 +457,27 @@ public static class TraceEndpoints
                     AttributeKey: attributeKey,
                     AttributeValue: attributeValue,
                     AttributeFilters: parsedFilters.Value,
+                    Cursor: cursor,
                     BeforeTimestamp: before,
                     SortBy: sortBy,
                     SortDirection: sortDirection),
                 new QueryTimeRange(from, to),
                 limit ?? 100),
             cancellationToken);
+        if (result.IsSuccess &&
+            result.Value!.Truncated &&
+            result.Value.Rows.Count > 0)
+        {
+            var nextCursor = LogCursorCodec.EncodeFromRow(
+                LogCursorCodec.NormalizeSortBy(sortBy),
+                LogCursorCodec.NormalizeDirection(sortDirection),
+                result.Value.Rows[^1]);
+            if (nextCursor is not null)
+            {
+                result = OperationResult<TelemetryQueryResult>.Success(
+                    result.Value with { NextCursor = nextCursor });
+            }
+        }
         return Results.Ok(ApiEnvelope<TelemetryQueryResult>.From(result));
     }
 
@@ -650,6 +688,36 @@ public static class TraceEndpoints
                     .Take(20)
                     .Select(value => new LogAttributeValue(value.Key, value.Value))
                     .ToList()))
+            .ToList();
+    }
+
+    private static IReadOnlyList<LogAttributeFacet> MergeDiscoveredAttributeKeys(
+        IReadOnlyList<LogAttributeFacet> facets,
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> keyRows)
+    {
+        var byKey = facets.ToDictionary(item => item.Key, StringComparer.OrdinalIgnoreCase);
+        foreach (var row in keyRows)
+        {
+            var key = Convert.ToString(
+                row.GetValueOrDefault("key") ??
+                row.Values.FirstOrDefault())?.Trim();
+            if (string.IsNullOrWhiteSpace(key) ||
+                key.Length > LogAttributeFilterParser.MaximumKeyLength ||
+                byKey.ContainsKey(key))
+            {
+                continue;
+            }
+
+            byKey[key] = new LogAttributeFacet(
+                key,
+                0,
+                0,
+                "string",
+                []);
+        }
+
+        return byKey.Values
+            .OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 

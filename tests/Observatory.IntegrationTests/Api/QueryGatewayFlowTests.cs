@@ -89,6 +89,25 @@ public sealed class QueryGatewayFlowTests
     }
 
     [Fact]
+    public async Task Log_attribute_explorer_merges_discovered_keys()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var seeded = await SeedTenantsAndUsersAsync(factory);
+        await AuthenticateAsync(client, "tenant-user");
+        var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(-1).ToString("O"));
+        var to = Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O"));
+
+        var body = await client.GetFromJsonAsync<ApiEnvelope<LogAttributeFacet[]>>(
+            $"/api/v1/logs/attributes?tenantId={seeded.TenantA}&from={from}&to={to}",
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(BusinessCodes.Ok, body!.Code);
+        Assert.Contains(body.Data!, item => item.Key == "deployment.environment");
+        Assert.Contains(body.Data!, item => item.Key == "host.name");
+    }
+
+    [Fact]
     public async Task Tenant_user_can_execute_promql_for_an_assigned_tenant()
     {
         await using var factory = new ApiWebApplicationFactory();

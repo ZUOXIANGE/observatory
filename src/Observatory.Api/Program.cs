@@ -1,7 +1,9 @@
 using System.Text;
+using System.Net;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
@@ -22,6 +24,36 @@ using Observatory.Api.Modules.Tenancy;
 using Observatory.Api.Modules.TraceView;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var forwardedHeaders = builder.Configuration.GetSection("ForwardedHeaders");
+var knownNetworks = forwardedHeaders.GetSection("KnownNetworks").Get<string[]>() ?? [];
+var knownProxies = forwardedHeaders.GetSection("KnownProxies").Get<string[]>() ?? [];
+var useForwardedHeaders = knownNetworks.Length > 0 || knownProxies.Length > 0;
+if (useForwardedHeaders)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders =
+            ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = 1;
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+        foreach (var network in knownNetworks)
+        {
+            if (System.Net.IPNetwork.TryParse(network, out var parsed))
+            {
+                options.KnownIPNetworks.Add(parsed);
+            }
+        }
+        foreach (var proxy in knownProxies)
+        {
+            if (IPAddress.TryParse(proxy, out var parsed))
+            {
+                options.KnownProxies.Add(parsed);
+            }
+        }
+    });
+}
 
 var authOptions = new AuthOptions
 {
@@ -62,6 +94,9 @@ if (!builder.Environment.IsEnvironment("Testing"))
 }
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<PlatformMetrics>();
+builder.Services.AddPlatformObservability(
+    builder.Configuration,
+    builder.Environment.EnvironmentName);
 builder.Services.AddHttpClient("alert-notifications");
 builder.Services.AddHttpClient("platform-readiness");
 builder.Services.AddScoped<PlatformReadinessService>();
@@ -111,6 +146,7 @@ else
 }
 
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddSingleton<AuthRateLimiter>();
 builder.Services.AddScoped<CurrentUserService>();
 builder.Services.AddScoped<TenantAccessService>();
 builder.Services.AddScoped<TenantQuotaService>();
@@ -212,23 +248,6 @@ builder.Services.AddRateLimiter(options =>
                     AutoReplenishment = true,
                 });
         });
-    options.AddPolicy(
-        "auth",
-        context =>
-        {
-            var partition =
-                context.Connection.RemoteIpAddress?.ToString() ??
-                "anonymous";
-            return RateLimitPartition.GetFixedWindowLimiter(
-                partition,
-                _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = 10,
-                    Window = TimeSpan.FromMinutes(1),
-                    QueueLimit = 0,
-                    AutoReplenishment = true,
-                });
-        });
     options.OnRejected = async (context, cancellationToken) =>
     {
         context.HttpContext.Response.StatusCode = StatusCodes.Status200OK;
@@ -243,6 +262,11 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+if (useForwardedHeaders)
+{
+    app.UseForwardedHeaders();
+}
 
 await DatabaseBootstrap.InitializeAsync(
     app.Services,

@@ -94,6 +94,78 @@ public sealed class DashboardFlowTests
         Assert.DoesNotContain("Errors", rolledBack.Data.DefinitionJson);
     }
 
+    [Fact]
+    public async Task Dashboard_update_rejects_invalid_name()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var tenantId = await SeedTenantAdminAsync(factory);
+        await AuthenticateAsync(client);
+
+        var create = await client.PostAsJsonAsync(
+            "/api/v1/dashboards",
+            new CreateDashboardRequest(
+                tenantId,
+                "Valid dashboard",
+                """{"apiVersion":"perses.dev/v1alpha1","kind":"Dashboard","metadata":{"name":"valid-dashboard"},"spec":{"panels":[]}}"""),
+            TestContext.Current.CancellationToken);
+        var created = await create.Content.ReadFromJsonAsync<ApiEnvelope<DashboardSummary>>(
+            TestContext.Current.CancellationToken);
+
+        var update = await client.PutAsJsonAsync(
+            $"/api/v1/dashboards/{created!.Data!.Id}",
+            new UpdateDashboardRequest(
+                tenantId,
+                " ",
+                """{"apiVersion":"perses.dev/v1alpha1","kind":"Dashboard","metadata":{"name":"valid-dashboard"},"spec":{"panels":[]}}""",
+                1),
+            TestContext.Current.CancellationToken);
+        var body = await update.Content.ReadFromJsonAsync<ApiEnvelope<object>>(
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(BusinessCodes.InvalidRequest, body!.Code);
+    }
+
+    [Fact]
+    public async Task Concurrent_dashboard_updates_only_commit_once()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var tenantId = await SeedTenantAdminAsync(factory);
+        await AuthenticateAsync(client);
+
+        var create = await client.PostAsJsonAsync(
+            "/api/v1/dashboards",
+            new CreateDashboardRequest(
+                tenantId,
+                "Concurrent dashboard",
+                """{"apiVersion":"perses.dev/v1alpha1","kind":"Dashboard","metadata":{"name":"concurrent-dashboard"},"spec":{"panels":[]}}"""),
+            TestContext.Current.CancellationToken);
+        var created = await create.Content.ReadFromJsonAsync<ApiEnvelope<DashboardSummary>>(
+            TestContext.Current.CancellationToken);
+        var request = new UpdateDashboardRequest(
+            tenantId,
+            "Concurrent dashboard",
+            """{"apiVersion":"perses.dev/v1alpha1","kind":"Dashboard","metadata":{"name":"concurrent-dashboard"},"spec":{"panels":[]}}""",
+            1);
+
+        var responses = await Task.WhenAll(
+            client.PutAsJsonAsync(
+                $"/api/v1/dashboards/{created!.Data!.Id}",
+                request,
+                TestContext.Current.CancellationToken),
+            client.PutAsJsonAsync(
+                $"/api/v1/dashboards/{created.Data.Id}",
+                request,
+                TestContext.Current.CancellationToken));
+        var bodies = await Task.WhenAll(responses.Select(async response =>
+            (await response.Content.ReadFromJsonAsync<ApiEnvelope<DashboardSummary>>(
+                TestContext.Current.CancellationToken))!));
+
+        Assert.Single(bodies, body => body.Code == BusinessCodes.Ok);
+        Assert.Single(bodies, body => body.Code == BusinessCodes.Conflict);
+    }
+
     private static async Task<Guid> SeedTenantAdminAsync(ApiWebApplicationFactory factory)
     {
         using var scope = factory.Services.CreateScope();

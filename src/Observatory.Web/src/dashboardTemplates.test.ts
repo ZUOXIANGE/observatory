@@ -22,7 +22,7 @@ describe("built-in dashboard templates", () => {
       "QPS 分析",
       "接口性能",
       "数据库与消息",
-      "Collector 自监控"
+      "平台自监控"
     ]);
     expect(builtIns.every((template) => template.panels.length >= 6)).toBe(
       true
@@ -112,6 +112,32 @@ describe("built-in dashboard templates", () => {
       endpoint?.panels.some((panel) =>
         panel.queries.some((item) => item.sql.includes("${route}"))
       )
+    ).toBe(true);
+  });
+
+  it("uses the platform self-monitoring signal names emitted to GreptimeDB", () => {
+    const template = dashboardTemplates.find(
+      (item) => item.id === "collector-health"
+    );
+
+    expect(template?.panels).toHaveLength(12);
+    expect(
+      template?.panels.some((panel) => panel.id === "control-plane-heap")
+    ).toBe(true);
+    expect(
+      template?.panels.find((panel) => panel.id === "collector-memory")?.sql
+    ).toContain("otelcol_process_memory_rss");
+    expect(
+      template?.panels.find((panel) => panel.id === "collector-uptime")?.sql
+    ).toContain("otelcol_process_uptime_total");
+    expect(
+      template?.panels
+        .filter((panel) => panel.id.startsWith("collector-"))
+        .every((panel) =>
+          panel.queries.every((query) =>
+            query.sql.includes("service_name = 'observatory-collector'")
+          )
+        )
     ).toBe(true);
   });
 });

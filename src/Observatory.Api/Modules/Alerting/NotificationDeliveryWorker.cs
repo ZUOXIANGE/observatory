@@ -38,27 +38,76 @@ public sealed class NotificationDeliveryWorker(
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         var dispatcher = scope.ServiceProvider.GetRequiredService<AlertEvaluationService>();
         var now = clock.GetUtcNow();
-        var due = await db.NotificationDeliveries
+        var staleBefore = now.AddMinutes(-5);
+        await db.NotificationDeliveries
+            .Where(item =>
+                item.Status == "sending" &&
+                item.AttemptedAt < staleBefore)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(item => item.Status, "pending")
+                    .SetProperty(item => item.NextAttemptAt, now),
+                cancellationToken);
+
+        var dueCandidates = await db.NotificationDeliveries
+            .AsNoTracking()
             .Where(item =>
                 item.Status == "pending" &&
                 item.NextAttemptAt != null &&
                 item.NextAttemptAt <= now)
             .OrderBy(item => item.NextAttemptAt)
             .ThenBy(item => item.AttemptedAt)
-            .Take(200)
+            .Take(400)
+            .Select(item => new
+            {
+                item.GroupKey,
+                item.ChannelId,
+            })
             .ToListAsync(cancellationToken);
-        if (due.Count == 0)
+        if (dueCandidates.Count == 0)
         {
             return;
         }
 
-        foreach (var group in due.GroupBy(item => new
+        foreach (var group in dueCandidates.GroupBy(item => new
                  {
                      item.GroupKey,
                      item.ChannelId,
                  }))
         {
-            var deliveries = group.ToList();
+            var claimed = await db.NotificationDeliveries
+                .Where(item =>
+                    item.Status == "pending" &&
+                    item.NextAttemptAt != null &&
+                    item.NextAttemptAt <= now &&
+                    item.GroupKey == group.Key.GroupKey &&
+                    item.ChannelId == group.Key.ChannelId)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(item => item.Status, "sending")
+                        .SetProperty(item => item.AttemptedAt, now)
+                        .SetProperty(item => item.NextAttemptAt, (DateTimeOffset?)null),
+                    cancellationToken);
+            if (claimed == 0)
+            {
+                continue;
+            }
+
+            var deliveries = await db.NotificationDeliveries
+                .Where(item =>
+                    item.Status == "sending" &&
+                    item.AttemptedAt == now &&
+                    item.GroupKey == group.Key.GroupKey &&
+                    item.ChannelId == group.Key.ChannelId)
+                .OrderBy(item => item.NextAttemptAt)
+                .ThenBy(item => item.AttemptedAt)
+                .ThenBy(item => item.Id)
+                .ToListAsync(cancellationToken);
+            if (deliveries.Count == 0)
+            {
+                continue;
+            }
+
             var primary = deliveries[0];
             var channel = primary.ChannelId is null
                 ? null
@@ -96,6 +145,7 @@ public sealed class NotificationDeliveryWorker(
                 {
                     foreach (var delivery in deliveries)
                     {
+                        delivery.Status = "pending";
                         delivery.NextAttemptAt = now.Add(throttle);
                     }
                     await db.SaveChangesAsync(cancellationToken);
@@ -103,9 +153,12 @@ public sealed class NotificationDeliveryWorker(
                 }
             }
 
-            primary.Status = "sending";
-            primary.AttemptedAt = now;
-            primary.NextAttemptAt = null;
+            foreach (var grouped in deliveries.Skip(1))
+            {
+                grouped.Status = "grouped";
+                grouped.GroupedIntoDeliveryId = primary.Id;
+                grouped.NextAttemptAt = null;
+            }
             await db.SaveChangesAsync(cancellationToken);
             try
             {
@@ -115,9 +168,7 @@ public sealed class NotificationDeliveryWorker(
                 primary.DeliveredAt = clock.GetUtcNow();
                 foreach (var grouped in deliveries.Skip(1))
                 {
-                    grouped.Status = "grouped";
                     grouped.GroupedIntoDeliveryId = primary.Id;
-                    grouped.NextAttemptAt = null;
                 }
             }
             catch (Exception exception) when (

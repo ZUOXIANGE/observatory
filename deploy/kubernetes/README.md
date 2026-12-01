@@ -12,7 +12,9 @@ Operator-managed cluster. Do not replace it with hand-written StatefulSets.
   metasrv replicas. Pin the GreptimeDB image to `v1.3.1` or the exact version
   validated by the deployment.
 - Object storage with bucket versioning or provider snapshots enabled.
-- Prometheus and a black-box exporter for external readiness monitoring.
+- Optional: Prometheus and a black-box exporter only if you want an additional
+  liveness path independent of GreptimeDB. The built-in self-monitoring path
+  does not require either component.
 - An ingress controller if the SPA is exposed outside the cluster.
 
 ## Required secrets
@@ -53,6 +55,12 @@ The Collector checks PostgreSQL and GreptimeDB through the control plane
 readiness endpoint. Collector configuration is pulled from the active version
 stored in PostgreSQL and atomically replaces the on-disk configuration. The
 Collector wrapper restarts the process on checksum changes.
+
+The control plane exports OTLP traces, logs, and metrics to the Collector with
+`tenant_id=10000000-0000-0000-0000-000000000002`. The Collector also scrapes
+its own `/metrics` through the internal `prometheus/self` receiver. Both paths
+write to `t_platform`; no external Prometheus is required. Set
+`monitoring.enabled=true` only when adding the optional external liveness path.
 
 ## Tenant agent identity
 

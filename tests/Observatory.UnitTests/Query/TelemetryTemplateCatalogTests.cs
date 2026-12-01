@@ -236,6 +236,105 @@ public sealed class TelemetryTemplateCatalogTests
     }
 
     [Fact]
+    public void Attribute_key_discovery_is_bounded_and_guard_valid()
+    {
+        var rendered = _catalog.Render(
+            "logs.attribute_keys",
+            new QueryVariables(),
+            new QueryTimeRange(
+                DateTimeOffset.UtcNow.AddHours(-1),
+                DateTimeOffset.UtcNow),
+            1000);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        var validation = new SqlGuard().Validate(
+            rendered.Value!.Sql,
+            rendered.Value.AllowedTables);
+        Assert.True(validation.IsAllowed, validation.Reason);
+        Assert.Contains("UNNEST(json_keys(log_attributes))", rendered.Value.Sql);
+        Assert.Equal(160, rendered.Value.Parameters["Limit"]);
+    }
+
+    [Fact]
+    public void Log_cursor_pagination_is_stable_and_sort_aware()
+    {
+        var timestamp = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var cursor = LogCursorCodec.EncodeFromRow(
+            "service_name",
+            "ASC",
+            new Dictionary<string, object?>
+            {
+                ["ts"] = timestamp,
+                ["service_name"] = "checkout",
+                ["span_id"] = "span-10",
+                ["trace_id"] = "trace-10",
+            });
+        Assert.NotNull(cursor);
+
+        var rendered = _catalog.Render(
+            "logs.search",
+            new QueryVariables(
+                SortBy: "service_name",
+                SortDirection: "asc",
+                Cursor: cursor),
+            new QueryTimeRange(timestamp.AddHours(-1), DateTimeOffset.UtcNow),
+            100);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        Assert.Contains(
+            "COALESCE(service_name, '') > @CursorSortValue",
+            rendered.Value!.Sql);
+        Assert.Contains(
+            "ORDER BY COALESCE(service_name, '') ASC, timestamp ASC",
+            rendered.Value.Sql);
+        var validation = new SqlGuard().Validate(
+            rendered.Value.Sql,
+            rendered.Value.AllowedTables);
+        Assert.True(validation.IsAllowed, validation.Reason);
+    }
+
+    [Fact]
+    public void Log_cursor_rejects_a_different_sort()
+    {
+        var cursor = LogCursorCodec.EncodeFromRow(
+            "service_name",
+            "DESC",
+            new Dictionary<string, object?>
+            {
+                ["ts"] = DateTimeOffset.UtcNow,
+                ["service_name"] = "checkout",
+            });
+        var rendered = _catalog.Render(
+            "logs.search",
+            new QueryVariables(SortBy: "timestamp", Cursor: cursor),
+            new QueryTimeRange(
+                DateTimeOffset.UtcNow.AddHours(-1),
+                DateTimeOffset.UtcNow),
+            100);
+
+        Assert.False(rendered.IsSuccess);
+        Assert.Equal(BusinessCodes.QueryShapeRequired, rendered.Code);
+    }
+
+    [Fact]
+    public void Log_cursor_supports_unix_nanosecond_timestamps()
+    {
+        var cursor = LogCursorCodec.EncodeFromRow(
+            "timestamp",
+            "DESC",
+            new Dictionary<string, object?>
+            {
+                ["ts"] = 1_796_034_620_854_500_049L,
+                ["span_id"] = "span-10",
+                ["trace_id"] = "trace-10",
+            });
+
+        Assert.NotNull(cursor);
+        Assert.True(LogCursorCodec.TryDecode(cursor, out var decoded));
+        Assert.Equal(2026, decoded.Timestamp.Year);
+    }
+
+    [Fact]
     public void Trace_lookup_requires_trace_id()
     {
         var result = _catalog.Render(

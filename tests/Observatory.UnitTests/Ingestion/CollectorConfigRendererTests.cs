@@ -50,6 +50,35 @@ public sealed class CollectorConfigRendererTests
     }
 
     [Fact]
+    public void Renders_internal_collector_self_monitoring_into_the_platform_tenant()
+    {
+        var yaml = _renderer.Render(
+        [
+            new CollectorTenant(
+                "10000000-0000-0000-0000-000000000002",
+                "t_platform",
+                100),
+        ]);
+
+        Assert.Contains("  prometheus/self:", yaml, StringComparison.Ordinal);
+        Assert.Contains("targets: [\"127.0.0.1:8888\"]", yaml, StringComparison.Ordinal);
+        Assert.Contains("  resource/self:", yaml, StringComparison.Ordinal);
+        Assert.Contains(
+            "value: \"10000000-0000-0000-0000-000000000002\"",
+            yaml,
+            StringComparison.Ordinal);
+        Assert.Contains("    metrics/self:", yaml, StringComparison.Ordinal);
+        Assert.Contains(
+            "processors: [memory_limiter, resource/self]",
+            yaml,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "exporters: [otlp_http/metrics/t_platform]",
+            yaml,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Routes_an_exceeded_tenant_to_the_quarantine_pipeline()
     {
         var yaml = _renderer.Render(

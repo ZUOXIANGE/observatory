@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.Observability;
@@ -97,7 +99,16 @@ public sealed class PromqlQueryService(
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(options.CommandTimeoutSeconds, 3)));
-            using var response = await client.GetAsync(endpoint, timeout.Token);
+            using var httpRequest = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            if (!string.IsNullOrWhiteSpace(options.Username))
+            {
+                var credentials = Convert.ToBase64String(
+                    Encoding.UTF8.GetBytes(
+                        $"{options.Username}:{options.Password ?? string.Empty}"));
+                httpRequest.Headers.Authorization =
+                    new AuthenticationHeaderValue("Basic", credentials);
+            }
+            using var response = await client.SendAsync(httpRequest, timeout.Token);
             var content = await response.Content.ReadAsStringAsync(timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
@@ -111,7 +122,9 @@ public sealed class PromqlQueryService(
             }
 
             using var document = JsonDocument.Parse(content);
-            var result = ParsePromql(document.RootElement, request.Limit);
+            var result = ParsePromql(
+                document.RootElement,
+                Math.Clamp(request.Limit, 1, 10_000));
             return OperationResult<TelemetryQueryResult>.Success(result);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -171,6 +184,7 @@ public sealed class PromqlQueryService(
         }
 
         var rows = new List<IReadOnlyDictionary<string, object?>>();
+        var hasNonFiniteValues = false;
         foreach (var series in resultElement.EnumerateArray())
         {
             var labels = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
@@ -187,12 +201,14 @@ public sealed class PromqlQueryService(
             var values = ReadValues(series, "values");
             foreach (var (timestamp, value) in values)
             {
+                var finiteValue = double.IsFinite(value);
+                hasNonFiniteValues |= !finiteValue;
                 var row = new Dictionary<string, object?>(labels, StringComparer.OrdinalIgnoreCase)
                 {
                     ["timestamp"] = DateTimeOffset
                         .FromUnixTimeMilliseconds((long)(timestamp * 1000))
                         .UtcDateTime,
-                    ["value"] = value,
+                    ["value"] = finiteValue ? value : null,
                     ["series"] = string.Join(",",
                         labels.Select(item => $"{item.Key}={item.Value}")),
                 };
@@ -204,7 +220,9 @@ public sealed class PromqlQueryService(
                         ["timestamp", "value", "series"],
                         rows,
                         true,
-                        "PromQL 结果已按行数上限截断。");
+                        hasNonFiniteValues
+                            ? "PromQL 结果已按行数上限截断，非有限数值已置空。"
+                            : "PromQL 结果已按行数上限截断。");
                 }
             }
         }
@@ -213,7 +231,8 @@ public sealed class PromqlQueryService(
             "promql.query",
             ["timestamp", "value", "series"],
             rows,
-            false);
+            false,
+            hasNonFiniteValues ? "PromQL 非有限数值已置空。" : null);
     }
 
     private static IReadOnlyList<(double Timestamp, double Value)> ReadValues(

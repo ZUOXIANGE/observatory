@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
@@ -186,7 +187,7 @@ public static class DashboardEndpoints
         }
 
         var name = request.Name.Trim();
-        if (name.Length is < 2 or > 200 || !ValidateDashboardJson(request.DefinitionJson))
+        if (!IsValidDashboardName(name) || !ValidateDashboardJson(request.DefinitionJson))
         {
             return Results.Ok(new ApiEnvelope<object>(
                 BusinessCodes.InvalidRequest,
@@ -296,7 +297,28 @@ public static class DashboardEndpoints
                 null));
         }
 
-        dashboard.Name = request.Name.Trim();
+        var name = request.Name.Trim();
+        if (!IsValidDashboardName(name))
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.InvalidRequest,
+                "仪表盘名称长度必须为 2 到 200 个字符。",
+                null));
+        }
+        if (await db.Dashboards.AnyAsync(
+                item =>
+                    item.TenantId == request.TenantId &&
+                    item.Id != dashboardId &&
+                    item.Name == name,
+                cancellationToken))
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.Conflict,
+                "同名仪表盘已存在。",
+                null));
+        }
+
+        dashboard.Name = name;
         dashboard.DefinitionJson = request.DefinitionJson;
         dashboard.Version++;
         dashboard.UpdatedAt = DateTimeOffset.UtcNow;
@@ -311,7 +333,22 @@ public static class DashboardEndpoints
             ChangeSummary = "保存仪表盘",
             CreatedAt = dashboard.UpdatedAt,
         });
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return DashboardConflict();
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+            })
+        {
+            return DashboardConflict();
+        }
         return Results.Ok(new ApiEnvelope<DashboardSummary>(
             BusinessCodes.Ok,
             "ok",
@@ -533,7 +570,22 @@ public static class DashboardEndpoints
             ChangeSummary = $"从版本 {version} 回滚",
             CreatedAt = now,
         });
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return DashboardConflict();
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+            })
+        {
+            return DashboardConflict();
+        }
         return Results.Ok(new ApiEnvelope<DashboardDetail>(
             BusinessCodes.Ok,
             "ok",
@@ -585,7 +637,14 @@ public static class DashboardEndpoints
         }
 
         db.Dashboards.Remove(dashboard);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return DashboardConflict();
+        }
         return Results.Ok(new ApiEnvelope<object>(
             BusinessCodes.Ok,
             "ok",
@@ -648,6 +707,9 @@ public static class DashboardEndpoints
             return false;
         }
     }
+
+    private static bool IsValidDashboardName(string name) =>
+        name.Length is >= 2 and <= 200;
 
     private static async Task EnsureVersionHistoryAsync(
         PlatformDbContext db,
@@ -757,6 +819,12 @@ public static class DashboardEndpoints
         Results.Ok(new ApiEnvelope<object>(
             BusinessCodes.Forbidden,
             "需要租户管理员权限。",
+            null));
+
+    private static IResult DashboardConflict() =>
+        Results.Ok(new ApiEnvelope<object>(
+            BusinessCodes.Conflict,
+            "仪表盘已被其他用户更新，请刷新后重试。",
             null));
 
     private static string? ReadFolder(string json)

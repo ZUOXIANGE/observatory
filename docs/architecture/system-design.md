@@ -1446,11 +1446,19 @@ flowchart LR
     OP -.-> PLAT
 ```
 
-### 8.1 自举悖论：自监控不能只依赖被监控对象
+### 8.1 自监控实现与自举边界
 
-上图有一个隐含前提：自监控数据写进 `t_platform`，元告警也查 `t_platform`。**GreptimeDB 或 metasrv 挂掉时，这条路同时断三处**——数据写不进、面板查不出、告警评估不了，故障表现为彻底静默。这是可观测平台最经典的自举陷阱。
+当前交付默认不引入外部 Prometheus：控制面把 traces / metrics / logs
+通过 OTLP 发给 Collector，Collector 再用内置 `prometheus/self` 接收器抓取
+自己的指标，两者统一写入 `t_platform`。控制面 `/metrics`、Collector
+`/metrics` 与 GreptimeDB 指标端点只作为兼容和排障出口，不参与默认自监控。
 
-因此必须保留一条**不经过 GreptimeDB 的外部链路**，它只回答一个问题："平台还活着吗"。
+上述内部链路仍有一个明确边界：GreptimeDB 或 metasrv 挂掉时，数据写不进、
+面板查不出、内部告警也无法评估，故障表现为静默。这是可观测平台最经典的
+自举陷阱。如果部署方要求对“存储整体不可用”也主动告警，可以额外部署一条
+独立存活链路；它是可选加固，不是平台内置自监控的前置条件。
+
+如果选择这条可选加固，外部链路只回答一个问题："平台还活着吗"。
 
 ```mermaid
 flowchart LR
@@ -1468,20 +1476,21 @@ flowchart LR
     end
 ```
 
-| 外部链路要素 | 最小实现 | 为什么不能省 |
+| 可选外部链路要素 | 最小实现 | 用途 |
 |---|---|---|
-| 指标抓取 | Collector、GreptimeDB、控制面暴露 `/metrics`，由**独立的 Prometheus**（或现有监控体系）直接拉取 | 这是唯一能在 GreptimeDB 全挂时仍有数据的通道 |
-| 存活断言 | 抓取连续性 + `up == 0`，配 3–5 条告警：Collector 无存活副本、frontend 全部不可用、metasrv 无 leader、控制面 readiness 连续失败 | 此时内部元告警全部失效，只能靠它 |
-| 黑盒心跳 | 外部探针按租户每 5 分钟发一条带 `tenant_id` 与 `synthetic=true` 的 span，检查能否查到 | 区分"采集链路断了"和"业务真的没流量"，它是 8.2 那条"5 分钟无写入"告警的前提。合成数据必须打标，并在配额、面板、告警里排除，否则污染基线 |
-| 通道独立 | 外部告警直发运维群/短信网关，不经过平台自己的通知适配器 | 通知适配器也在控制面进程里，一起挂 |
+| 指标抓取 | Collector、GreptimeDB、控制面暴露 `/metrics`，由独立 Prometheus 或现有监控体系直接拉取 | 在 GreptimeDB 全挂时仍保留一条存活信号 |
+| 存活断言 | 抓取连续性 + `up == 0`，配 3–5 条告警：Collector 无存活副本、frontend 全部不可用、metasrv 无 leader、控制面 readiness 连续失败 | 补充内部元告警全部失效时的故障发现 |
+| 黑盒心跳 | 外部探针按租户每 5 分钟发一条带 `tenant_id` 与 `synthetic=true` 的 span，检查能否查到 | 区分"采集链路断了"和"业务真的没流量"。合成数据必须打标，并在配额、面板、告警里排除 |
+| 通道独立 | 外部告警直发运维群/短信网关，不经过平台自己的通知适配器 | 避免控制面通知适配器同时失效 |
 
-外部链路只承诺"能不能用"，不承诺"哪里慢"——后者仍由内部链路回答，两者不重复建设。
+可选外部链路只承诺"能不能用"，不承诺"哪里慢"——后者仍由内置 OTLP
+自监控链路回答，两者不重复建设。
 
 ### 8.2 指标清单与元告警
 
 | 组件 | 关键指标 |
 |---|---|
-| Collector | `otelcol_exporter_queue_size`、`queue_capacity`、`send_failed_*`、`receiver_refused_*`、`processor_tail_sampling_*` |
+| Collector | `otelcol_exporter_queue_size`、`queue_capacity`、`receiver_failed_*`、`receiver_refused_*`、`process_memory_rss`、`process_uptime`、`processor_tail_sampling_*` |
 | GreptimeDB | 写入延迟、region 数、压缩任务、查询耗时、磁盘与对象存储用量 |
 | Operator / 集群 | CR 状态、datanode 副本数、region 均衡进度、扩缩容与升级事件 |
 | 控制面 | 查询代理 RED 指标、SQL 拒绝计数、Npgsql 连接池使用率与等待、业务码分布、告警评估耗时与失败数、trace 详情接口 P95 与截断率、配置下发状态 |
@@ -1701,7 +1710,7 @@ quadrantChart
 | 跨库引用绕过代理 | 跨租户数据泄漏 | 拒绝 `db.table` 写法；`db` 由服务端注入；交叉租户渗透测试作为 M1 验收项 |
 | 伪造 `tenant_id` 跨租户写入 | 数据污染、越权写入、烧掉他人存储配额 | **本期接受**（单端口 + 属性路由的固有代价，见 3.3.1）；网络策略收口到 agent 网段；保留网关访问日志用于事后追责；演进路径为"按租户 namespace 部署 agent 强制覆写属性"或"OTLP 感知鉴权代理" |
 | 指标基数爆炸 | metasrv 元数据打满、写入被拒 | 4.6 的准入预算 + 采集侧 `transform` 删键 + 基数增长率元告警 |
-| 自监控随平台一起失效 | 故障静默，长时间无人知晓 | 8.1 的外部 Prometheus + 黑盒探针，独立命名空间与独立告警通道 |
+| 自监控随平台一起失效 | 故障静默，长时间无人知晓 | 按需启用 8.1 的可选外部 Prometheus + 黑盒探针，使用独立命名空间与告警通道 |
 | 告警批量评估误判 | 一条子查询出错影响同组全部规则 | 单规则降级为独立执行；批量结果与单条结果做一致性对拍 |
 | 备份不可用 | 单集群故障即永久数据丢失 | 9.4 的成对备份（PG + metasrv + 对象桶）+ M6 恢复演练 + 备份失败告警 |
 | 单集群成为唯一故障域 | 全局不可用 | Operator 多副本 + 反亲和；对象存储独立故障域；纳入故障演练 |

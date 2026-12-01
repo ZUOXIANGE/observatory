@@ -97,6 +97,7 @@ export function LogsPage() {
     const range = timeRange(1);
     return { from: Date.parse(range.from), to: Date.parse(range.to) };
   });
+  const [resultRange, setResultRange] = useState(() => timeRange(1));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -174,6 +175,7 @@ export function LogsPage() {
       setResult(data);
       setHistogramResult(nextHistogram);
       setStats(nextStats);
+      setResultRange(range);
       setAppliedQueryKey(queryKey);
       setHistogramRange({
         from: Date.parse(range.from),
@@ -374,16 +376,11 @@ export function LogsPage() {
   const statsValue = stats?.rows[0] ?? {};
 
   const loadMore = async () => {
-    if (!activeTenant || !result?.rows.length) {
-      return;
-    }
-    const lastTimestamp = result.rows[result.rows.length - 1]?.ts;
-    if (!lastTimestamp) {
+    if (!activeTenant || !result?.rows.length || !result.nextCursor) {
       return;
     }
     setLoading(true);
     try {
-      const range = timeRange(hours);
       const data = await request<TelemetryQueryResult>(
         `/api/v1/logs${toQueryString({
           tenantId: activeTenant.id,
@@ -392,10 +389,10 @@ export function LogsPage() {
           search: searchText.trim() || undefined,
           traceId: traceId.trim() || undefined,
           attributeFilters: serializeLogAttributeFilters(attributeFilters),
-          before: new Date(parseTelemetryTime(lastTimestamp)).toISOString(),
+          cursor: result.nextCursor,
           sortBy,
           sortDirection,
-          ...range,
+          ...resultRange,
           limit: 200
         })}`
       );
@@ -1060,7 +1057,7 @@ export function LogsPage() {
             </Table>
           </TableContainer>
         )}
-        {result && result.rows.length > 0 && result.truncated && (
+        {result && result.rows.length > 0 && result.nextCursor && (
           <Stack alignItems="center" sx={{ py: 1.25 }}>
             <Button
               size="small"

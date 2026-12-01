@@ -4,16 +4,20 @@
 
 - Control plane liveness: `/health/live`
 - Control plane readiness: `/health/ready`
-- Control plane Prometheus metrics: `/metrics`
 - Collector liveness: port `13133`
-- Collector Prometheus metrics: port `8888`
+- Control-plane OTLP export: Collector gRPC port `4317`
+- Internal Collector self-scrape: `127.0.0.1:8888` inside each Collector pod
+- Compatibility/debug endpoints: control plane `/metrics`, Collector port `8888`
 
-Scrape the control plane metrics with job `observatory-control-plane`, scrape
-the Collector with job `observatory-collector`, and run a black-box probe
-against `/health/ready`. The alert rules shipped in the Helm chart cover
-control-plane loss, readiness failure, query failure rate, concurrency
-rejections, audit flush failures, Collector loss, delivery queue pressure, and
-export failures.
+The default self-monitoring path does not require Prometheus. The control plane
+exports traces, logs, and metrics to the Collector, and the Collector exports
+both those signals and its own self-scrape to `t_platform`. Use the `Platform`
+tenant and the built-in `平台自监控` dashboard for the rich internal view.
+
+If an independent liveness path is required, set `monitoring.enabled=true`,
+scrape control plane `/metrics` and Collector port `8888`, and run a
+black-box probe against `/health/ready`. That optional path is the only one
+that can still report when GreptimeDB itself is unavailable.
 
 ## Tenant onboarding
 

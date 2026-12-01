@@ -1,6 +1,8 @@
 using SqlParser;
 using SqlParser.Ast;
 using SqlParser.Dialects;
+using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Observatory.Api.Modules.Query;
 
@@ -12,9 +14,11 @@ public sealed record SqlValidationResult(bool IsAllowed, string Reason, bool IsS
     public static SqlValidationResult Reject(string reason) => new(false, reason);
 }
 
-public sealed class SqlGuard
+public sealed partial class SqlGuard
 {
     private const int MaxSqlLength = 20_000;
+    private static readonly TimeSpan MaximumLookback = TimeSpan.FromDays(7);
+    private static readonly TimeSpan MaximumFutureSkew = TimeSpan.FromMinutes(5);
     private static readonly HashSet<string> TimeColumnNames =
         new(StringComparer.OrdinalIgnoreCase)
         {
@@ -23,6 +27,12 @@ public sealed class SqlGuard
             "time",
             "greptime_timestamp",
         };
+    private readonly TimeProvider _clock;
+
+    public SqlGuard(TimeProvider? clock = null)
+    {
+        _clock = clock ?? TimeProvider.System;
+    }
 
     public SqlValidationResult Validate(
         string sql,
@@ -56,6 +66,16 @@ public sealed class SqlGuard
             return SqlValidationResult.Reject("只允许 SELECT、SHOW 或 DESCRIBE。");
         }
 
+        if (statement is Statement.Select select &&
+            select.Query is { } query &&
+            (query.Locks?.Count > 0 ||
+             query.Body is SetExpression.SelectExpression body &&
+             body.Select.Into is not null))
+        {
+            return SqlValidationResult.Reject(
+                "查询不允许使用 SELECT INTO 或行锁子句。");
+        }
+
         if (requireTimeConstraint &&
             statement is Statement.Select &&
             !HasTimeConstraint(statement))
@@ -77,11 +97,11 @@ public sealed class SqlGuard
         return $"SELECT * FROM ({inner}) AS observatory_query LIMIT {Math.Max(rowLimit + 1, 2)}";
     }
 
-    private static bool HasTimeConstraint(Statement statement) =>
+    private bool HasTimeConstraint(Statement statement) =>
         statement is Statement.Select select &&
         HasTimeConstraint(select.Query.Body);
 
-    private static bool HasTimeConstraint(SetExpression expression) =>
+    private bool HasTimeConstraint(SetExpression expression) =>
         expression switch
         {
             SetExpression.SelectExpression select =>
@@ -93,7 +113,7 @@ public sealed class SqlGuard
             _ => false,
         };
 
-    private static bool HasTimeConstraint(Expression? expression) =>
+    private bool HasTimeConstraint(Expression? expression) =>
         expression switch
         {
             null => false,
@@ -104,13 +124,153 @@ public sealed class SqlGuard
                 Op: BinaryOperator.Gt
                     or BinaryOperator.GtEq
                     or BinaryOperator.Lt
-                    or BinaryOperator.LtEq
-                    or BinaryOperator.Eq
-                    or BinaryOperator.NotEq,
-            } binary =>
-                IsTimeIdentifier(binary.Left) || IsTimeIdentifier(binary.Right),
+                    or BinaryOperator.LtEq,
+            } binary => IsValidLowerTimeBound(binary),
+            Expression.BinaryOp
+            {
+                Op: BinaryOperator.Eq,
+            } binary => IsValidPointComparison(binary),
             _ => false,
         };
+
+    private bool IsValidLowerTimeBound(Expression.BinaryOp comparison)
+    {
+        if (IsTimeIdentifier(comparison.Left) &&
+            comparison.Op is BinaryOperator.Gt or BinaryOperator.GtEq)
+        {
+            return IsTemporalBound(comparison.Right);
+        }
+
+        return IsTimeIdentifier(comparison.Right) &&
+               comparison.Op is BinaryOperator.Lt or BinaryOperator.LtEq &&
+               IsTemporalBound(comparison.Left);
+    }
+
+    private bool IsValidPointComparison(Expression.BinaryOp comparison)
+    {
+        if (IsTimeIdentifier(comparison.Left))
+        {
+            return IsTemporalBound(comparison.Right);
+        }
+
+        return IsTimeIdentifier(comparison.Right) &&
+               IsTemporalBound(comparison.Left);
+    }
+
+    private bool IsTemporalBound(Expression expression)
+    {
+        if (expression is Expression.LiteralValue
+            {
+                Value: Value.Placeholder,
+            })
+        {
+            return true;
+        }
+
+        if (expression is Expression.TypedString typed &&
+            typed.DataType.GetType().Name is "Timestamp" or "Date" or "Time")
+        {
+            return IsTimestampWithinAllowedWindow(typed.Value);
+        }
+
+        if (expression is Expression.Function timeFunction &&
+            IsCurrentTimeFunction(timeFunction))
+        {
+            return true;
+        }
+
+        if (expression is Expression.BinaryOp
+            {
+                Left: Expression.Function function,
+                Right: Expression.Interval interval,
+            } binary &&
+            IsCurrentTimeFunction(function) &&
+            binary.Op is BinaryOperator.Plus or BinaryOperator.Minus)
+        {
+            if (!TryReadInterval(interval, out var duration))
+            {
+                return false;
+            }
+
+            return binary.Op == BinaryOperator.Minus
+                ? duration <= MaximumLookback
+                : duration <= MaximumFutureSkew;
+        }
+
+        return false;
+    }
+
+    private bool IsTimestampWithinAllowedWindow(string value)
+    {
+        if (!DateTimeOffset.TryParse(
+                value,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out var timestamp))
+        {
+            return false;
+        }
+
+        var now = _clock.GetUtcNow();
+        return timestamp >= now - MaximumLookback &&
+               timestamp <= now + MaximumFutureSkew;
+    }
+
+    private static bool IsCurrentTimeFunction(Expression.Function function)
+    {
+        var name = function.Name.ToString();
+        return name.Equals("now", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("current_timestamp", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("current_date", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryReadInterval(Expression.Interval interval, out TimeSpan duration)
+    {
+        duration = TimeSpan.Zero;
+        var value = interval.Value is Expression.LiteralValue
+        {
+            Value: Value.SingleQuotedString quoted,
+        }
+            ? quoted.Value
+            : interval.Value.ToString();
+        var matches = IntervalPartPattern().Matches(value);
+        if (matches.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (Match match in matches)
+        {
+            if (!double.TryParse(
+                    match.Groups["value"].Value,
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out var amount))
+            {
+                return false;
+            }
+
+            var unit = match.Groups["unit"].Value.ToLowerInvariant();
+            var seconds = unit switch
+            {
+                "second" or "seconds" => amount,
+                "minute" or "minutes" => amount * 60,
+                "hour" or "hours" => amount * 3_600,
+                "day" or "days" => amount * 86_400,
+                "week" or "weeks" => amount * 604_800,
+                _ => double.MaxValue,
+            };
+            if (!double.IsFinite(seconds) ||
+                seconds < 0 ||
+                duration.TotalSeconds + seconds > MaximumLookback.TotalSeconds)
+            {
+                return false;
+            }
+            duration += TimeSpan.FromSeconds(seconds);
+        }
+
+        return true;
+    }
 
     private static bool IsTimeIdentifier(Expression expression) =>
         expression switch
@@ -122,6 +282,11 @@ public sealed class SqlGuard
                 TimeColumnNames.Contains(identifier.Idents.Last().Value),
             _ => false,
         };
+
+    [GeneratedRegex(
+        @"(?<value>\d+(?:\.\d+)?)\s*(?<unit>seconds?|minutes?|hours?|days?|weeks?)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex IntervalPartPattern();
 
     private static bool IsReadOnlyStatement(Statement statement) =>
         statement is Statement.Select
@@ -150,6 +315,19 @@ public sealed class SqlGuard
             };
 
         public string? Reason { get; private set; }
+
+        public override ControlFlow PreVisitQuery(SqlParser.Ast.Query query)
+        {
+            if (query.Locks?.Count > 0 ||
+                query.Body is SetExpression.SelectExpression body &&
+                body.Select.Into is not null)
+            {
+                Reason = "查询不允许使用 SELECT INTO 或行锁子句。";
+                return ControlFlow.Break;
+            }
+
+            return ControlFlow.Continue;
+        }
 
         public override ControlFlow PreVisitRelation(ObjectName relation)
         {
