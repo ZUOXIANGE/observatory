@@ -1,0 +1,28 @@
+#!/bin/sh
+. "$(dirname "$0")/_/husky.sh"
+
+# 校验提交信息符合 Conventional Commits：<type>(<scope>): <subject>
+message_file="$1"
+subject="$(head -n 1 "$message_file")"
+
+# 合并、回滚、修复类提交直接放行
+case "$subject" in
+  "Merge "*|"Revert "*|"fixup! "*|"squash! "*|"amend! "*)
+    exit 0
+    ;;
+esac
+
+pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([A-Za-z0-9._/-]+\))?!?: .+$'
+if printf '%s\n' "$subject" | grep -Eq "$pattern"; then
+  exit 0
+fi
+
+cat >&2 <<'EOF'
+提交信息不符合规范，应形如：<type>(<scope>): <subject>
+
+允许的 type：feat fix docs style refactor perf test build ci chore revert
+示例：feat(alerting): 支持企业微信通知重试
+
+scope 可省略，subject 支持中文。
+EOF
+exit 1
