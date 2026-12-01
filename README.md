@@ -4,6 +4,8 @@
 
 观星台（Observatory）是面向多租户 OpenTelemetry 遥测的一体化可观测平台，覆盖日志、指标、链路、仪表盘、告警、事件与访问控制。平台以官方 [OpenTelemetry Demo](https://github.com/open-telemetry/opentelemetry-demo) 作为标准演示与端到端验证数据集。
 
+![观星台运行总览：Demo Commerce 租户的日志、Span、错误与告警](assets/screenshots/overview-demo-commerce.png)
+
 ## 核心能力
 
 ```mermaid
