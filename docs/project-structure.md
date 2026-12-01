@@ -29,12 +29,13 @@
 | Path | Purpose |
 | --- | --- |
 | `deploy/local` | Docker Compose, GreptimeDB bootstrap and Collector config |
+| `deploy/testing/opentelemetry-demo` | Reproducible OpenTelemetry Demo validation |
 | `scripts` | Local start, Collector rendering and telemetry seeding |
 | `tools/Observatory.ConfigTool` | Collector config generator |
 | `tools/Observatory.TelemetrySeeder` | OTLP demo telemetry sender |
 | `tests/Observatory.UnitTests` | Backend unit tests |
 | `tests/Observatory.IntegrationTests` | API integration tests |
-| `docs` | Product, architecture, planning and runbooks |
+| `docs` | Product, architecture, runbooks and validation |
 
 ## Generated And Local Files
 

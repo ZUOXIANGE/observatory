@@ -3,7 +3,6 @@
 **/obj
 **/node_modules
 **/dist
-.workbuddy
 .screenshots
 tests
 docs

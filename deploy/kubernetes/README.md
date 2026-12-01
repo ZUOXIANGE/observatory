@@ -110,6 +110,4 @@ depends on GreptimeDB object storage versioning plus its Operator recovery
 procedures. Test both paths at least quarterly.
 
 See `docs/runbooks/production-operations.md` for restore checks, failure
-drills, quota behavior, and capacity validation. The kind install and
-object-store recovery procedure are in
-`deploy/testing/kubernetes/README.md`.
+drills, quota behavior, and capacity validation.

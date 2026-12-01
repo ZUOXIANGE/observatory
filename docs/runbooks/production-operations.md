@@ -138,14 +138,8 @@ The production target is RTO within 2 hours. A drill is not complete until a
 tenant can query all three signal types and alert evaluation succeeds against
 the restored data.
 
-The repository includes a repeatable local drill in
-`deploy/testing/kubernetes`. The RustFS kind result copied `7` objects per data
-bucket with a `7,859` byte metadata archive, brought the restored Pod to Ready
-in `10.999 s`, and passed the probe query after `31.681 s`; the latter interval
-includes manual polling. This validates the procedure and its metadata
-dependency, but it does not replace a target-environment restore. Record the
-measured RPO, RTO, restored tenant IDs, and query evidence. Do not treat a
-successful `helm lint`, `helm template`, or bucket-only startup as a
+Record the measured RPO, RTO, restored tenant IDs, and query evidence. Do not
+treat a successful `helm lint`, `helm template`, or bucket-only startup as a
 disaster-recovery drill.
 
 ## Failure drills
@@ -162,11 +156,7 @@ disaster-recovery drill.
 
 ## Capacity validation
 
-Create a tenant-scoped read-only API token, then run:
-
-```bash
-k6 run deploy/testing/load/query-load.js
-```
-
-Set `OBSERVATORY_URL`, `OBSERVATORY_TOKEN`, `VUS`, and `DURATION`. The default
-threshold requires HTTP failure below 1 percent and P95 below 3 seconds.
+Create a tenant-scoped read-only API token and run a load test against the query
+API. Record throughput, HTTP failure rate, P95 latency, and query gate behavior.
+The acceptance threshold requires HTTP failure below 1 percent and P95 below
+3 seconds.
