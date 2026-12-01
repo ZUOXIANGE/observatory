@@ -1,3 +1,4 @@
+using Observatory.Api.Modules.Alerting.Notifications;
 using ServiceScan.SourceGenerator;
 
 namespace Observatory.Api.Infrastructure.DependencyInjection;
@@ -11,6 +12,10 @@ public static partial class ServiceRegistration
     [GenerateServiceRegistrations(
         AttributeFilter = typeof(RegisterScopedAttribute),
         AsSelf = true,
+        Lifetime = ServiceLifetime.Scoped)]
+    [GenerateServiceRegistrations(
+        AssignableTo = typeof(INotificationChannel),
+        AsImplementedInterfaces = true,
         Lifetime = ServiceLifetime.Scoped)]
     public static partial IServiceCollection AddScannedServices(this IServiceCollection services);
 

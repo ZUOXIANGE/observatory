@@ -333,6 +333,42 @@ public sealed class AlertRuleFlowTests
         Assert.Contains(rule.Data.Id.ToString(), delivery.PayloadJson);
     }
 
+    [Fact]
+    public async Task Test_endpoint_rejects_a_disabled_channel()
+    {
+        await using var factory = new ApiWebApplicationFactory();
+        using var client = factory.CreateClient();
+        var tenantId = await SeedAsync(factory);
+        await AuthenticateAsync(client);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/v1/alerts/channels",
+            new CreateNotificationChannelRequest(
+                tenantId,
+                "Disabled webhook",
+                "webhook",
+                """{"url":"https://example.invalid/alerts","retryCount":0}"""),
+            TestContext.Current.CancellationToken);
+        var channel = await created.Content
+            .ReadFromJsonAsync<ApiEnvelope<NotificationChannelSummary>>(
+                TestContext.Current.CancellationToken);
+        Assert.Equal(BusinessCodes.Ok, channel!.Code);
+
+        await client.PatchAsync(
+            $"/api/v1/alerts/channels/{channel.Data!.Id}/enabled?tenantId={tenantId}&enabled=false",
+            null,
+            TestContext.Current.CancellationToken);
+        var response = await client.PostAsync(
+            $"/api/v1/alerts/channels/{channel.Data.Id}/test?tenantId={tenantId}",
+            null,
+            TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<ApiEnvelope<object>>(
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(BusinessCodes.InvalidRequest, body!.Code);
+        Assert.Contains("已停用", body.Msg);
+    }
+
     private static async Task<Guid> SeedAsync(ApiWebApplicationFactory factory)
     {
         using var scope = factory.Services.CreateScope();

@@ -141,6 +141,8 @@ export function AlertsPage() {
   const [deliveries, setDeliveries] = useState<NotificationDelivery[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [testingChannelId, setTestingChannelId] = useState<string | null>(null);
   const [ruleDialog, setRuleDialog] = useState(false);
   const [editingRule, setEditingRule] = useState<AlertRule | null>(null);
   const [channelDialog, setChannelDialog] = useState(false);
@@ -260,6 +262,26 @@ export function AlertsPage() {
     }
   };
 
+  const testChannel = async (channel: NotificationChannel) => {
+    if (!activeTenant) {
+      return;
+    }
+    setTestingChannelId(channel.id);
+    setError("");
+    setNotice("");
+    try {
+      await request<{ channelId: string }>(
+        `/api/v1/alerts/channels/${channel.id}/test?tenantId=${activeTenant.id}`,
+        { method: "POST" },
+      );
+      setNotice(`测试消息已发送至「${channel.name}」，请检查渠道是否收到。`);
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : "测试消息发送失败。");
+    } finally {
+      setTestingChannelId(null);
+    }
+  };
+
   const deleteSilence = async (silence: AlertSilence) => {
     if (!activeTenant) {
       return;
@@ -308,6 +330,11 @@ export function AlertsPage() {
       />
 
       {error && <ErrorState message={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
+      {notice && (
+        <Alert severity="success" onClose={() => setNotice("")}>
+          {notice}
+        </Alert>
+      )}
       {loading && rules.length === 0 && <LoadingState label="正在加载告警" />}
 
       <Paper variant="outlined" sx={{ overflow: "hidden" }}>
@@ -349,9 +376,11 @@ export function AlertsPage() {
           <ChannelsWorkspace
             channels={channels}
             deliveries={deliveries}
+            testingChannelId={testingChannelId}
             onCreate={() => setChannelDialog(true)}
             onDelete={(channel) => void deleteChannel(channel)}
             onToggle={(channel) => void toggleChannel(channel)}
+            onTest={(channel) => void testChannel(channel)}
           />
         )}
         {tab === 3 && (
@@ -571,15 +600,19 @@ function HistoryTable({ rows }: { rows: AlertInstance[] }) {
 function ChannelsWorkspace({
   channels,
   deliveries,
+  testingChannelId,
   onCreate,
   onDelete,
   onToggle,
+  onTest,
 }: {
   channels: NotificationChannel[];
   deliveries: NotificationDelivery[];
+  testingChannelId: string | null;
   onCreate: () => void;
   onDelete: (channel: NotificationChannel) => void;
   onToggle: (channel: NotificationChannel) => void;
+  onTest: (channel: NotificationChannel) => void;
 }) {
   return (
     <>
@@ -635,6 +668,18 @@ function ChannelsWorkspace({
                   </TableCell>
                   <TableCell>{formatTimestamp(channel.createdAt)}</TableCell>
                   <TableCell align="right">
+                    <Tooltip title="发送测试消息">
+                      <span>
+                        <IconButton
+                          size="small"
+                          aria-label="发送测试消息"
+                          disabled={!channel.enabled || testingChannelId === channel.id}
+                          onClick={() => onTest(channel)}
+                        >
+                          <FlaskConical size={16} />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
                     <IconButton
                       size="small"
                       color="error"
@@ -1091,8 +1136,6 @@ function CreateChannelDialog({
   const [password, setPassword] = useState("");
   const [secret, setSecret] = useState("");
   const [signingSecret, setSigningSecret] = useState("");
-  const [retryCount, setRetryCount] = useState("2");
-  const [timeoutSeconds, setTimeoutSeconds] = useState("8");
   const [enableSsl, setEnableSsl] = useState("true");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -1129,8 +1172,6 @@ function CreateChannelDialog({
                   secret:
                     type === "dingtalk" || type === "feishu" ? secret || undefined : undefined,
                   signingSecret: type === "webhook" ? signingSecret || undefined : undefined,
-                  retryCount: Number(retryCount),
-                  timeoutSeconds: Number(timeoutSeconds),
                 },
           ),
         }),
@@ -1144,8 +1185,6 @@ function CreateChannelDialog({
       setPassword("");
       setSecret("");
       setSigningSecret("");
-      setRetryCount("2");
-      setTimeoutSeconds("8");
       onCreated();
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : "通知渠道创建失败。");
@@ -1281,24 +1320,6 @@ function CreateChannelDialog({
                   fullWidth
                 />
               )}
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                <TextField
-                  label="失败重试次数"
-                  type="number"
-                  value={retryCount}
-                  onChange={(event) => setRetryCount(event.target.value)}
-                  inputProps={{ min: 0, max: 5, step: 1 }}
-                  fullWidth
-                />
-                <TextField
-                  label="单次超时秒数"
-                  type="number"
-                  value={timeoutSeconds}
-                  onChange={(event) => setTimeoutSeconds(event.target.value)}
-                  inputProps={{ min: 1, max: 30, step: 1 }}
-                  fullWidth
-                />
-              </Stack>
             </>
           )}
         </Stack>

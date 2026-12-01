@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Net;
-using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -9,6 +7,7 @@ using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
+using Observatory.Api.Modules.Alerting.Notifications;
 using Observatory.Api.Modules.Query;
 
 namespace Observatory.Api.Modules.Alerting;
@@ -35,7 +34,7 @@ public sealed class AlertEvaluationService(
     TenantTableCatalogCache tableCatalog,
     TenantQueryGate queryGate,
     ITelemetryQueryDriver driver,
-    IHttpClientFactory httpClientFactory,
+    NotificationChannelRegistry notificationChannels,
     TimeProvider clock,
     ILogger<AlertEvaluationService> logger)
 {
@@ -639,7 +638,44 @@ public sealed class AlertEvaluationService(
         {
             recovery = false;
         }
-        await SendChannelAsync(rule, instance, recovery, channel, cancellationToken);
+        await SendChannelAsync(rule, instance, recovery, channel, false, cancellationToken);
+    }
+
+    public async Task SendTestAsync(
+        NotificationChannel channel,
+        Guid tenantId,
+        CancellationToken cancellationToken)
+    {
+        if (!channel.Enabled)
+        {
+            throw new InvalidOperationException("通知渠道已停用。");
+        }
+
+        var now = clock.GetUtcNow();
+        var rule = new AlertRule
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            Name = "Observatory 测试通知",
+            QueryTemplateId = "test",
+            VariablesJson = "{}",
+            Severity = "info",
+            Threshold = 0,
+            Comparison = "gt",
+            LabelsJson = "{}",
+        };
+        var instance = new AlertInstance
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            RuleId = rule.Id,
+            Status = "test",
+            Value = 0,
+            Summary = $"{channel.Name} 测试消息：通知渠道连通性正常。",
+            StartedAt = now,
+            UpdatedAt = now,
+        };
+        await SendChannelAsync(rule, instance, false, channel, true, cancellationToken);
     }
 
     private async Task SendChannelAsync(
@@ -647,288 +683,33 @@ public sealed class AlertEvaluationService(
         AlertInstance instance,
         bool recovery,
         NotificationChannel channel,
+        bool test,
         CancellationToken cancellationToken)
     {
+        if (!notificationChannels.TryResolve(channel.Type, out var notifier))
+        {
+            throw new InvalidOperationException($"不支持的通知渠道类型：{channel.Type}");
+        }
+
         using var document = JsonDocument.Parse(channel.ConfigJson);
-        var config = document.RootElement;
-        if (string.Equals(channel.Type, "email", StringComparison.OrdinalIgnoreCase))
-        {
-            await SendEmailAsync(rule, instance, recovery, config, cancellationToken);
-            return;
-        }
-        if (!config.TryGetProperty("url", out var urlElement) ||
-            !Uri.TryCreate(urlElement.GetString(), UriKind.Absolute, out var url) ||
-            (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps))
-        {
-            throw new InvalidOperationException("通知渠道缺少有效的 HTTP(S) Webhook 地址。");
-        }
-
-        var type = channel.Type.ToLowerInvariant();
-        var summary = recovery ? $"{rule.Name} 已恢复" : instance.Summary;
-        var timestamp = clock.GetUtcNow().ToUnixTimeSeconds().ToString(
-            CultureInfo.InvariantCulture);
-        var payload = type switch
-        {
-            "slack" => new Dictionary<string, object?>
-            {
-                ["text"] = $"[{rule.Severity.ToUpperInvariant()}] {summary}",
-            },
-            "teams" => new Dictionary<string, object?>
-            {
-                ["@type"] = "MessageCard",
-                ["@context"] = "https://schema.org/extensions",
-                ["summary"] = summary,
-                ["themeColor"] = recovery ? "2f7565" : "ba4b3c",
-                ["sections"] = new[]
-                {
-                    new Dictionary<string, object?>
-                    {
-                        ["activityTitle"] = rule.Name,
-                        ["activitySubtitle"] = $"Severity: {rule.Severity}",
-                        ["text"] = summary,
-                    },
-                },
-            },
-            "dingtalk" => new Dictionary<string, object?>
-            {
-                ["msgtype"] = "markdown",
-                ["markdown"] = new Dictionary<string, object?>
-                {
-                    ["title"] = rule.Name,
-                    ["text"] =
-                        $"### [{rule.Severity.ToUpperInvariant()}] {rule.Name}\n\n{summary}",
-                },
-            },
-            "feishu" => new Dictionary<string, object?>
-            {
-                ["msg_type"] = "text",
-                ["content"] = new Dictionary<string, object?>
-                {
-                    ["text"] = $"[{rule.Severity.ToUpperInvariant()}] {summary}",
-                },
-            },
-            "wecom" => WeComNotification.BuildPayload(rule.Severity, rule.Name, summary),
-            _ => new Dictionary<string, object?>
-            {
-                ["type"] = recovery ? "alert.recovered" : "alert.firing",
-                ["ruleId"] = rule.Id,
-                ["ruleName"] = rule.Name,
-                ["severity"] = rule.Severity,
-                ["tenantId"] = rule.TenantId,
-                ["alertInstanceId"] = instance.Id,
-                ["value"] = instance.Value,
-                ["threshold"] = rule.Threshold,
-                ["comparison"] = rule.Comparison,
-                ["summary"] = summary,
-                ["startedAt"] = instance.StartedAt,
-                ["resolvedAt"] = instance.ResolvedAt,
-                ["labels"] = ParseJsonObject(rule.LabelsJson),
-            },
-        };
-
-        var channelSecret = ReadString(config, "secret");
-        if (!string.IsNullOrWhiteSpace(channelSecret))
-        {
-            if (type == "dingtalk")
-            {
-                url = NotificationSignatures.WithDingTalkSignature(
-                    url.AbsoluteUri,
-                    timestamp,
-                    channelSecret);
-            }
-            else if (type == "feishu")
-            {
-                payload["timestamp"] = timestamp;
-                payload["sign"] = NotificationSignatures.Feishu(timestamp, channelSecret);
-            }
-        }
-
-        var body = JsonSerializer.SerializeToUtf8Bytes(payload);
-        var retryCount = ReadInteger(config, "retryCount", 2, 0, 5);
-        var retryDelayMs = ReadInteger(config, "retryDelayMs", 500, 100, 10_000);
-        var timeoutSeconds = ReadInteger(config, "timeoutSeconds", 8, 1, 30);
-        var client = httpClientFactory.CreateClient("alert-notifications");
-        for (var attempt = 0; attempt <= retryCount; attempt++)
-        {
-            try
-            {
-                using var message = new HttpRequestMessage(HttpMethod.Post, url);
-                message.Content = new ByteArrayContent(body);
-                message.Content.Headers.ContentType =
-                    new System.Net.Http.Headers.MediaTypeHeaderValue("application/json")
-                    {
-                        CharSet = "utf-8",
-                    };
-                message.Headers.Add(
-                    "X-Observatory-Event",
-                    recovery ? "alert.recovered" : "alert.firing");
-                if (config.TryGetProperty("headers", out var headers) &&
-                    headers.ValueKind == JsonValueKind.Object)
-                {
-                    foreach (var header in headers.EnumerateObject())
-                    {
-                        if (header.Value.ValueKind == JsonValueKind.String &&
-                            !IsReservedHeader(header.Name))
-                        {
-                            message.Headers.TryAddWithoutValidation(
-                                header.Name,
-                                header.Value.GetString());
-                        }
-                    }
-                }
-
-                var signingSecret = ReadString(config, "signingSecret");
-                if (type == "webhook" && !string.IsNullOrWhiteSpace(signingSecret))
-                {
-                    message.Headers.Add("X-Observatory-Timestamp", timestamp);
-                    message.Headers.Add(
-                        "X-Observatory-Signature",
-                        NotificationSignatures.Webhook(timestamp, signingSecret, body));
-                }
-
-                using var timeout =
-                    CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
-                using var response = await client.SendAsync(message, timeout.Token);
-                var responseBody = await response.Content.ReadAsStringAsync(timeout.Token);
-                if (response.IsSuccessStatusCode &&
-                    (type != "wecom" || WeComNotification.IsSuccessfulResponse(responseBody)))
-                {
-                    return;
-                }
-
-                var detail = responseBody.Length > 400
-                    ? responseBody[..400]
-                    : responseBody;
-                if (response.IsSuccessStatusCode)
-                {
-                    // 企业微信机器人无论成功失败都返回 HTTP 200，只能靠响应体 errcode 判断。
-                    if (attempt >= retryCount)
-                    {
-                        throw new InvalidOperationException($"企业微信机器人返回错误：{detail}");
-                    }
-
-                    logger.LogWarning(
-                        "Alert WeCom channel {ChannelId} returned a business error; retry {Attempt}/{RetryCount}.",
-                        channel.Id,
-                        attempt + 1,
-                        retryCount);
-                }
-                else
-                {
-                    var statusCode = (int)response.StatusCode;
-                    if (attempt >= retryCount || !IsRetryableStatus(statusCode))
-                    {
-                        throw new InvalidOperationException(
-                            $"Webhook 返回 HTTP {statusCode}：{detail}");
-                    }
-
-                    logger.LogWarning(
-                        "Alert webhook for channel {ChannelId} returned HTTP {StatusCode}; retry {Attempt}/{RetryCount}.",
-                        channel.Id,
-                        statusCode,
-                        attempt + 1,
-                        retryCount);
-                }
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                if (attempt >= retryCount)
-                {
-                    throw new InvalidOperationException("Webhook 请求超过执行时限。");
-                }
-                logger.LogWarning(
-                    "Alert webhook for channel {ChannelId} timed out; retry {Attempt}/{RetryCount}.",
-                    channel.Id,
-                    attempt + 1,
-                    retryCount);
-            }
-            catch (HttpRequestException exception)
-            {
-                if (attempt >= retryCount)
-                {
-                    throw new InvalidOperationException(
-                        $"Webhook 连接失败：{exception.Message}",
-                        exception);
-                }
-                logger.LogWarning(
-                    exception,
-                    "Alert webhook for channel {ChannelId} failed; retry {Attempt}/{RetryCount}.",
-                    channel.Id,
-                    attempt + 1,
-                    retryCount);
-            }
-
-            var delay = Math.Min(
-                retryDelayMs * (int)Math.Pow(2, attempt),
-                30_000);
-            await Task.Delay(delay, cancellationToken);
-        }
-
-        throw new InvalidOperationException("Webhook 通知重试次数已用尽。");
-    }
-
-    private static async Task SendEmailAsync(
-        AlertRule rule,
-        AlertInstance instance,
-        bool recovery,
-        JsonElement config,
-        CancellationToken cancellationToken)
-    {
-        var host = GetRequiredString(config, "host");
-        var port = config.TryGetProperty("port", out var portElement) &&
-                   portElement.TryGetInt32(out var configuredPort)
-            ? configuredPort
-            : 587;
-        var from = GetRequiredString(config, "from");
-        if (!config.TryGetProperty("to", out var toElement) ||
-            toElement.ValueKind != JsonValueKind.Array)
-        {
-            throw new InvalidOperationException("邮件通知渠道缺少收件人。");
-        }
-        var recipients = toElement.EnumerateArray()
-            .Where(item => item.ValueKind == JsonValueKind.String)
-            .Select(item => item.GetString())
-            .Where(item => !string.IsNullOrWhiteSpace(item))
-            .ToList();
-        if (recipients.Count == 0)
-        {
-            throw new InvalidOperationException("邮件通知渠道没有有效收件人。");
-        }
-
-        using var message = new MailMessage();
-        message.From = new MailAddress(from);
-        message.Subject =
-            $"[{rule.Severity.ToUpperInvariant()}] {(recovery ? $"{rule.Name} 已恢复" : instance.Summary)}";
-        message.Body = recovery
-            ? $"<p>告警 <strong>{WebUtility.HtmlEncode(rule.Name)}</strong> 已恢复。</p>"
-            : $"""
-               <p><strong>{WebUtility.HtmlEncode(rule.Name)}</strong> 已触发。</p>
-               <p>{WebUtility.HtmlEncode(instance.Summary)}</p>
-               <p>规则 ID：{rule.Id}</p>
-               """;
-        message.IsBodyHtml = true;
-        foreach (var recipient in recipients)
-        {
-            message.To.Add(recipient!);
-        }
-
-        using var smtp = new SmtpClient(host, port);
-        smtp.EnableSsl = !config.TryGetProperty("enableSsl", out var ssl) ||
-                         ssl.ValueKind != JsonValueKind.False;
-        smtp.DeliveryMethod = SmtpDeliveryMethod.Network;
-        var username = config.TryGetProperty("username", out var usernameElement)
-            ? usernameElement.GetString()
-            : null;
-        if (!string.IsNullOrWhiteSpace(username))
-        {
-            smtp.Credentials = new NetworkCredential(
-                username,
-                config.TryGetProperty("password", out var passwordElement)
-                    ? passwordElement.GetString()
-                    : string.Empty);
-        }
-        await smtp.SendMailAsync(message, cancellationToken);
+        var message = new NotificationMessage(
+            channel.Id,
+            rule.Id,
+            rule.TenantId,
+            rule.Name,
+            rule.Severity,
+            recovery ? $"{rule.Name} 已恢复" : instance.Summary,
+            instance.Id,
+            instance.Value,
+            rule.Threshold,
+            rule.Comparison,
+            instance.StartedAt,
+            instance.ResolvedAt,
+            rule.LabelsJson,
+            recovery,
+            test,
+            clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
+        await notifier.SendAsync(message, document.RootElement, cancellationToken);
     }
 
     private static (string Sql, IReadOnlyDictionary<string, object?> Parameters) BuildQuery(
@@ -1100,59 +881,5 @@ public sealed class AlertEvaluationService(
         {
             return [];
         }
-    }
-
-    private static string? ReadString(JsonElement config, string property) =>
-        config.TryGetProperty(property, out var value) &&
-        value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
-
-    private static int ReadInteger(
-        JsonElement config,
-        string property,
-        int defaultValue,
-        int minimum,
-        int maximum)
-    {
-        if (!config.TryGetProperty(property, out var value))
-        {
-            return defaultValue;
-        }
-        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number))
-        {
-            return Math.Clamp(number, minimum, maximum);
-        }
-        if (value.ValueKind == JsonValueKind.String &&
-            int.TryParse(
-                value.GetString(),
-                NumberStyles.Integer,
-                CultureInfo.InvariantCulture,
-                out number))
-        {
-            return Math.Clamp(number, minimum, maximum);
-        }
-        return defaultValue;
-    }
-
-    private static bool IsReservedHeader(string name) =>
-        string.Equals(name, "Host", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(name, "Content-Length", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(name, "Content-Type", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(name, "X-Observatory-Timestamp", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(name, "X-Observatory-Signature", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsRetryableStatus(int statusCode) =>
-        statusCode is 408 or 425 or 429 || statusCode >= 500;
-
-    private static string GetRequiredString(JsonElement config, string property)
-    {
-        if (config.TryGetProperty(property, out var value) &&
-            value.ValueKind == JsonValueKind.String &&
-            !string.IsNullOrWhiteSpace(value.GetString()))
-        {
-            return value.GetString()!;
-        }
-        throw new InvalidOperationException($"通知渠道缺少 {property}。");
     }
 }

@@ -5,6 +5,7 @@ using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.Endpoints;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
+using Observatory.Api.Modules.Alerting.Notifications;
 using Observatory.Api.Modules.Audit;
 using Observatory.Api.Modules.Identity;
 using Observatory.Api.Modules.Tenancy;
@@ -76,18 +77,6 @@ public sealed class AlertOperationsEndpoints : IEndpoint
     public static void MapEndpoint(IEndpointRouteBuilder app) =>
         MapAlertOperationsEndpoints(app.MapGroup("/api/v1/alerts"));
 
-    private static readonly HashSet<string> ChannelTypes =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            "webhook",
-            "slack",
-            "teams",
-            "dingtalk",
-            "feishu",
-            "wecom",
-            "email",
-        };
-
     private static RouteGroupBuilder MapAlertOperationsEndpoints(RouteGroupBuilder group)
     {
         group.MapPost("/rules/{ruleId:guid}/evaluate", EvaluateAsync).RequireAuthorization();
@@ -96,6 +85,8 @@ public sealed class AlertOperationsEndpoints : IEndpoint
         group.MapGet("/channels", ListChannelsAsync).RequireAuthorization();
         group.MapPost("/channels", CreateChannelAsync).RequireAuthorization();
         group.MapPatch("/channels/{channelId:guid}/enabled", SetChannelEnabledAsync)
+            .RequireAuthorization();
+        group.MapPost("/channels/{channelId:guid}/test", TestChannelAsync)
             .RequireAuthorization();
         group.MapDelete("/channels/{channelId:guid}", DeleteChannelAsync).RequireAuthorization();
         group.MapGet("/silences", ListSilencesAsync).RequireAuthorization();
@@ -279,6 +270,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
         PlatformDbContext db,
+        NotificationChannelRegistry notificationChannels,
         AuditBuffer audit,
         TimeProvider clock,
         CancellationToken cancellationToken)
@@ -301,8 +293,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
         var name = request.Name.Trim();
         var type = request.Type.Trim().ToLowerInvariant();
         if (name.Length is < 2 or > 120 ||
-            !ChannelTypes.Contains(type) ||
-            !IsValidChannelConfig(type, request.ConfigJson))
+            !notificationChannels.Validate(type, request.ConfigJson))
         {
             return Results.Ok(new ApiEnvelope<object>(
                 BusinessCodes.InvalidRequest,
@@ -431,6 +422,78 @@ public sealed class AlertOperationsEndpoints : IEndpoint
             BusinessCodes.Ok,
             "ok",
             new { channelId, enabled }));
+    }
+
+    private static async Task<IResult> TestChannelAsync(
+        Guid channelId,
+        Guid tenantId,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TenantAccessService tenantAccess,
+        PlatformDbContext db,
+        AlertEvaluationService dispatcher,
+        AuditBuffer audit,
+        CancellationToken cancellationToken)
+    {
+        var context = await ResolveContextAsync(
+            principal,
+            tenantId,
+            currentUsers,
+            tenantAccess,
+            cancellationToken);
+        if (context.Error is not null)
+        {
+            return context.Error;
+        }
+        if (!context.User!.CanEditTenant(tenantId))
+        {
+            return Forbidden("需要租户编辑权限。");
+        }
+        var channel = await db.NotificationChannels
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.Id == channelId && item.TenantId == tenantId,
+                cancellationToken);
+        if (channel is null)
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.NotFound,
+                "通知渠道不存在。",
+                null));
+        }
+        if (!channel.Enabled)
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.InvalidRequest,
+                "通知渠道已停用，请先启用后再发送测试消息。",
+                null));
+        }
+
+        try
+        {
+            await dispatcher.SendTestAsync(channel, tenantId, cancellationToken);
+        }
+        catch (Exception exception) when (
+            exception is HttpRequestException or
+            JsonException or
+            InvalidOperationException or
+            System.Net.Mail.SmtpException or
+            System.IO.IOException)
+        {
+            audit.Record(context.User.UserId, tenantId, "alert.channel.test", "channel",
+                "rejected", channelId.ToString());
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.InvalidRequest,
+                $"测试消息发送失败：{exception.Message}",
+                null));
+        }
+
+        audit.Record(context.User.UserId, tenantId, "alert.channel.test", "channel",
+            "allowed", channelId.ToString());
+        return Results.Ok(new ApiEnvelope<object>(
+            BusinessCodes.Ok,
+            "测试消息已发送，请检查渠道是否收到。",
+            new { channelId }));
     }
 
     private static async Task<IResult> ListSilencesAsync(
@@ -626,40 +689,6 @@ public sealed class AlertOperationsEndpoints : IEndpoint
 
     private static IResult Forbidden(string message) =>
         Results.Ok(new ApiEnvelope<object>(BusinessCodes.Forbidden, message, null));
-
-    private static bool IsValidChannelConfig(string type, string json)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                return false;
-            }
-
-            if (type == "email")
-            {
-                return document.RootElement.TryGetProperty("host", out var host) &&
-                       !string.IsNullOrWhiteSpace(host.GetString()) &&
-                       document.RootElement.TryGetProperty("port", out var port) &&
-                       port.TryGetInt32(out var portNumber) &&
-                       portNumber is >= 1 and <= 65535 &&
-                       document.RootElement.TryGetProperty("from", out var from) &&
-                       !string.IsNullOrWhiteSpace(from.GetString()) &&
-                       document.RootElement.TryGetProperty("to", out var to) &&
-                       to.ValueKind == JsonValueKind.Array &&
-                       to.GetArrayLength() > 0;
-            }
-
-            return document.RootElement.TryGetProperty("url", out var urlValue) &&
-                   Uri.TryCreate(urlValue.GetString(), UriKind.Absolute, out var uri) &&
-                   (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
 
     private static string RedactChannelConfig(string json)
     {

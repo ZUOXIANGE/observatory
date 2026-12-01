@@ -19,6 +19,7 @@ using Observatory.Api.Modules.Identity;
 using Observatory.Api.Modules.Ingestion;
 using Observatory.Api.Modules.Query;
 using Observatory.Api.Modules.Tenancy;
+using Polly;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -95,7 +96,17 @@ builder.Services.AddScannedOptions(builder.Configuration);
 builder.Services.AddPlatformObservability(
     builder.Configuration,
     builder.Environment.EnvironmentName);
-builder.Services.AddHttpClient("alert-notifications");
+builder.Services
+    .AddHttpClient("alert-notifications")
+    .AddStandardResilienceHandler(options =>
+    {
+        options.Retry.MaxRetryAttempts = 3;
+        options.Retry.Delay = TimeSpan.FromSeconds(1);
+        options.Retry.BackoffType = DelayBackoffType.Exponential;
+        options.Retry.UseJitter = true;
+        options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(10);
+        options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(30);
+    });
 builder.Services.AddHttpClient("platform-readiness");
 builder.Services.AddSingleton(Options.Create(authOptions));
 builder.Services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
