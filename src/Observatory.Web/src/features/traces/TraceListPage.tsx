@@ -23,13 +23,13 @@ import {
 } from "@mui/material";
 import { RefreshCw, RotateCcw, Search, Waypoints } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { toQueryString } from "../api/client";
-import { useAuth } from "../auth/AuthProvider";
-import { PageHeader } from "../components/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
-import { SavedSearchBar } from "../components/SavedSearchBar";
-import type { TelemetryQueryResult } from "../types";
-import { formatDuration, formatTimestamp, timeRange } from "../utils";
+import { toQueryString } from "../../api/client";
+import { useAuth } from "../../auth/AuthProvider";
+import { PageHeader } from "../../components/PageHeader";
+import { EmptyState, ErrorState, LoadingState } from "../../components/PageState";
+import { SavedSearchBar } from "../../components/SavedSearchBar";
+import type { TelemetryQueryResult } from "../../types";
+import { formatDuration, formatTimestamp, timeRange } from "../../utils";
 
 export function TraceListPage() {
   const { activeTenant, request } = useAuth();

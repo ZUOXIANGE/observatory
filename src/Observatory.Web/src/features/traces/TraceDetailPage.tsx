@@ -13,14 +13,14 @@ import {
 } from "@mui/material";
 import { ArrowLeft, Copy, ExternalLink, RefreshCw, TriangleAlert } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import { toQueryString } from "../api/client";
-import { useAuth } from "../auth/AuthProvider";
-import { ErrorState, LoadingState } from "../components/PageState";
-import { TraceWaterfall } from "../components/TraceWaterfall";
-import { TraceFlameGraph } from "../components/TraceFlameGraph";
-import { TraceTimingSummary } from "../components/TraceTimingSummary";
-import type { TraceResponse } from "../types";
-import { formatDuration, formatTimestamp } from "../utils";
+import { toQueryString } from "../../api/client";
+import { useAuth } from "../../auth/AuthProvider";
+import { ErrorState, LoadingState } from "../../components/PageState";
+import { TraceWaterfall } from "./TraceWaterfall";
+import { TraceFlameGraph } from "./TraceFlameGraph";
+import { TraceTimingSummary } from "./TraceTimingSummary";
+import type { TraceResponse } from "../../types";
+import { formatDuration, formatTimestamp } from "../../utils";
 
 export function TraceDetailPage() {
   const { traceId = "" } = useParams();

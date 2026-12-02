@@ -48,12 +48,12 @@ const AccessPage = lazy(() =>
   import("./pages/AccessPage").then((module) => ({ default: module.AccessPage })),
 );
 const TraceDetailPage = lazy(() =>
-  import("./pages/TraceDetailPage").then((module) => ({
+  import("./features/traces/TraceDetailPage").then((module) => ({
     default: module.TraceDetailPage,
   })),
 );
 const TraceListPage = lazy(() =>
-  import("./pages/TraceListPage").then((module) => ({ default: module.TraceListPage })),
+  import("./features/traces/TraceListPage").then((module) => ({ default: module.TraceListPage })),
 );
 
 export function App() {
