@@ -25,6 +25,8 @@ import {
   LogOut,
   Menu,
   Network,
+  PanelLeftClose,
+  PanelLeftOpen,
   PanelTop,
   ScrollText,
   Siren,
@@ -50,6 +52,16 @@ const navigation = [
 ];
 
 const drawerWidth = 224;
+const collapsedDrawerWidth = 76;
+const SIDEBAR_COLLAPSED_KEY = "observatory.sidebar-collapsed";
+
+function readSidebarCollapsed() {
+  try {
+    return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
 
 export function getTenantSwitchRedirect(pathname: string) {
   if (/^\/dashboards\/[^/]+\/?$/.test(pathname)) {
@@ -65,9 +77,23 @@ export function AppShell() {
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up("lg"));
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
+  const sidebarCollapsed = desktop && collapsed;
   const location = useLocation();
   const navigate = useNavigate();
   const { user, tenants, activeTenantId, setActiveTenantId, logout } = useAuth();
+
+  const toggleCollapsed = () => {
+    setCollapsed((previous) => {
+      const next = !previous;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+      } catch {
+        // localStorage 不可用时只保留当前会话内的收起状态
+      }
+      return next;
+    });
+  };
 
   const switchTenant = (tenantId: string) => {
     if (tenantId === activeTenantId) {
@@ -91,52 +117,70 @@ export function AppShell() {
       }}
     >
       <Stack
-        direction="row"
-        spacing={1.25}
+        direction={sidebarCollapsed ? "column" : "row"}
+        spacing={sidebarCollapsed ? 1 : 1.25}
         sx={{
           alignItems: "center",
-          px: 2.5,
+          px: sidebarCollapsed ? 1 : 2.5,
           pt: 2.4,
           pb: 2.1,
         }}
       >
         <BrandMark />
-        <Box>
-          <Typography
-            sx={{
-              fontSize: 18,
-              lineHeight: 1.15,
-              fontWeight: 750,
-            }}
-          >
-            观星台
-          </Typography>
-          <Typography variant="caption" sx={{ color: "#8fa9a0", letterSpacing: "0.1em" }}>
-            OBSERVATORY
-          </Typography>
-        </Box>
+        {!sidebarCollapsed && (
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography
+              sx={{
+                fontSize: 18,
+                lineHeight: 1.15,
+                fontWeight: 750,
+              }}
+            >
+              观星台
+            </Typography>
+            <Typography variant="caption" sx={{ color: "#8fa9a0", letterSpacing: "0.1em" }}>
+              OBSERVATORY
+            </Typography>
+          </Box>
+        )}
+        {desktop && (
+          <Tooltip title={sidebarCollapsed ? "展开侧边栏" : "收起侧边栏"} placement="right">
+            <IconButton
+              size="small"
+              onClick={toggleCollapsed}
+              aria-label={sidebarCollapsed ? "展开侧边栏" : "收起侧边栏"}
+              sx={{ color: "#b8c8c1" }}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            </IconButton>
+          </Tooltip>
+        )}
       </Stack>
 
-      <Box sx={{ px: 1.25, pt: 1 }}>
-        <Typography variant="caption" sx={{ px: 1.5, color: "#829b92", letterSpacing: "0.1em" }}>
-          工作区
-        </Typography>
-        <Stack spacing={0.4} sx={{ mt: 0.6 }}>
+      <Box sx={{ px: sidebarCollapsed ? 0.75 : 1.25, pt: 1 }}>
+        {!sidebarCollapsed && (
+          <Typography variant="caption" sx={{ px: 1.5, color: "#829b92", letterSpacing: "0.1em" }}>
+            工作区
+          </Typography>
+        )}
+        <Stack spacing={0.4} sx={{ mt: sidebarCollapsed ? 0 : 0.6 }}>
           {navigation.map((item) => {
             const Icon = item.icon;
-            return (
+            const navItem = (
               <Box
                 key={item.to}
                 component={NavLink}
                 to={item.to}
                 end={item.end}
                 onClick={() => setMobileOpen(false)}
+                aria-label={sidebarCollapsed ? item.label : undefined}
                 sx={{
                   display: "flex",
                   alignItems: "center",
+                  justifyContent: sidebarCollapsed ? "center" : "flex-start",
                   gap: 1.3,
                   minHeight: 42,
-                  px: 1.4,
+                  px: sidebarCollapsed ? 0 : 1.4,
                   color: "#b9c9c2",
                   textDecoration: "none",
                   borderRadius: 1,
@@ -149,61 +193,37 @@ export function AppShell() {
                 }}
               >
                 <Icon size={18} strokeWidth={1.8} />
-                <span>{item.label}</span>
+                {!sidebarCollapsed && <span>{item.label}</span>}
               </Box>
+            );
+            return sidebarCollapsed ? (
+              <Tooltip key={item.to} title={item.label} placement="right">
+                {navItem}
+              </Tooltip>
+            ) : (
+              navItem
             );
           })}
         </Stack>
       </Box>
 
       <Box sx={{ flex: 1 }} />
-      <Box sx={{ p: 1.5 }}>
-        <Box sx={{ p: 1.25, border: "1px solid #2d4941", borderRadius: 1 }}>
-          <Stack
-            direction="row"
-            sx={{
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <Box
-              component={NavLink}
-              to="/profile"
-              onClick={() => setMobileOpen(false)}
-              aria-label="个人资料"
-              sx={{
-                minWidth: 0,
-                flex: 1,
-                color: "inherit",
-                textDecoration: "none",
-                "&:hover": { color: "#ffffff" },
-              }}
-            >
-              <Stack
-                direction="row"
-                spacing={1}
-                sx={{
-                  alignItems: "center",
+      <Box sx={{ p: sidebarCollapsed ? 1 : 1.5 }}>
+        {sidebarCollapsed ? (
+          <Stack spacing={0.5} sx={{ alignItems: "center" }}>
+            <Tooltip title="个人资料" placement="right">
+              <IconButton
+                onClick={() => {
+                  setMobileOpen(false);
+                  navigate("/profile");
                 }}
+                aria-label="个人资料"
+                sx={{ color: "#b8c8c1" }}
               >
-                <UserRound size={17} />
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography
-                    variant="body2"
-                    noWrap
-                    sx={{
-                      fontWeight: 650,
-                    }}
-                  >
-                    {user?.displayName || user?.userName}
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: "#90a79f" }} noWrap>
-                    {user?.userName} · {user?.isPlatformAdmin ? "平台管理员" : "租户用户"}
-                  </Typography>
-                </Box>
-              </Stack>
-            </Box>
-            <Tooltip title="退出登录">
+                <UserRound size={18} />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="退出登录" placement="right">
               <IconButton
                 size="small"
                 onClick={() => void logout()}
@@ -214,7 +234,65 @@ export function AppShell() {
               </IconButton>
             </Tooltip>
           </Stack>
-        </Box>
+        ) : (
+          <Box sx={{ p: 1.25, border: "1px solid #2d4941", borderRadius: 1 }}>
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <Box
+                component={NavLink}
+                to="/profile"
+                onClick={() => setMobileOpen(false)}
+                aria-label="个人资料"
+                sx={{
+                  minWidth: 0,
+                  flex: 1,
+                  color: "inherit",
+                  textDecoration: "none",
+                  "&:hover": { color: "#ffffff" },
+                }}
+              >
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{
+                    alignItems: "center",
+                  }}
+                >
+                  <UserRound size={17} />
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography
+                      variant="body2"
+                      noWrap
+                      sx={{
+                        fontWeight: 650,
+                      }}
+                    >
+                      {user?.displayName || user?.userName}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: "#90a79f" }} noWrap>
+                      {user?.userName} · {user?.isPlatformAdmin ? "平台管理员" : "租户用户"}
+                    </Typography>
+                  </Box>
+                </Stack>
+              </Box>
+              <Tooltip title="退出登录">
+                <IconButton
+                  size="small"
+                  onClick={() => void logout()}
+                  sx={{ color: "#b8c8c1" }}
+                  aria-label="退出登录"
+                >
+                  <LogOut size={17} />
+                </IconButton>
+              </Tooltip>
+            </Stack>
+          </Box>
+        )}
       </Box>
     </Box>
   );
@@ -225,11 +303,15 @@ export function AppShell() {
         <Box
           component="nav"
           sx={{
-            width: drawerWidth,
+            width: sidebarCollapsed ? collapsedDrawerWidth : drawerWidth,
             flexShrink: 0,
             position: "sticky",
             top: 0,
             height: "100vh",
+            transition: theme.transitions.create("width", {
+              duration: theme.transitions.duration.shortest,
+            }),
+            overflow: "hidden",
           }}
         >
           {navigationContent}
