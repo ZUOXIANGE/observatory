@@ -35,9 +35,9 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
         <Stack
           key={row.key}
           direction="row"
-          alignItems="center"
           spacing={1}
           sx={{
+            alignItems: "center",
             height: ROW_HEIGHT,
             px: 2,
             bgcolor: "#f1eee6",
@@ -45,7 +45,13 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
           }}
         >
           <AlertTriangle size={15} color="#9a6a21" />
-          <Typography variant="overline" color="warning.dark" fontWeight={750}>
+          <Typography
+            variant="overline"
+            color="warning.dark"
+            sx={{
+              fontWeight: 750,
+            }}
+          >
             {row.label}
           </Typography>
           <Typography variant="caption" color="text.secondary">
@@ -91,16 +97,18 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
       >
         <Stack
           direction="row"
-          alignItems="center"
           spacing={1}
           sx={{
+            alignItems: "center",
             minWidth: 0,
             pl: 2 + Math.min(depth, 16) * 1.5,
             pr: 1.5,
+
             backgroundImage:
               depth > 0
                 ? "linear-gradient(to right, transparent 9px, #d7d2c8 9px, #d7d2c8 10px, transparent 10px)"
                 : "none",
+
             backgroundRepeat: "no-repeat",
           }}
         >
@@ -109,8 +117,10 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
             <Typography
               variant="body2"
               noWrap
-              fontWeight={650}
               color={span.isOrphan ? "text.secondary" : "text.primary"}
+              sx={{
+                fontWeight: 650,
+              }}
             >
               {span.spanName}
             </Typography>
@@ -171,10 +181,22 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
           minWidth: 720,
         }}
       >
-        <Typography variant="caption" fontWeight={750} color="text.secondary">
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{
+            fontWeight: 750,
+          }}
+        >
           SPAN / SERVICE
         </Typography>
-        <Typography variant="caption" fontWeight={750} color="text.secondary">
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{
+            fontWeight: 750,
+          }}
+        >
           TIMELINE · 0 → {formatDuration(trace.summary.durationMs)}
         </Typography>
       </Box>
@@ -226,14 +248,30 @@ export function SpanDetail({ span, onClose }: { span: TraceSpan; onClose: () => 
     <Box sx={{ borderTop: "1px solid #cbc5b9", bgcolor: "#f8f5ee" }}>
       <Stack
         direction={{ xs: "column", md: "row" }}
-        justifyContent="space-between"
-        alignItems={{ xs: "flex-start", md: "center" }}
         spacing={1}
-        sx={{ px: 2, py: 1.25, borderBottom: "1px solid #e1dcd1" }}
+        sx={{
+          justifyContent: "space-between",
+          alignItems: { xs: "flex-start", md: "center" },
+          px: 2,
+          py: 1.25,
+          borderBottom: "1px solid #e1dcd1",
+        }}
       >
-        <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: "center",
+          }}
+        >
           <Braces size={17} color="#2f7565" />
-          <Typography fontWeight={700}>{span.spanName}</Typography>
+          <Typography
+            sx={{
+              fontWeight: 700,
+            }}
+          >
+            {span.spanName}
+          </Typography>
           <Chip
             size="small"
             label={span.statusCode}
@@ -248,7 +286,15 @@ export function SpanDetail({ span, onClose }: { span: TraceSpan; onClose: () => 
         </Tooltip>
       </Stack>
 
-      <Stack direction="row" spacing={3} sx={{ px: 2, py: 1.25 }} flexWrap="wrap">
+      <Stack
+        direction="row"
+        spacing={3}
+        sx={{
+          flexWrap: "wrap",
+          px: 2,
+          py: 1.25,
+        }}
+      >
         <DetailItem label="Service" value={span.serviceName} />
         <DetailItem label="Kind" value={span.spanKind} />
         <DetailItem label="Start" value={formatTimestamp(span.timestamp)} />
@@ -259,7 +305,13 @@ export function SpanDetail({ span, onClose }: { span: TraceSpan; onClose: () => 
 
       {span.statusMessage && (
         <Box sx={{ px: 2, pb: 1.25 }}>
-          <Typography variant="caption" color="error.main" fontWeight={700}>
+          <Typography
+            variant="caption"
+            color="error.main"
+            sx={{
+              fontWeight: 700,
+            }}
+          >
             {span.statusMessage}
           </Typography>
         </Box>
@@ -288,7 +340,13 @@ function DetailItem({
       <Typography variant="caption" color="text.secondary">
         {label}
       </Typography>
-      <Stack direction="row" alignItems="center" spacing={0.5}>
+      <Stack
+        direction="row"
+        spacing={0.5}
+        sx={{
+          alignItems: "center",
+        }}
+      >
         <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
           {value}
         </Typography>
@@ -311,7 +369,13 @@ function DetailItem({
 function JsonBlock({ title, value }: { title: string; value: unknown }) {
   return (
     <Box sx={{ flex: 1, minWidth: 0 }}>
-      <Typography variant="caption" color="text.secondary" fontWeight={700}>
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        sx={{
+          fontWeight: 700,
+        }}
+      >
         {title}
       </Typography>
       <Box

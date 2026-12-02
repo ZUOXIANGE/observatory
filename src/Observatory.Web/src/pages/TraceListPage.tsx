@@ -231,9 +231,11 @@ export function TraceListPage() {
         <Stack
           direction={{ xs: "column", md: "row" }}
           spacing={1.25}
-          alignItems={{ xs: "stretch", md: "center" }}
-          flexWrap="wrap"
           useFlexGap
+          sx={{
+            alignItems: { xs: "stretch", md: "center" },
+            flexWrap: "wrap",
+          }}
         >
           <Autocomplete
             freeSolo
@@ -249,9 +251,13 @@ export function TraceListPage() {
                 {...params}
                 label="服务名"
                 placeholder="选择或输入服务"
-                inputProps={{
-                  ...params.inputProps,
-                  "aria-label": "服务名",
+                slotProps={{
+                  ...params.slotProps,
+
+                  htmlInput: {
+                    ...params.slotProps.htmlInput,
+                    "aria-label": "服务名",
+                  },
                 }}
               />
             )}
@@ -269,7 +275,9 @@ export function TraceListPage() {
             value={traceId}
             onChange={(event) => setTraceId(event.target.value)}
             sx={{ minWidth: { md: 220 } }}
-            inputProps={{ style: { fontFamily: "monospace" } }}
+            slotProps={{
+              htmlInput: { style: { fontFamily: "monospace" } },
+            }}
           />
           <TextField
             label="标签或 Span 文本"
@@ -397,11 +405,22 @@ export function TraceListPage() {
       <Paper variant="outlined" sx={{ borderColor: "divider", overflow: "hidden" }}>
         <Stack
           direction="row"
-          justifyContent="space-between"
-          alignItems="center"
-          sx={{ px: 2, py: 1.25, borderBottom: "1px solid", borderColor: "divider" }}
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+            px: 2,
+            py: 1.25,
+            borderBottom: "1px solid",
+            borderColor: "divider",
+          }}
         >
-          <Stack direction="row" spacing={1} alignItems="baseline">
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "baseline",
+            }}
+          >
             <Typography variant="h3">Trace Table</Typography>
             <Typography variant="caption" color="text.secondary">
               {result?.rows.length ?? 0} 条
@@ -448,9 +467,20 @@ export function TraceListPage() {
                         {formatTimestamp(row.timestamp)}
                       </TableCell>
                       <TableCell>
-                        <Stack direction="row" spacing={0.75} alignItems="center">
+                        <Stack
+                          direction="row"
+                          spacing={0.75}
+                          sx={{
+                            alignItems: "center",
+                          }}
+                        >
                           <Waypoints size={15} color={isError ? "#b75242" : "#46748b"} />
-                          <Typography variant="body2" fontWeight={650}>
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              fontWeight: 650,
+                            }}
+                          >
                             {String(row.span_name ?? "—")}
                           </Typography>
                         </Stack>

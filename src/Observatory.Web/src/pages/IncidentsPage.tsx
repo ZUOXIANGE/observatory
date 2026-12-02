@@ -155,9 +155,11 @@ export function IncidentsPage() {
         <Stack
           direction={{ xs: "column", sm: "row" }}
           spacing={1.25}
-          alignItems={{ xs: "stretch", sm: "center" }}
-          flexWrap="wrap"
           useFlexGap
+          sx={{
+            alignItems: { xs: "stretch", sm: "center" },
+            flexWrap: "wrap",
+          }}
         >
           <Select
             size="small"
@@ -269,12 +271,23 @@ export function IncidentsPage() {
                     sx={{ cursor: "pointer" }}
                   >
                     <TableCell>
-                      <Stack direction="row" spacing={1} alignItems="center">
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{
+                          alignItems: "center",
+                        }}
+                      >
                         <CircleAlert
                           size={17}
                           color={incident.severity === "critical" ? "#ba4b3c" : "#b47b24"}
                         />
-                        <Typography variant="body2" fontWeight={650}>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            fontWeight: 650,
+                          }}
+                        >
                           {incident.title}
                         </Typography>
                       </Stack>
@@ -498,7 +511,14 @@ function IncidentDetailDialog({
   return (
     <Dialog open={Boolean(incidentId)} onClose={onClose} fullWidth maxWidth="md">
       <DialogTitle>
-        <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="h3" noWrap>
               {incident?.title ?? "事件详情"}
@@ -571,7 +591,14 @@ function IncidentDetailDialog({
                 {incident.description}
               </Typography>
             )}
-            <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+            <Stack
+              direction="row"
+              spacing={2}
+              useFlexGap
+              sx={{
+                flexWrap: "wrap",
+              }}
+            >
               <Meta label="创建时间" value={formatTimestamp(incident.createdAt)} />
               <Meta
                 label="确认时间"
@@ -601,7 +628,13 @@ function IncidentDetailDialog({
               <Stack spacing={0}>
                 {incident.events.map((event, index) => (
                   <Stack key={event.id} direction="row" spacing={1.5}>
-                    <Stack alignItems="center" sx={{ width: 24, flexShrink: 0 }}>
+                    <Stack
+                      sx={{
+                        alignItems: "center",
+                        width: 24,
+                        flexShrink: 0,
+                      }}
+                    >
                       <Box
                         sx={{
                           width: 9,
@@ -616,8 +649,19 @@ function IncidentDetailDialog({
                       )}
                     </Stack>
                     <Box sx={{ pb: 1.75, minWidth: 0, flex: 1 }}>
-                      <Stack direction="row" justifyContent="space-between" spacing={1}>
-                        <Typography variant="body2" fontWeight={650}>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            fontWeight: 650,
+                          }}
+                        >
                           {eventLabel(event.eventType)}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
@@ -873,7 +917,12 @@ function Meta({ label, value }: { label: string; value: string }) {
       <Typography variant="caption" color="text.secondary">
         {label}
       </Typography>
-      <Typography variant="body2" fontWeight={650}>
+      <Typography
+        variant="body2"
+        sx={{
+          fontWeight: 650,
+        }}
+      >
         {value}
       </Typography>
     </Box>

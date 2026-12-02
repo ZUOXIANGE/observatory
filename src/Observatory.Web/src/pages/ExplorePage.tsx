@@ -220,20 +220,24 @@ export function ExplorePage() {
                 maxRows={22}
                 fullWidth
                 spellCheck={false}
-                inputProps={{
-                  "aria-label": "SQL 查询",
-                  style: {
-                    fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
-                    fontSize: 13,
-                    lineHeight: 1.65,
+                slotProps={{
+                  htmlInput: {
+                    "aria-label": "SQL 查询",
+                    style: {
+                      fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
+                      fontSize: 13,
+                      lineHeight: 1.65,
+                    },
                   },
                 }}
               />
               <Stack
                 direction={{ xs: "column", sm: "row" }}
                 spacing={1}
-                alignItems={{ xs: "stretch", sm: "center" }}
-                sx={{ mt: 1.25 }}
+                sx={{
+                  alignItems: { xs: "stretch", sm: "center" },
+                  mt: 1.25,
+                }}
               >
                 <Select
                   size="small"
@@ -267,17 +271,34 @@ export function ExplorePage() {
           <Paper variant="outlined" sx={{ overflow: "hidden" }}>
             <Stack
               direction="row"
-              alignItems="center"
-              justifyContent="space-between"
-              sx={{ px: 2, minHeight: 50, borderBottom: "1px solid", borderColor: "divider" }}
+              sx={{
+                alignItems: "center",
+                justifyContent: "space-between",
+                px: 2,
+                minHeight: 50,
+                borderBottom: "1px solid",
+                borderColor: "divider",
+              }}
             >
-              <Stack direction="row" spacing={1} alignItems="baseline">
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "baseline",
+                }}
+              >
                 <Typography variant="h3">结果</Typography>
                 <Typography variant="caption" color="text.secondary">
                   {result?.rows.length ?? 0} 行
                 </Typography>
               </Stack>
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                }}
+              >
                 {result?.truncated && <Chip size="small" color="warning" label="已截断" />}
                 <Tooltip title="导出 CSV">
                   <span>
@@ -354,9 +375,9 @@ export function ExplorePage() {
         <Paper variant="outlined" sx={{ overflow: "hidden", position: { lg: "sticky" }, top: 76 }}>
           <Stack
             direction="row"
-            alignItems="center"
             spacing={1}
             sx={{
+              alignItems: "center",
               px: 1.5,
               minHeight: 50,
               borderBottom: "1px solid",
@@ -416,7 +437,13 @@ export function ExplorePage() {
                     "&:hover": { bgcolor: "#f7f4ec" },
                   }}
                 >
-                  <Stack direction="row" spacing={0.75} alignItems="center">
+                  <Stack
+                    direction="row"
+                    spacing={0.75}
+                    sx={{
+                      alignItems: "center",
+                    }}
+                  >
                     <Chip
                       size="small"
                       variant="outlined"
@@ -440,15 +467,17 @@ export function ExplorePage() {
                   <Typography
                     variant="caption"
                     color="text.secondary"
-                    display="block"
-                    sx={{ mt: 0.65 }}
+                    sx={{
+                      display: "block",
+                      mt: 0.65,
+                    }}
                   >
                     {entry.rowCount} 行{entry.truncated ? " · 已截断" : ""}
                   </Typography>
                   <Typography
                     variant="caption"
-                    display="block"
                     sx={{
+                      display: "block",
                       mt: 0.6,
                       fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
                       whiteSpace: "nowrap",
@@ -462,8 +491,11 @@ export function ExplorePage() {
                     <Typography
                       variant="caption"
                       color="error"
-                      display="block"
-                      sx={{ mt: 0.5, whiteSpace: "normal" }}
+                      sx={{
+                        display: "block",
+                        mt: 0.5,
+                        whiteSpace: "normal",
+                      }}
                     >
                       {entry.error}
                     </Typography>

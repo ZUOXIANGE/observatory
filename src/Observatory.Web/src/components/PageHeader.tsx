@@ -15,18 +15,22 @@ export function PageHeader({
   return (
     <Stack
       direction={{ xs: "column", md: "row" }}
-      justifyContent="space-between"
-      alignItems={{ xs: "flex-start", md: "flex-end" }}
       spacing={2}
-      sx={{ mb: 2.5 }}
+      sx={{
+        justifyContent: "space-between",
+        alignItems: { xs: "flex-start", md: "flex-end" },
+        mb: 2.5,
+      }}
     >
       <Box>
         {eyebrow && (
           <Typography
             variant="overline"
             color="primary.main"
-            fontWeight={750}
-            sx={{ lineHeight: 1.4 }}
+            sx={{
+              fontWeight: 750,
+              lineHeight: 1.4,
+            }}
           >
             {eyebrow}
           </Typography>

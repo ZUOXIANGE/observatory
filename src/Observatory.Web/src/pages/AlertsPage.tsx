@@ -479,7 +479,12 @@ function RulesTable({
           {rules.map((rule) => (
             <TableRow key={rule.id} hover>
               <TableCell>
-                <Typography variant="body2" fontWeight={650}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    fontWeight: 650,
+                  }}
+                >
                   {rule.name}
                 </Typography>
                 <Stack direction="row" spacing={0.75} sx={{ mt: 0.5 }}>
@@ -504,7 +509,14 @@ function RulesTable({
                   label={rule.state.toUpperCase()}
                 />
                 {rule.lastError && (
-                  <Typography variant="caption" color="error" display="block" sx={{ mt: 0.5 }}>
+                  <Typography
+                    variant="caption"
+                    color="error"
+                    sx={{
+                      display: "block",
+                      mt: 0.5,
+                    }}
+                  >
                     {rule.lastError}
                   </Typography>
                 )}
@@ -581,7 +593,12 @@ function HistoryTable({ rows }: { rows: AlertInstance[] }) {
           {rows.map((row) => (
             <TableRow key={row.id} hover>
               <TableCell>
-                <Typography variant="body2" fontWeight={650}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    fontWeight: 650,
+                  }}
+                >
                   {row.ruleName}
                 </Typography>
                 <Chip
@@ -629,7 +646,14 @@ function ChannelsWorkspace({
 }) {
   return (
     <>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ p: 1.5 }}>
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          p: 1.5,
+        }}
+      >
         <Typography variant="body2" color="text.secondary">
           Webhook 接收 firing 与 recovered 事件。
         </Typography>
@@ -676,7 +700,9 @@ function ChannelsWorkspace({
                       size="small"
                       checked={channel.enabled}
                       onChange={() => onToggle(channel)}
-                      inputProps={{ "aria-label": `启用渠道 ${channel.name}` }}
+                      slotProps={{
+                        input: { "aria-label": `启用渠道 ${channel.name}` },
+                      }}
                     />
                   </TableCell>
                   <TableCell>{formatTimestamp(channel.createdAt)}</TableCell>
@@ -716,9 +742,14 @@ function ChannelsWorkspace({
       )}
       <Stack
         direction="row"
-        justifyContent="space-between"
-        alignItems="center"
-        sx={{ px: 1.5, py: 1.25, borderTop: "1px solid", borderColor: "divider" }}
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          px: 1.5,
+          py: 1.25,
+          borderTop: "1px solid",
+          borderColor: "divider",
+        }}
       >
         <Typography variant="h3">最近投递</Typography>
         <Typography variant="caption" color="text.secondary">
@@ -795,7 +826,14 @@ function SilencesWorkspace({
 }) {
   return (
     <>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ p: 1.5 }}>
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          p: 1.5,
+        }}
+      >
         <Typography variant="body2" color="text.secondary">
           静默期内不会触发新告警或恢复通知。
         </Typography>
@@ -1035,10 +1073,12 @@ WHERE timestamp >= now() - INTERVAL '10 minute'
             minRows={7}
             fullWidth
             spellCheck={false}
-            inputProps={{
-              style: {
-                fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
-                fontSize: 12.5,
+            slotProps={{
+              htmlInput: {
+                style: {
+                  fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
+                  fontSize: 12.5,
+                },
               },
             }}
           />
@@ -1420,7 +1460,13 @@ function ChannelDetailDialog({
             <Stack spacing={1.5} sx={{ pt: 1 }}>
               <Typography variant="body2">名称：{channel.name}</Typography>
               <Typography variant="body2">类型：{channel.type}</Typography>
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                }}
+              >
                 <Typography variant="body2">状态：</Typography>
                 <Chip
                   size="small"
@@ -1545,9 +1591,11 @@ function SendTestDialog({
             helperText="留空则使用默认测试消息，最多 500 个字符"
             multiline
             minRows={3}
-            inputProps={{ maxLength: 500 }}
             autoFocus
             fullWidth
+            slotProps={{
+              htmlInput: { maxLength: 500 },
+            }}
           />
           {result && <Alert severity={result.severity}>{result.message}</Alert>}
         </Stack>
@@ -1590,6 +1638,7 @@ function CreateSilenceDialog({
   const [ruleId, setRuleId] = useState("");
   const [reason, setReason] = useState("");
   const [startsAt, setStartsAt] = useState(toLocalInput(new Date()));
+  // eslint-disable-next-line react-hooks/purity -- 弹窗默认结束时间按打开时刻计算
   const [endsAt, setEndsAt] = useState(toLocalInput(new Date(Date.now() + 60 * 60 * 1000)));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -1653,16 +1702,20 @@ function CreateSilenceDialog({
               type="datetime-local"
               value={startsAt}
               onChange={(event) => setStartsAt(event.target.value)}
-              InputLabelProps={{ shrink: true }}
               fullWidth
+              slotProps={{
+                inputLabel: { shrink: true },
+              }}
             />
             <TextField
               label="结束时间"
               type="datetime-local"
               value={endsAt}
               onChange={(event) => setEndsAt(event.target.value)}
-              InputLabelProps={{ shrink: true }}
               fullWidth
+              slotProps={{
+                inputLabel: { shrink: true },
+              }}
             />
           </Stack>
         </Stack>

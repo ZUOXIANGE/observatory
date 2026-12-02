@@ -352,24 +352,26 @@ LIMIT 25`,
             value={activeTenant?.id ?? ""}
             size="small"
             fullWidth
-            InputProps={{
-              readOnly: true,
-              endAdornment: (
-                <InputAdornment position="end">
-                  <Tooltip title="复制租户标识">
-                    <IconButton
-                      edge="end"
-                      size="small"
-                      aria-label="复制租户标识"
-                      onClick={() =>
-                        activeTenant && void navigator.clipboard?.writeText(activeTenant.id)
-                      }
-                    >
-                      <Copy size={15} />
-                    </IconButton>
-                  </Tooltip>
-                </InputAdornment>
-              ),
+            slotProps={{
+              input: {
+                readOnly: true,
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <Tooltip title="复制租户标识">
+                      <IconButton
+                        edge="end"
+                        size="small"
+                        aria-label="复制租户标识"
+                        onClick={() =>
+                          activeTenant && void navigator.clipboard?.writeText(activeTenant.id)
+                        }
+                      >
+                        <Copy size={15} />
+                      </IconButton>
+                    </Tooltip>
+                  </InputAdornment>
+                ),
+              },
             }}
           />
           <TextField
@@ -377,14 +379,18 @@ LIMIT 25`,
             value={endpointBase}
             size="small"
             fullWidth
-            InputProps={{ readOnly: true }}
+            slotProps={{
+              input: { readOnly: true },
+            }}
           />
           <TextField
             label="本地 OTLP gRPC"
             value={endpointBase.replace(":4318", ":4317")}
             size="small"
             fullWidth
-            InputProps={{ readOnly: true }}
+            slotProps={{
+              input: { readOnly: true },
+            }}
           />
         </Stack>
       </Paper>
@@ -405,12 +411,14 @@ LIMIT 25`,
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
               placeholder="筛选数据流"
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Search size={15} />
-                  </InputAdornment>
-                ),
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <Search size={15} />
+                    </InputAdornment>
+                  ),
+                },
               }}
             />
           </Box>
@@ -432,9 +440,22 @@ LIMIT 25`,
                   "&:hover": { bgcolor: "#f2eee5" },
                 }}
               >
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{
+                    alignItems: "center",
+                  }}
+                >
                   <Database size={15} color="#2f7565" />
-                  <Typography variant="body2" fontWeight={650} noWrap sx={{ flex: 1 }}>
+                  <Typography
+                    variant="body2"
+                    noWrap
+                    sx={{
+                      fontWeight: 650,
+                      flex: 1,
+                    }}
+                  >
                     {stream.displayName}
                   </Typography>
                   <SignalChip signal={stream.signal} />
@@ -443,8 +464,8 @@ LIMIT 25`,
                   variant="caption"
                   color="text.secondary"
                   noWrap
-                  display="block"
                   sx={{
+                    display: "block",
                     mt: 0.25,
                     pl: 3,
                     fontFamily: '"Cascadia Code", Consolas, monospace',
@@ -466,12 +487,22 @@ LIMIT 25`,
           <Paper variant="outlined" sx={{ p: 2 }}>
             <Stack
               direction={{ xs: "column", md: "row" }}
-              justifyContent="space-between"
-              alignItems={{ xs: "flex-start", md: "center" }}
               spacing={1.5}
+              sx={{
+                justifyContent: "space-between",
+                alignItems: { xs: "flex-start", md: "center" },
+              }}
             >
               <Box sx={{ minWidth: 0 }}>
-                <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  useFlexGap
+                  sx={{
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                  }}
+                >
                   <Typography variant="h3" sx={{ wordBreak: "break-all" }}>
                     {selected?.displayName ?? "选择数据流"}
                   </Typography>
@@ -480,8 +511,8 @@ LIMIT 25`,
                 <Typography
                   variant="caption"
                   color="text.secondary"
-                  display="block"
                   sx={{
+                    display: "block",
                     mt: 0.35,
                     fontFamily: '"Cascadia Code", Consolas, monospace',
                   }}
@@ -539,9 +570,14 @@ LIMIT 25`,
           <Paper variant="outlined" sx={{ overflow: "hidden" }}>
             <Stack
               direction="row"
-              justifyContent="space-between"
-              alignItems="center"
-              sx={{ px: 2, minHeight: 52, borderBottom: "1px solid", borderColor: "divider" }}
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "center",
+                px: 2,
+                minHeight: 52,
+                borderBottom: "1px solid",
+                borderColor: "divider",
+              }}
             >
               <Typography variant="h3">字段结构</Typography>
               <Typography variant="caption" color="text.secondary">
@@ -594,9 +630,14 @@ LIMIT 25`,
           <Paper variant="outlined" sx={{ overflow: "hidden" }}>
             <Stack
               direction="row"
-              justifyContent="space-between"
-              alignItems="center"
-              sx={{ px: 2, minHeight: 52, borderBottom: "1px solid", borderColor: "divider" }}
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "center",
+                px: 2,
+                minHeight: 52,
+                borderBottom: "1px solid",
+                borderColor: "divider",
+              }}
             >
               <Typography variant="h3">数据预览</Typography>
               <Typography variant="caption" color="text.secondary">
@@ -627,7 +668,9 @@ LIMIT 25`,
               value={selected?.name ?? ""}
               size="small"
               fullWidth
-              InputProps={{ readOnly: true }}
+              slotProps={{
+                input: { readOnly: true },
+              }}
             />
             <TextField
               label="显示名称"
@@ -680,8 +723,10 @@ LIMIT 25`,
               type="number"
               size="small"
               fullWidth
-              inputProps={{ min: 1, max: 3650, step: 1 }}
               helperText="写入 GreptimeDB 表 TTL；可设置 1–3650 天。"
+              slotProps={{
+                htmlInput: { min: 1, max: 3650, step: 1 },
+              }}
             />
           </Stack>
         </DialogContent>
@@ -704,8 +749,13 @@ LIMIT 25`,
                 key={step.step}
                 direction="row"
                 spacing={1.25}
-                alignItems="flex-start"
-                sx={{ p: 1.25, border: "1px solid", borderColor: "divider", borderRadius: 1 }}
+                sx={{
+                  alignItems: "flex-start",
+                  p: 1.25,
+                  border: "1px solid",
+                  borderColor: "divider",
+                  borderRadius: 1,
+                }}
               >
                 {step.passed ? (
                   <CheckCircle2 size={18} color="#367b5d" />
@@ -713,7 +763,12 @@ LIMIT 25`,
                   <XCircle size={18} color="#ba4b3c" />
                 )}
                 <Box>
-                  <Typography variant="body2" fontWeight={700}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      fontWeight: 700,
+                    }}
+                  >
                     {step.step}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
@@ -741,7 +796,9 @@ LIMIT 25`,
             <Stack
               direction={{ xs: "column", sm: "row" }}
               spacing={1}
-              alignItems={{ xs: "stretch", sm: "center" }}
+              sx={{
+                alignItems: { xs: "stretch", sm: "center" },
+              }}
             >
               <Chip
                 size="small"
@@ -772,11 +829,14 @@ LIMIT 25`,
               minRows={10}
               maxRows={18}
               fullWidth
-              InputProps={{ readOnly: true }}
-              inputProps={{
-                style: {
-                  fontFamily: '"Cascadia Code", Consolas, monospace',
-                  fontSize: 12,
+              slotProps={{
+                input: { readOnly: true },
+
+                htmlInput: {
+                  style: {
+                    fontFamily: '"Cascadia Code", Consolas, monospace',
+                    fontSize: 12,
+                  },
                 },
               }}
             />
@@ -901,7 +961,13 @@ function StreamStat({ label, value }: { label: string; value: string }) {
       >
         {label}
       </Typography>
-      <Typography variant="body2" fontWeight={650} sx={{ mt: 0.25 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          fontWeight: 650,
+          mt: 0.25,
+        }}
+      >
         {value}
       </Typography>
     </Box>

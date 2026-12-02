@@ -116,7 +116,13 @@ export function SavedSearchBar({
 
   return (
     <>
-      <Stack direction="row" spacing={0.75} alignItems="center">
+      <Stack
+        direction="row"
+        spacing={0.75}
+        sx={{
+          alignItems: "center",
+        }}
+      >
         <Select
           size="small"
           value={selectedId}

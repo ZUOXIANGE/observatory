@@ -57,7 +57,14 @@ export function TraceDetailPage() {
 
   return (
     <>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          mb: 1,
+        }}
+      >
         <Button component={Link} to="/traces" startIcon={<ArrowLeft size={17} />} size="small">
           返回链路列表
         </Button>
@@ -84,7 +91,13 @@ export function TraceDetailPage() {
       </Stack>
 
       <Box sx={{ mb: 2 }}>
-        <Typography variant="overline" color="primary.main" fontWeight={750}>
+        <Typography
+          variant="overline"
+          color="primary.main"
+          sx={{
+            fontWeight: 750,
+          }}
+        >
           TRACE DETAIL
         </Typography>
         <Typography component="h1" variant="h2" sx={{ wordBreak: "break-all" }}>
@@ -132,8 +145,8 @@ export function TraceDetailPage() {
             <Stack
               direction="row"
               spacing={1}
-              alignItems="center"
               sx={{
+                alignItems: "center",
                 mt: 1.5,
                 px: 1.5,
                 py: 1,
@@ -151,10 +164,12 @@ export function TraceDetailPage() {
 
           <Stack
             direction={{ xs: "column", md: "row" }}
-            alignItems={{ xs: "flex-start", md: "center" }}
-            justifyContent="space-between"
             spacing={1}
-            sx={{ mt: 2 }}
+            sx={{
+              alignItems: { xs: "flex-start", md: "center" },
+              justifyContent: "space-between",
+              mt: 2,
+            }}
           >
             <Typography variant="h3">Trace 分析</Typography>
             <Stack direction="row" spacing={1}>
@@ -203,9 +218,11 @@ function SummaryItem({
       </Typography>
       <Typography
         variant="body1"
-        fontWeight={700}
         color={danger ? "error.main" : "text.primary"}
         noWrap
+        sx={{
+          fontWeight: 700,
+        }}
       >
         {value}
       </Typography>

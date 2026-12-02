@@ -164,7 +164,9 @@ export function ProfilePage() {
             <Stack
               direction={{ xs: "column", sm: "row" }}
               spacing={2}
-              alignItems={{ xs: "flex-start", sm: "center" }}
+              sx={{
+                alignItems: { xs: "flex-start", sm: "center" },
+              }}
             >
               <Box
                 sx={{
@@ -183,7 +185,15 @@ export function ProfilePage() {
               </Box>
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="h3">{profile.displayName || profile.userName}</Typography>
-                <Stack direction="row" spacing={0.75} sx={{ mt: 0.5 }} flexWrap="wrap" useFlexGap>
+                <Stack
+                  direction="row"
+                  spacing={0.75}
+                  sx={{
+                    flexWrap: "wrap",
+                    mt: 0.5,
+                  }}
+                  useFlexGap
+                >
                   <Chip size="small" variant="outlined" label={`@${profile.userName}`} />
                   <Chip
                     size="small"
@@ -202,7 +212,12 @@ export function ProfilePage() {
                 <Typography variant="caption" color="text.secondary">
                   创建时间
                 </Typography>
-                <Typography variant="body2" fontWeight={650}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    fontWeight: 650,
+                  }}
+                >
                   {formatTimestamp(profile.createdAt)}
                 </Typography>
               </Box>
@@ -223,7 +238,14 @@ export function ProfilePage() {
               onSubmit={(event) => void saveProfile(event)}
               sx={{ p: 2.5 }}
             >
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 2,
+                }}
+              >
                 <UserRound size={19} color="#2f7565" />
                 <Typography variant="h3">基本资料</Typography>
               </Stack>
@@ -239,20 +261,29 @@ export function ProfilePage() {
                   label="显示名称"
                   value={displayName}
                   onChange={(event) => setDisplayName(event.target.value)}
-                  inputProps={{ maxLength: 100 }}
                   placeholder={profile.userName}
                   fullWidth
+                  slotProps={{
+                    htmlInput: { maxLength: 100 },
+                  }}
                 />
                 <TextField
                   label="邮箱"
                   type="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  inputProps={{ maxLength: 254 }}
                   fullWidth
+                  slotProps={{
+                    htmlInput: { maxLength: 254 },
+                  }}
                 />
                 {profileMessage && <Alert severity="success">{profileMessage}</Alert>}
-                <Stack direction="row" justifyContent="flex-end">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "flex-end",
+                  }}
+                >
                   <Button
                     type="submit"
                     variant="contained"
@@ -277,7 +308,14 @@ export function ProfilePage() {
               onSubmit={(event) => void changePassword(event)}
               sx={{ p: 2.5 }}
             >
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 2,
+                }}
+              >
                 <KeyRound size={19} color="#b47b24" />
                 <Typography variant="h3">修改密码</Typography>
               </Stack>
@@ -308,7 +346,12 @@ export function ProfilePage() {
                   fullWidth
                 />
                 {passwordMessage && <Alert severity="success">{passwordMessage}</Alert>}
-                <Stack direction="row" justifyContent="flex-end">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "flex-end",
+                  }}
+                >
                   <Button
                     type="submit"
                     variant="outlined"
@@ -330,7 +373,15 @@ export function ProfilePage() {
           </Box>
 
           <Paper variant="outlined" sx={{ overflow: "hidden" }}>
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ px: 2.5, py: 1.75 }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{
+                alignItems: "center",
+                px: 2.5,
+                py: 1.75,
+              }}
+            >
               <Building2 size={19} color="#46748b" />
               <Box>
                 <Typography variant="h3">租户与角色</Typography>
@@ -341,7 +392,13 @@ export function ProfilePage() {
             </Stack>
             {profile.tenantMemberships.length === 0 ? (
               <Box sx={{ px: 2.5, py: 2, borderTop: "1px solid", borderColor: "divider" }}>
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{
+                    alignItems: "center",
+                  }}
+                >
                   <ShieldCheck size={17} />
                   <Typography variant="body2" color="text.secondary">
                     当前账号通过平台管理员权限访问全部租户。

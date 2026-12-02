@@ -26,6 +26,8 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // 现有数据加载 effect 会在 effect 内同步 setState（如 setLoading），先降级为警告，后续再改造
+      "react-hooks/set-state-in-effect": "warn",
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
     },
   },

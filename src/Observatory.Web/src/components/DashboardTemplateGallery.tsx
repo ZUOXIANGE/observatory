@@ -87,7 +87,13 @@ export function DashboardTemplateGallery({
               },
             }}
           >
-            <Stack direction="row" alignItems="flex-start" spacing={1.25}>
+            <Stack
+              direction="row"
+              spacing={1.25}
+              sx={{
+                alignItems: "flex-start",
+              }}
+            >
               <Box
                 sx={{
                   width: 34,
@@ -107,11 +113,19 @@ export function DashboardTemplateGallery({
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Stack
                   direction="row"
-                  alignItems="center"
-                  justifyContent="space-between"
                   spacing={1}
+                  sx={{
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
                 >
-                  <Typography variant="body2" fontWeight={750} noWrap>
+                  <Typography
+                    variant="body2"
+                    noWrap
+                    sx={{
+                      fontWeight: 750,
+                    }}
+                  >
                     {template.name}
                   </Typography>
                   <Chip
@@ -131,7 +145,14 @@ export function DashboardTemplateGallery({
               </Box>
             </Stack>
             <Box sx={{ flex: 1 }} />
-            <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
               <Typography variant="caption" color="text.secondary">
                 {template.panels.length ? `${template.panels.length} 个面板` : "无预置面板"}
               </Typography>

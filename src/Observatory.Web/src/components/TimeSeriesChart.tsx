@@ -43,7 +43,14 @@ export function TimeSeriesChart({
 
   return (
     <Box sx={{ width: "100%", overflow: "hidden" }}>
-      <Typography variant="body2" fontWeight={700} sx={{ px: 2, pt: 1.5 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          fontWeight: 700,
+          px: 2,
+          pt: 1.5,
+        }}
+      >
         {title}
       </Typography>
       <Box

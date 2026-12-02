@@ -164,14 +164,16 @@ export function DashboardsPage() {
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
             placeholder="搜索仪表盘"
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Search size={15} />
-                </InputAdornment>
-              ),
-            }}
             sx={{ minWidth: { sm: 280 }, flex: 1 }}
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search size={15} />
+                  </InputAdornment>
+                ),
+              },
+            }}
           />
           <Select
             size="small"
@@ -230,9 +232,20 @@ export function DashboardsPage() {
                     sx={{ cursor: "pointer" }}
                   >
                     <TableCell>
-                      <Stack direction="row" spacing={1} alignItems="center">
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{
+                          alignItems: "center",
+                        }}
+                      >
                         <LayoutDashboard size={17} color="#2f7565" />
-                        <Typography variant="body2" fontWeight={650}>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            fontWeight: 650,
+                          }}
+                        >
                           {dashboard.name}
                         </Typography>
                       </Stack>
@@ -464,9 +477,11 @@ function CreateDashboardDialog({
           {error && <Alert severity="error">{error}</Alert>}
           <Stack
             direction={{ xs: "column", sm: "row" }}
-            alignItems={{ xs: "flex-start", sm: "center" }}
-            justifyContent="space-between"
             spacing={0.5}
+            sx={{
+              alignItems: { xs: "flex-start", sm: "center" },
+              justifyContent: "space-between",
+            }}
           >
             <Box>
               <Typography variant="h3">选择模板</Typography>

@@ -59,16 +59,38 @@ export function MultiSeriesChart({ title, series }: { title: string; series: Mul
     <Box>
       <Stack
         direction="row"
-        justifyContent="space-between"
-        alignItems="center"
-        sx={{ px: 2, pt: 1.5 }}
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          px: 2,
+          pt: 1.5,
+        }}
       >
-        <Typography variant="body2" fontWeight={700}>
+        <Typography
+          variant="body2"
+          sx={{
+            fontWeight: 700,
+          }}
+        >
           {title}
         </Typography>
-        <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          useFlexGap
+          sx={{
+            flexWrap: "wrap",
+          }}
+        >
           {visible.map((item, index) => (
-            <Stack key={item.name} direction="row" spacing={0.5} alignItems="center">
+            <Stack
+              key={item.name}
+              direction="row"
+              spacing={0.5}
+              sx={{
+                alignItems: "center",
+              }}
+            >
               <Box
                 sx={{
                   width: 8,

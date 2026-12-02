@@ -141,11 +141,22 @@ export function ServiceGraphPage() {
       <Paper variant="outlined" sx={{ overflow: "hidden", mb: 2 }}>
         <Stack
           direction="row"
-          alignItems="center"
-          justifyContent="space-between"
-          sx={{ px: 2, minHeight: 52, borderBottom: "1px solid", borderColor: "divider" }}
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            px: 2,
+            minHeight: 52,
+            borderBottom: "1px solid",
+            borderColor: "divider",
+          }}
         >
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "center",
+            }}
+          >
             <Network size={18} color="#2f7565" />
             <Typography variant="h3">调用拓扑</Typography>
           </Stack>
@@ -187,9 +198,14 @@ export function ServiceGraphPage() {
       <Paper variant="outlined" sx={{ overflow: "hidden" }}>
         <Stack
           direction="row"
-          justifyContent="space-between"
-          alignItems="center"
-          sx={{ px: 2, minHeight: 52, borderBottom: "1px solid", borderColor: "divider" }}
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+            px: 2,
+            minHeight: 52,
+            borderBottom: "1px solid",
+            borderColor: "divider",
+          }}
         >
           <Typography variant="h3">调用明细</Typography>
           <Typography variant="caption" color="text.secondary">
