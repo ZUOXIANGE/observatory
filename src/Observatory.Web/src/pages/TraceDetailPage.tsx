@@ -18,6 +18,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { ErrorState, LoadingState } from "../components/PageState";
 import { TraceWaterfall } from "../components/TraceWaterfall";
 import { TraceFlameGraph } from "../components/TraceFlameGraph";
+import { TraceTimingSummary } from "../components/TraceTimingSummary";
 import type { TraceResponse } from "../types";
 import { formatDuration, formatTimestamp } from "../utils";
 
@@ -111,7 +112,38 @@ export function TraceDetailPage() {
       {error && <ErrorState message={error} onRetry={() => setRefreshKey((value) => value + 1)} />}
       {loading && !trace && <LoadingState label="正在加载 Trace" />}
 
-      {trace && (
+      {trace && trace.spans.length === 0 && (
+        <Paper variant="outlined" sx={{ mt: 2, px: 2.5, py: 3, borderColor: "divider" }}>
+          <Typography variant="h3">未找到这条 Trace 的 Span 数据</Typography>
+          <Typography color="text.secondary" sx={{ mt: 1, maxWidth: 720 }}>
+            日志已写入，但当前租户的链路采样率为 {activeTenant?.traceSamplePercent ?? 0}%， 这条
+            Trace 可能未被采样，或已超出链路保留期。可以改用 Trace ID 在日志中继续排查。
+          </Typography>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 2, flexWrap: "wrap" }}>
+            <Button
+              component={Link}
+              to={`/logs?traceId=${encodeURIComponent(traceId)}`}
+              variant="contained"
+              size="small"
+              startIcon={<ExternalLink size={15} />}
+            >
+              查看该 Trace 的日志
+            </Button>
+            <Button component={Link} to="/traces" size="small" startIcon={<ArrowLeft size={15} />}>
+              返回链路列表
+            </Button>
+            <Button
+              size="small"
+              startIcon={<Copy size={15} />}
+              onClick={() => void navigator.clipboard?.writeText(traceId)}
+            >
+              复制 Trace ID
+            </Button>
+          </Stack>
+        </Paper>
+      )}
+
+      {trace && trace.spans.length > 0 && (
         <>
           <Paper
             variant="outlined"
@@ -161,6 +193,8 @@ export function TraceDetailPage() {
               </Typography>
             </Stack>
           )}
+
+          <TraceTimingSummary spans={trace.spans} />
 
           <Stack
             direction={{ xs: "column", md: "row" }}
