@@ -47,12 +47,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { toQueryString } from "../api/client";
-import { useAuth } from "../auth/AuthProvider";
-import { PageHeader } from "../components/PageHeader";
-import { EmptyState, ErrorState } from "../components/PageState";
-import { SavedSearchBar } from "../components/SavedSearchBar";
-import { MultiSeriesChart } from "../components/MultiSeriesChart";
+import { toQueryString } from "../../shared/api/client";
+import { useAuth } from "../../shared/auth/AuthProvider";
+import { PageHeader } from "../../shared/components/PageHeader";
+import { EmptyState, ErrorState } from "../../shared/components/PageState";
+import { SavedSearchBar } from "../../shared/components/SavedSearchBar";
+import { MultiSeriesChart } from "../../shared/components/MultiSeriesChart";
 import {
   addTagCondition,
   buildMetricSql,
@@ -73,15 +73,15 @@ import {
   type MetricQuery,
   type QueryMode,
   type TimeRangeValue,
-} from "../metricWorkspace";
-import { evaluateMetricFormula, type FormulaSeries } from "../metricExpression";
-import { aggregateResultSeries, buildResultSeries } from "../telemetrySeries";
+} from "./metricWorkspace";
+import { evaluateMetricFormula, type FormulaSeries } from "../../shared/metricExpression";
+import { aggregateResultSeries, buildResultSeries } from "../../shared/telemetrySeries";
 import type {
   MetricCatalogItem,
   MetricMetadata,
   MetricTagValue,
   TelemetryQueryResult,
-} from "../types";
+} from "../../shared/types";
 
 type PendingMetric = {
   table: string;
@@ -842,7 +842,12 @@ export function MetricsPage() {
                     : `最近 ${getTimeRange(range).label.replace("最近 ", "")}`}
                 </Typography>
               </Box>
-              <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                useFlexGap
+                sx={{ alignItems: "center", flexWrap: "wrap" }}
+              >
                 <ToggleButtonGroup
                   exclusive
                   size="small"
@@ -1053,7 +1058,9 @@ export function MetricsPage() {
             <MultiSeriesChart
               title={formula.trim() ? `公式 · ${formula.trim()}` : "组合查询"}
               series={chartSeries}
-              unit={!formula.trim() && queries.length === 1 ? metricMetadata?.metric.unit : undefined}
+              unit={
+                !formula.trim() && queries.length === 1 ? metricMetadata?.metric.unit : undefined
+              }
             />
 
             {showData && (
@@ -1095,7 +1102,11 @@ export function MetricsPage() {
         <Box sx={{ width: { xs: "100vw", sm: 400 }, p: 2 }}>
           <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
             <Typography variant="h3">指标详情</Typography>
-            <IconButton size="small" aria-label="关闭指标详情" onClick={() => setDetailsOpen(false)}>
+            <IconButton
+              size="small"
+              aria-label="关闭指标详情"
+              onClick={() => setDetailsOpen(false)}
+            >
               <X size={18} />
             </IconButton>
           </Stack>
@@ -1119,7 +1130,12 @@ export function MetricsPage() {
                 <Typography variant="caption" color="text.secondary">
                   标签（点击加载候选值）
                 </Typography>
-                <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", mt: 0.75 }}>
+                <Stack
+                  direction="row"
+                  spacing={0.75}
+                  useFlexGap
+                  sx={{ flexWrap: "wrap", mt: 0.75 }}
+                >
                   {metricMetadata.tagKeys.map((tag) => (
                     <Chip
                       key={tag}
@@ -1141,7 +1157,12 @@ export function MetricsPage() {
                   <Typography variant="caption" color="text.secondary">
                     {selectedTagKey} 候选值（点击加入查询条件）
                   </Typography>
-                  <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", mt: 0.75 }}>
+                  <Stack
+                    direction="row"
+                    spacing={0.75}
+                    useFlexGap
+                    sx={{ flexWrap: "wrap", mt: 0.75 }}
+                  >
                     {tagValues.slice(0, 30).map((item) => (
                       <Chip
                         key={item.value}
@@ -1193,7 +1214,12 @@ export function MetricsPage() {
                 <Typography variant="caption" color="text.secondary">
                   可用字段
                 </Typography>
-                <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", mt: 0.75 }}>
+                <Stack
+                  direction="row"
+                  spacing={0.75}
+                  useFlexGap
+                  sx={{ flexWrap: "wrap", mt: 0.75 }}
+                >
                   {metricMetadata.columns.map((column) => (
                     <Chip key={column} size="small" variant="outlined" label={column} />
                   ))}
@@ -1208,7 +1234,12 @@ export function MetricsPage() {
         </Box>
       </Drawer>
 
-      <Dialog open={Boolean(pendingMetric)} onClose={() => setPendingMetric(null)} maxWidth="xs" fullWidth>
+      <Dialog
+        open={Boolean(pendingMetric)}
+        onClose={() => setPendingMetric(null)}
+        maxWidth="xs"
+        fullWidth
+      >
         <DialogTitle>当前查询已修改</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary">
@@ -1217,7 +1248,10 @@ export function MetricsPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setPendingMetric(null)}>取消</Button>
-          <Button onClick={createQueryWithPendingMetric} disabled={queries.length >= queryLabels.length}>
+          <Button
+            onClick={createQueryWithPendingMetric}
+            disabled={queries.length >= queryLabels.length}
+          >
             作为新查询
           </Button>
           <Button variant="contained" color="warning" onClick={replacePendingQuery}>
@@ -1265,8 +1299,7 @@ function CatalogGroup({
           color: "text.secondary",
         }}
       >
-        {collapsible &&
-          (collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />)}
+        {collapsible && (collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />)}
         <Typography
           variant="caption"
           sx={{ fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase" }}

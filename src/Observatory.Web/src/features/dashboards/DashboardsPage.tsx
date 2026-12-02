@@ -36,19 +36,19 @@ import {
   Upload,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { toQueryString } from "../api/client";
-import { useAuth } from "../auth/AuthProvider";
-import { DashboardTemplateGallery } from "../components/DashboardTemplateGallery";
-import { PageHeader } from "../components/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
+import { toQueryString } from "../../shared/api/client";
+import { useAuth } from "../../shared/auth/AuthProvider";
+import { DashboardTemplateGallery } from "./DashboardTemplateGallery";
+import { PageHeader } from "../../shared/components/PageHeader";
+import { EmptyState, ErrorState, LoadingState } from "../../shared/components/PageState";
 import {
   buildDashboardTemplateDefinition,
   dashboardTemplates,
   getDashboardTemplate,
   type DashboardTemplate,
   type DashboardTemplateId,
-} from "../dashboardTemplates";
-import { formatTimestamp } from "../utils";
+} from "./dashboardTemplates";
+import { formatTimestamp } from "../../shared/utils";
 
 type DashboardSummary = {
   id: string;

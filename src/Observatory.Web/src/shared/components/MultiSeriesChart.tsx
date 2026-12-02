@@ -44,10 +44,7 @@ export function MultiSeriesChart({
   height?: number;
 }) {
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
-  const visible = useMemo(
-    () => series.filter((item) => item.points.length).slice(0, 8),
-    [series],
-  );
+  const visible = useMemo(() => series.filter((item) => item.points.length).slice(0, 8), [series]);
   const shownSeries = visible.filter((item) => !hidden.has(item.name));
 
   const chart = useMemo(() => {
@@ -255,7 +252,10 @@ function ChartTooltip({
             <Typography variant="caption" color="text.secondary" noWrap sx={{ flex: 1 }}>
               {shortName(entry.name ?? "")}
             </Typography>
-            <Typography variant="caption" sx={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+            <Typography
+              variant="caption"
+              sx={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}
+            >
               {formatNumber(entry.value ?? 0)}
               {unit ? ` ${unit}` : ""}
             </Typography>

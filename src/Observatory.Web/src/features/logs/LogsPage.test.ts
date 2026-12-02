@@ -5,7 +5,7 @@ import {
   formatLogDetailValue,
   histogramIntervalMinutes,
 } from "./LogsPage";
-import type { TelemetryRow } from "../types";
+import type { TelemetryRow } from "../../shared/types";
 
 describe("buildHistogram", () => {
   it("places GreptimeDB nanosecond timestamp strings into populated buckets", () => {

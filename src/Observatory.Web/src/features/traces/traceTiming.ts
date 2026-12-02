@@ -1,4 +1,4 @@
-import type { TraceSpan } from "../../types";
+import type { TraceSpan } from "../../shared/types";
 
 export type TimingHotspot = {
   span: TraceSpan;

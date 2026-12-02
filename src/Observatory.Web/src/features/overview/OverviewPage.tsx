@@ -28,12 +28,12 @@ import {
   Waypoints,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { toQueryString } from "../api/client";
-import { useAuth } from "../auth/AuthProvider";
-import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
-import { PageHeader } from "../components/PageHeader";
-import type { TelemetryQueryResult, TelemetryRow } from "../types";
-import { formatDuration, formatNumber, formatTimestamp, timeRange } from "../utils";
+import { toQueryString } from "../../shared/api/client";
+import { useAuth } from "../../shared/auth/AuthProvider";
+import { EmptyState, ErrorState, LoadingState } from "../../shared/components/PageState";
+import { PageHeader } from "../../shared/components/PageHeader";
+import type { TelemetryQueryResult, TelemetryRow } from "../../shared/types";
+import { formatDuration, formatNumber, formatTimestamp, timeRange } from "../../shared/utils";
 
 type OverviewData = {
   summary: TelemetryQueryResult;

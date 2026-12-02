@@ -33,11 +33,11 @@ import {
   Settings2,
   XCircle,
 } from "lucide-react";
-import { useAuth } from "../auth/AuthProvider";
-import { PageHeader } from "../components/PageHeader";
-import { EmptyState, ErrorState } from "../components/PageState";
-import type { TelemetryQueryResult } from "../types";
-import { formatTimestamp } from "../utils";
+import { useAuth } from "../../shared/auth/AuthProvider";
+import { PageHeader } from "../../shared/components/PageHeader";
+import { EmptyState, ErrorState } from "../../shared/components/PageState";
+import type { TelemetryQueryResult } from "../../shared/types";
+import { formatTimestamp } from "../../shared/utils";
 
 type Stream = {
   name: string;

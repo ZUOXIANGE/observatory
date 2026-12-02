@@ -1,4 +1,8 @@
-import type { LogAttributeFacet, LogAttributeFilter, LogAttributeOperator } from "./types";
+import type {
+  LogAttributeFacet,
+  LogAttributeFilter,
+  LogAttributeOperator,
+} from "../../shared/types";
 
 export type AttributeTreeNode = {
   segment: string;

@@ -33,8 +33,8 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import type { TraceResponse, TraceSpan } from "../../types";
-import { formatDuration, formatTimestamp, parseJson } from "../../utils";
+import type { TraceResponse, TraceSpan } from "../../shared/types";
+import { formatDuration, formatTimestamp, parseJson } from "../../shared/utils";
 
 const ROW_HEIGHT = 40;
 const MIN_ZOOM = 1;

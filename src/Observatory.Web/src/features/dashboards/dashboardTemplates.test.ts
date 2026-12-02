@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDefinition } from "./pages/DashboardEditorPage";
+import { parseDefinition } from "./DashboardEditorPage";
 import {
   buildDashboardTemplateDefinition,
   dashboardPanelPresets,

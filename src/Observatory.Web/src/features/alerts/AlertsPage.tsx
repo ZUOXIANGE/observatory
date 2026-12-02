@@ -42,11 +42,11 @@ import {
   Trash2,
   VolumeX,
 } from "lucide-react";
-import { toQueryString } from "../api/client";
-import { useAuth } from "../auth/AuthProvider";
-import { PageHeader } from "../components/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
-import { formatTimestamp } from "../utils";
+import { toQueryString } from "../../shared/api/client";
+import { useAuth } from "../../shared/auth/AuthProvider";
+import { PageHeader } from "../../shared/components/PageHeader";
+import { EmptyState, ErrorState, LoadingState } from "../../shared/components/PageState";
+import { formatTimestamp } from "../../shared/utils";
 
 type AlertRule = {
   id: string;

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { TraceWaterfall } from "./TraceWaterfall";
-import type { TraceResponse, TraceSpan } from "../../types";
+import type { TraceResponse, TraceSpan } from "../../shared/types";
 
 const root: TraceSpan = {
   traceId: "trace-1",

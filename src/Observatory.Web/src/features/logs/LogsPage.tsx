@@ -47,11 +47,11 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useSearchParams } from "react-router-dom";
-import { toQueryString } from "../api/client";
-import { useAuth } from "../auth/AuthProvider";
-import { PageHeader } from "../components/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
-import { LogAttributeExplorer } from "../components/LogAttributeExplorer";
+import { toQueryString } from "../../shared/api/client";
+import { useAuth } from "../../shared/auth/AuthProvider";
+import { PageHeader } from "../../shared/components/PageHeader";
+import { EmptyState, ErrorState, LoadingState } from "../../shared/components/PageState";
+import { LogAttributeExplorer } from "./LogAttributeExplorer";
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import type {
   LogAttributeFacet,
@@ -59,14 +59,14 @@ import type {
   SavedSearch,
   TelemetryQueryResult,
   TelemetryRow,
-} from "../types";
+} from "../../shared/types";
 import {
   logAttributeFilterLabel,
   normalizeSavedAttributeFilters,
   serializeLogAttributeFilters,
-} from "../logAttributes";
-import { parseTelemetryTime } from "../telemetryTime";
-import { formatTimestamp, timeRange } from "../utils";
+} from "./logAttributes";
+import { parseTelemetryTime } from "../../shared/telemetryTime";
+import { formatTimestamp, timeRange } from "../../shared/utils";
 
 export function LogsPage() {
   const { activeTenant, request } = useAuth();

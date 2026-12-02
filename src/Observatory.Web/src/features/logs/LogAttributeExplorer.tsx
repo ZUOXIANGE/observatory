@@ -16,17 +16,17 @@ import {
   Typography,
 } from "@mui/material";
 import { ChevronDown, ChevronRight, History, Plus, RefreshCw, Search, X } from "lucide-react";
-import { toQueryString } from "../api/client";
-import { useAuth } from "../auth/AuthProvider";
-import { buildAttributeTree, type AttributeTreeNode } from "../logAttributes";
+import { toQueryString } from "../../shared/api/client";
+import { useAuth } from "../../shared/auth/AuthProvider";
+import { buildAttributeTree, type AttributeTreeNode } from "./logAttributes";
 import type {
   LogAttributeFacet,
   LogAttributeFilter,
   LogAttributeOperator,
   LogAttributeValue,
   TelemetryQueryResult,
-} from "../types";
-import { timeRange } from "../utils";
+} from "../../shared/types";
+import { timeRange } from "../../shared/utils";
 
 const recentStorageKey = "observatory.log-attribute-recent";
 

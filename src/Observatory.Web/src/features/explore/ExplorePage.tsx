@@ -21,10 +21,10 @@ import {
   Typography,
 } from "@mui/material";
 import { Clock3, Download, History, Play, Trash2 } from "lucide-react";
-import { useAuth } from "../auth/AuthProvider";
-import { PageHeader } from "../components/PageHeader";
-import { EmptyState, ErrorState } from "../components/PageState";
-import type { TelemetryQueryResult, TelemetryRow } from "../types";
+import { useAuth } from "../../shared/auth/AuthProvider";
+import { PageHeader } from "../../shared/components/PageHeader";
+import { EmptyState, ErrorState } from "../../shared/components/PageState";
+import type { TelemetryQueryResult, TelemetryRow } from "../../shared/types";
 
 const queryPresets = [
   {

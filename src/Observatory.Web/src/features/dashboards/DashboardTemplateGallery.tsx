@@ -9,8 +9,8 @@ import {
   ScrollText,
   Waypoints,
 } from "lucide-react";
-import type { DashboardTemplate, DashboardTemplateId } from "../dashboardTemplates";
-import { dashboardTemplates } from "../dashboardTemplates";
+import type { DashboardTemplate, DashboardTemplateId } from "./dashboardTemplates";
+import { dashboardTemplates } from "./dashboardTemplates";
 
 const accents: Record<DashboardTemplate["accent"], string> = {
   green: "#2f7565",

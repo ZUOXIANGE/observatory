@@ -1,51 +1,55 @@
 import { lazy, Suspense } from "react";
 import { Box, CircularProgress, Stack, Typography } from "@mui/material";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { useAuth } from "./auth/AuthProvider";
-import { AppShell } from "./components/AppShell";
+import { useAuth } from "./shared/auth/AuthProvider";
+import { AppShell } from "./shared/components/AppShell";
 
 const AlertsPage = lazy(() =>
-  import("./pages/AlertsPage").then((module) => ({ default: module.AlertsPage })),
+  import("./features/alerts/AlertsPage").then((module) => ({ default: module.AlertsPage })),
 );
 const DashboardsPage = lazy(() =>
-  import("./pages/DashboardsPage").then((module) => ({ default: module.DashboardsPage })),
+  import("./features/dashboards/DashboardsPage").then((module) => ({
+    default: module.DashboardsPage,
+  })),
 );
 const DashboardEditorPage = lazy(() =>
-  import("./pages/DashboardEditorPage").then((module) => ({
+  import("./features/dashboards/DashboardEditorPage").then((module) => ({
     default: module.DashboardEditorPage,
   })),
 );
 const LoginPage = lazy(() =>
-  import("./pages/LoginPage").then((module) => ({ default: module.LoginPage })),
+  import("./features/auth/LoginPage").then((module) => ({ default: module.LoginPage })),
 );
 const LogsPage = lazy(() =>
-  import("./pages/LogsPage").then((module) => ({ default: module.LogsPage })),
+  import("./features/logs/LogsPage").then((module) => ({ default: module.LogsPage })),
 );
 const ExplorePage = lazy(() =>
-  import("./pages/ExplorePage").then((module) => ({ default: module.ExplorePage })),
+  import("./features/explore/ExplorePage").then((module) => ({ default: module.ExplorePage })),
 );
 const OverviewPage = lazy(() =>
-  import("./pages/OverviewPage").then((module) => ({ default: module.OverviewPage })),
+  import("./features/overview/OverviewPage").then((module) => ({ default: module.OverviewPage })),
 );
 const MetricsPage = lazy(() =>
-  import("./pages/MetricsPage").then((module) => ({ default: module.MetricsPage })),
+  import("./features/metrics/MetricsPage").then((module) => ({ default: module.MetricsPage })),
 );
 const ProfilePage = lazy(() =>
-  import("./pages/ProfilePage").then((module) => ({ default: module.ProfilePage })),
+  import("./features/auth/ProfilePage").then((module) => ({ default: module.ProfilePage })),
 );
 const StreamsPage = lazy(() =>
-  import("./pages/StreamsPage").then((module) => ({ default: module.StreamsPage })),
+  import("./features/streams/StreamsPage").then((module) => ({ default: module.StreamsPage })),
 );
 const ServiceGraphPage = lazy(() =>
-  import("./pages/ServiceGraphPage").then((module) => ({
+  import("./features/service-graph/ServiceGraphPage").then((module) => ({
     default: module.ServiceGraphPage,
   })),
 );
 const IncidentsPage = lazy(() =>
-  import("./pages/IncidentsPage").then((module) => ({ default: module.IncidentsPage })),
+  import("./features/incidents/IncidentsPage").then((module) => ({
+    default: module.IncidentsPage,
+  })),
 );
 const AccessPage = lazy(() =>
-  import("./pages/AccessPage").then((module) => ({ default: module.AccessPage })),
+  import("./features/access/AccessPage").then((module) => ({ default: module.AccessPage })),
 );
 const TraceDetailPage = lazy(() =>
   import("./features/traces/TraceDetailPage").then((module) => ({

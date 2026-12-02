@@ -5,7 +5,7 @@ import {
   normalizeSavedAttributeFilters,
   serializeLogAttributeFilters,
 } from "./logAttributes";
-import type { LogAttributeFacet } from "./types";
+import type { LogAttributeFacet } from "../../shared/types";
 
 describe("normalizeSavedAttributeFilters", () => {
   it("restores multi-value filters and legacy single-value filters", () => {

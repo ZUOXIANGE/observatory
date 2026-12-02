@@ -41,11 +41,11 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { useAuth } from "../auth/AuthProvider";
-import { PageHeader } from "../components/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
-import type { Tenant } from "../types";
-import { formatTimestamp } from "../utils";
+import { useAuth } from "../../shared/auth/AuthProvider";
+import { PageHeader } from "../../shared/components/PageHeader";
+import { EmptyState, ErrorState, LoadingState } from "../../shared/components/PageState";
+import type { Tenant } from "../../shared/types";
+import { formatTimestamp } from "../../shared/utils";
 
 type AccessUser = {
   id: string;

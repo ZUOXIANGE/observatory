@@ -11,7 +11,7 @@ import {
 } from "@mui/material";
 import { Activity, ArrowRight, ShieldCheck, Waypoints } from "lucide-react";
 import { Navigate } from "react-router-dom";
-import { useAuth } from "../auth/AuthProvider";
+import { useAuth } from "../../shared/auth/AuthProvider";
 
 export function LoginPage() {
   const { user, loading, login } = useAuth();

@@ -47,18 +47,18 @@ import {
   Trash2,
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import { useAuth } from "../auth/AuthProvider";
-import { EmptyState, ErrorState, LoadingState } from "../components/PageState";
-import { MultiSeriesChart } from "../components/MultiSeriesChart";
-import { dashboardPanelPresets } from "../dashboardTemplates";
+import { useAuth } from "../../shared/auth/AuthProvider";
+import { EmptyState, ErrorState, LoadingState } from "../../shared/components/PageState";
+import { MultiSeriesChart } from "../../shared/components/MultiSeriesChart";
+import { dashboardPanelPresets } from "./dashboardTemplates";
 import {
   evaluateMetricFormula,
   evaluateMetricScalarFormula,
   type FormulaSeries,
-} from "../metricExpression";
-import { aggregateResultSeries, buildResultSeries } from "../telemetrySeries";
-import type { TelemetryQueryResult } from "../types";
-import { runDashboardPanelQuery } from "../queryConcurrency";
+} from "../../shared/metricExpression";
+import { aggregateResultSeries, buildResultSeries } from "../../shared/telemetrySeries";
+import type { TelemetryQueryResult } from "../../shared/types";
+import { runDashboardPanelQuery } from "../../shared/queryConcurrency";
 
 export type PanelType = "stat" | "table" | "timeseries" | "bar" | "gauge";
 type QueryLabel = "A" | "B" | "C" | "D";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TraceSpan } from "../../types";
+import type { TraceSpan } from "../../shared/types";
 import { computeTraceTiming } from "./traceTiming";
 
 const base = new Date("2026-11-28T00:00:00Z").getTime();

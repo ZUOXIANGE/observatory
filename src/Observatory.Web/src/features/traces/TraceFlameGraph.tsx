@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { Box, Button, Paper, Stack, Typography } from "@mui/material";
 import { ZoomIn, ZoomOut } from "lucide-react";
-import type { TraceResponse, TraceSpan } from "../../types";
-import { formatDuration, formatTimestamp } from "../../utils";
+import type { TraceResponse, TraceSpan } from "../../shared/types";
+import { formatDuration, formatTimestamp } from "../../shared/utils";
 import { SpanDetail } from "./TraceWaterfall";
 
 const serviceColors = [

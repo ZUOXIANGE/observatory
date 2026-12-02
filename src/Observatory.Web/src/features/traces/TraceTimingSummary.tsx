@@ -10,9 +10,9 @@ import {
   Typography,
 } from "@mui/material";
 import { ChevronDown, ChevronRight, Timer } from "lucide-react";
-import type { TraceSpan } from "../../types";
+import type { TraceSpan } from "../../shared/types";
 import { computeTraceTiming } from "./traceTiming";
-import { formatDuration } from "../../utils";
+import { formatDuration } from "../../shared/utils";
 
 export function TraceTimingSummary({ spans }: { spans: TraceSpan[] }) {
   const timing = useMemo(() => computeTraceTiming(spans), [spans]);

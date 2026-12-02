@@ -19,10 +19,10 @@ import {
   Typography,
 } from "@mui/material";
 import { Building2, KeyRound, RefreshCw, Save, ShieldCheck, UserRound } from "lucide-react";
-import { useAuth } from "../auth/AuthProvider";
-import { PageHeader } from "../components/PageHeader";
-import { ErrorState, LoadingState } from "../components/PageState";
-import { formatTimestamp } from "../utils";
+import { useAuth } from "../../shared/auth/AuthProvider";
+import { PageHeader } from "../../shared/components/PageHeader";
+import { ErrorState, LoadingState } from "../../shared/components/PageState";
+import { formatTimestamp } from "../../shared/utils";
 
 type TenantMembership = {
   tenantId: string;

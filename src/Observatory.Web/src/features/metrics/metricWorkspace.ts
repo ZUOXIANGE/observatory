@@ -1,4 +1,4 @@
-import type { TelemetryQueryResult } from "./types";
+import type { TelemetryQueryResult } from "../../shared/types";
 
 export type QueryMode = "sql" | "promql";
 
@@ -260,7 +260,9 @@ export function readRecentMetrics(): string[] {
   }
   try {
     const parsed = JSON.parse(window.localStorage.getItem(recentKey) ?? "[]");
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
   } catch {
     return [];
   }
