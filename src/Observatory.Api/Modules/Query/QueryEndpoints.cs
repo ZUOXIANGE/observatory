@@ -28,6 +28,7 @@ public sealed class QueryEndpoints : IEndpoint
     {
         group.MapPost("/query", ExecuteTemplateAsync).RequireAuthorization();
         group.MapPost("/query/sql", ExecuteTenantSqlAsync).RequireAuthorization();
+        group.MapPost("/query/validate", ValidateTenantSqlAsync).RequireAuthorization();
         group.MapPost("/query/promql", ExecutePromqlAsync).RequireAuthorization();
         group.MapGet("/query/history", ListQueryHistoryAsync).RequireAuthorization();
         group.MapDelete("/query/history", ClearQueryHistoryAsync).RequireAuthorization();
@@ -73,6 +74,26 @@ public sealed class QueryEndpoints : IEndpoint
 
         var result = await queryService.ExecuteTenantSqlAsync(user, request, cancellationToken);
         return Results.Ok(ApiEnvelope<TelemetryQueryResult>.From(result));
+    }
+
+    private static async Task<IResult> ValidateTenantSqlAsync(
+        TenantSqlRequest request,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TelemetryQueryService queryService,
+        CancellationToken cancellationToken)
+    {
+        var user = await currentUsers.ResolveAsync(principal, cancellationToken);
+        if (user is null)
+        {
+            return Results.Ok(new ApiEnvelope<object>(
+                BusinessCodes.Unauthorized,
+                "会话已失效。",
+                null));
+        }
+
+        var result = await queryService.ValidateTenantSqlAsync(user, request, cancellationToken);
+        return Results.Ok(ApiEnvelope<TenantSqlValidation>.From(result));
     }
 
     private static async Task<IResult> ExecuteAdminSqlAsync(

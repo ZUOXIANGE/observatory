@@ -1,12 +1,21 @@
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   IconButton,
   MenuItem,
   Paper,
   Select,
+  Snackbar,
   Stack,
   Tab,
   Tabs,
@@ -20,13 +29,40 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { Clock3, Download, History, Play, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Braces,
+  CheckCircle2,
+  Clock3,
+  Copy,
+  Download,
+  History,
+  Play,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { useAuth } from "../../shared/auth/AuthProvider";
 import { JsonInline } from "../../shared/components/JsonView";
 import { isJsonLike } from "../../shared/jsonHighlight";
 import { PageHeader } from "../../shared/components/PageHeader";
 import { EmptyState, ErrorState } from "../../shared/components/PageState";
 import type { TelemetryQueryResult, TelemetryRow } from "../../shared/types";
+import { QueryResultDrawer } from "./QueryResultDrawer";
+import { SqlEditor } from "./SqlEditor";
+import {
+  cellText,
+  clampColumnWidth,
+  DEFAULT_COLUMN_WIDTH,
+  filterResultRows,
+  readColumnWidths,
+  sortResultRows,
+  toggleResultSort,
+  writeColumnWidths,
+  type ResultSort,
+} from "./queryResultTable";
 
 const queryPresets = [
   {
@@ -74,6 +110,17 @@ type QueryHistory = {
   executedAt: string;
 };
 
+type SqlValidation = {
+  status: "idle" | "checking" | "valid" | "invalid" | "error";
+  reason: string;
+  isSelect: boolean;
+};
+
+type StreamCatalogEntry = {
+  name: string;
+  fields: Array<{ name: string }>;
+};
+
 export function ExplorePage() {
   const { activeTenant, request } = useAuth();
   const [preset, setPreset] = useState(0);
@@ -84,6 +131,23 @@ export function ExplorePage() {
   const [error, setError] = useState("");
   const [history, setHistory] = useState<QueryHistory[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [schema, setSchema] = useState<Record<string, string[]>>({});
+  const [validation, setValidation] = useState<SqlValidation>({
+    status: "idle",
+    reason: "",
+    isSelect: false,
+  });
+  const [sort, setSort] = useState<ResultSort | null>(null);
+  const [rowFilter, setRowFilter] = useState("");
+  const [selectedRow, setSelectedRow] = useState<TelemetryRow | null>(null);
+  const [snack, setSnack] = useState("");
+  const [elapsedMs, setElapsedMs] = useState<number | null>(null);
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>(readColumnWidths);
+  const columnWidthsRef = useRef(columnWidths);
+
+  useEffect(() => {
+    columnWidthsRef.current = columnWidths;
+  }, [columnWidths]);
 
   const loadHistory = useCallback(async () => {
     if (!activeTenant) {
@@ -108,12 +172,85 @@ export function ExplorePage() {
     void loadHistory();
   }, [loadHistory]);
 
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeTenant) {
+      setSchema({});
+      return;
+    }
+    void (async () => {
+      try {
+        const streams = await request<StreamCatalogEntry[]>(
+          `/api/v1/streams?tenantId=${encodeURIComponent(activeTenant.id)}`,
+        );
+        if (cancelled) {
+          return;
+        }
+        setSchema(
+          Object.fromEntries(
+            streams.map((stream) => [stream.name, stream.fields.map((field) => field.name)]),
+          ),
+        );
+      } catch {
+        if (!cancelled) {
+          setSchema({});
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTenant, request]);
+
+  useEffect(() => {
+    if (!activeTenant || !sql.trim()) {
+      setValidation({ status: "idle", reason: "", isSelect: false });
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setValidation((current) => ({ ...current, status: "checking" }));
+      try {
+        const body = await request<{ allowed: boolean; reason: string; isSelect: boolean }>(
+          "/api/v1/query/validate",
+          {
+            method: "POST",
+            body: JSON.stringify({ tenantId: activeTenant.id, sql }),
+            signal: controller.signal,
+          },
+        );
+        setValidation(
+          body.allowed
+            ? { status: "valid", reason: "", isSelect: body.isSelect }
+            : { status: "invalid", reason: body.reason, isSelect: body.isSelect },
+        );
+      } catch (exception) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setValidation({
+          status: "error",
+          reason: exception instanceof Error ? exception.message : "SQL 校验请求失败。",
+          isSelect: false,
+        });
+      }
+    }, 450);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [activeTenant, request, sql]);
+
   const execute = async () => {
     if (!activeTenant || !sql.trim()) {
       return;
     }
     setLoading(true);
     setError("");
+    setSort(null);
+    setRowFilter("");
+    setSelectedRow(null);
+    const started = performance.now();
     try {
       setResult(
         await request<TelemetryQueryResult>("/api/v1/query/sql", {
@@ -129,6 +266,7 @@ export function ExplorePage() {
       setResult(null);
       setError(exception instanceof Error ? exception.message : "SQL 查询失败。");
     } finally {
+      setElapsedMs(performance.now() - started);
       setLoading(false);
       await loadHistory();
     }
@@ -149,12 +287,14 @@ export function ExplorePage() {
     }
   };
 
-  const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-      event.preventDefault();
-      void execute();
+  const copyText = useCallback(async (text: string, message: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setSnack(message);
+    } catch {
+      setSnack("复制失败，请检查浏览器剪贴板权限。");
     }
-  };
+  }, []);
 
   const columns = useMemo(() => {
     if (result?.columns.length) {
@@ -163,10 +303,72 @@ export function ExplorePage() {
     return Object.keys(result?.rows[0] ?? {});
   }, [result]);
 
+  const filteredRows = useMemo(
+    () => filterResultRows(result?.rows ?? [], rowFilter),
+    [result, rowFilter],
+  );
+  const sortedRows = useMemo(() => sortResultRows(filteredRows, sort), [filteredRows, sort]);
+
+  const tableWidth = useMemo(
+    () =>
+      Math.max(
+        720,
+        columns.reduce(
+          (total, column) => total + (columnWidths[column] ?? DEFAULT_COLUMN_WIDTH),
+          0,
+        ),
+      ),
+    [columnWidths, columns],
+  );
+
   const selectPreset = (index: number) => {
     setPreset(index);
     setSql(queryPresets[index].sql);
   };
+
+  const selectHistory = (entry: QueryHistory) => {
+    setSql(entry.sql);
+    setLimit(entry.rowLimit);
+  };
+
+  const startResize = (event: ReactMouseEvent, column: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const startWidth = columnWidthsRef.current[column] ?? DEFAULT_COLUMN_WIDTH;
+    const onMove = (moveEvent: MouseEvent) => {
+      const next = {
+        ...columnWidthsRef.current,
+        [column]: clampColumnWidth(startWidth + moveEvent.clientX - startX),
+      };
+      columnWidthsRef.current = next;
+      setColumnWidths(next);
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      writeColumnWidths(columnWidthsRef.current);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  const resetColumnWidth = (column: string) => {
+    const next = { ...columnWidthsRef.current };
+    delete next[column];
+    columnWidthsRef.current = next;
+    setColumnWidths(next);
+    writeColumnWidths(next);
+  };
+
+  const validationChip =
+    validation.status === "valid"
+      ? { color: "success" as const, label: "校验通过" }
+      : validation.status === "invalid"
+        ? { color: "error" as const, label: "校验未通过" }
+        : validation.status === "error"
+          ? { color: "warning" as const, label: "校验不可用" }
+          : { color: "default" as const, label: validation.status === "checking" ? "校验中" : "AST 校验" };
 
   return (
     <>
@@ -174,19 +376,6 @@ export function ExplorePage() {
         eyebrow="DATA EXPLORER"
         title="查询"
         description={`${activeTenant?.name ?? "未选择租户"} · 当前租户只读 SQL`}
-        actions={
-          <>
-            <Chip size="small" variant="outlined" color="success" label="AST 校验" />
-            <Button
-              variant="contained"
-              startIcon={<Play size={17} />}
-              disabled={loading || !activeTenant}
-              onClick={() => void execute()}
-            >
-              {loading ? "执行中" : "执行"}
-            </Button>
-          </>
-        }
       />
 
       {error && <ErrorState message={error} onRetry={() => void execute()} />}
@@ -200,7 +389,7 @@ export function ExplorePage() {
         }}
       >
         <Stack spacing={2} sx={{ minWidth: 0 }}>
-          <Paper variant="outlined" sx={{ overflow: "hidden" }}>
+          <Paper variant="outlined" sx={{ overflow: "visible" }}>
             <Tabs
               value={preset}
               onChange={(_, value: number) => selectPreset(value)}
@@ -213,31 +402,52 @@ export function ExplorePage() {
               ))}
             </Tabs>
             <Box sx={{ p: 1.5 }}>
-              <TextField
-                value={sql}
-                onChange={(event) => setSql(event.target.value)}
-                onKeyDown={onEditorKeyDown}
-                multiline
-                minRows={8}
-                maxRows={22}
-                fullWidth
-                spellCheck={false}
-                slotProps={{
-                  htmlInput: {
-                    "aria-label": "SQL 查询",
-                    style: {
-                      fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
-                      fontSize: 13,
-                      lineHeight: 1.65,
-                    },
-                  },
+              <Box
+                sx={{
+                  border: "1px solid",
+                  borderColor: "divider",
+                  borderRadius: 1,
+                  overflow: "hidden",
                 }}
-              />
+              >
+                <SqlEditor value={sql} schema={schema} onChange={setSql} onExecute={() => void execute()} />
+              </Box>
               <Stack
-                direction={{ xs: "column", sm: "row" }}
+                direction="row"
+                spacing={0.75}
+                sx={{ alignItems: "center", mt: 0.85, minHeight: 22 }}
+              >
+                {validation.status === "checking" && <CircularProgress size={12} thickness={6} />}
+                {validation.status === "valid" && <CheckCircle2 size={14} color="#2f7565" />}
+                {(validation.status === "invalid" || validation.status === "error") && (
+                  <AlertCircle size={14} color="#b3402f" />
+                )}
+                <Typography
+                  variant="caption"
+                  color={
+                    validation.status === "invalid" || validation.status === "error"
+                      ? "error.main"
+                      : "text.secondary"
+                  }
+                  sx={{ minWidth: 0, overflowWrap: "anywhere" }}
+                >
+                  {validation.status === "idle"
+                    ? "编辑后自动校验语法与安全规则，无需先执行"
+                    : validation.status === "checking"
+                      ? "正在校验 SQL…"
+                      : validation.status === "valid"
+                        ? validation.isSelect
+                          ? "校验通过：只读查询且包含时间范围条件"
+                          : "校验通过：只读语句"
+                        : validation.reason || "SQL 校验未通过。"}
+                </Typography>
+              </Stack>
+              <Stack
+                direction="row"
                 spacing={1}
                 sx={{
-                  alignItems: { xs: "stretch", sm: "center" },
+                  alignItems: "center",
+                  flexWrap: "wrap",
                   mt: 1.25,
                 }}
               >
@@ -254,29 +464,56 @@ export function ExplorePage() {
                   <MenuItem value={1000}>1000 行</MenuItem>
                 </Select>
                 <Box sx={{ flex: 1 }} />
-                <Tooltip title="清空查询">
-                  <IconButton
-                    aria-label="清空查询"
-                    onClick={() => {
-                      setSql("");
-                      setResult(null);
-                      setError("");
-                    }}
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{ alignItems: "center" }}
+                >
+                  <Tooltip title="清空查询">
+                    <IconButton
+                      aria-label="清空查询"
+                      onClick={() => {
+                        setSql("");
+                        setResult(null);
+                        setError("");
+                        setSelectedRow(null);
+                        setSort(null);
+                        setRowFilter("");
+                      }}
+                    >
+                      <Trash2 size={17} />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title={validation.reason || "编辑 SQL 后自动执行服务端 AST 校验"}>
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      color={validationChip.color}
+                      label={validationChip.label}
+                    />
+                  </Tooltip>
+                  <Button
+                    variant="contained"
+                    startIcon={<Play size={17} />}
+                    disabled={loading || !activeTenant}
+                    onClick={() => void execute()}
                   >
-                    <Trash2 size={17} />
-                  </IconButton>
-                </Tooltip>
+                    {loading ? "执行中" : "执行查询"}
+                  </Button>
+                </Stack>
               </Stack>
             </Box>
           </Paper>
 
           <Paper variant="outlined" sx={{ overflow: "hidden" }}>
             <Stack
-              direction="row"
+              direction={{ xs: "column", md: "row" }}
+              spacing={1}
               sx={{
-                alignItems: "center",
+                alignItems: { xs: "stretch", md: "center" },
                 justifyContent: "space-between",
                 px: 2,
+                py: 1,
                 minHeight: 50,
                 borderBottom: "1px solid",
                 borderColor: "divider",
@@ -291,25 +528,53 @@ export function ExplorePage() {
               >
                 <Typography variant="h3">结果</Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {result?.rows.length ?? 0} 行
+                  {sortedRows.length} 行
+                  {rowFilter ? ` / 共 ${result?.rows.length ?? 0} 行` : ""}
                 </Typography>
+                {result && elapsedMs !== null && (
+                  <Typography variant="caption" color="text.secondary">
+                    · {Math.round(elapsedMs)} ms
+                  </Typography>
+                )}
               </Stack>
-              <Stack
-                direction="row"
-                spacing={1}
-                sx={{
-                  alignItems: "center",
-                }}
-              >
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
                 {result?.truncated && <Chip size="small" color="warning" label="已截断" />}
+                <TextField
+                  size="small"
+                  value={rowFilter}
+                  onChange={(event) => setRowFilter(event.target.value)}
+                  disabled={!result?.rows.length}
+                  placeholder="过滤结果"
+                  slotProps={{
+                    htmlInput: {
+                      "aria-label": "过滤结果",
+                      style: { fontSize: 13 },
+                    },
+                    input: {
+                      startAdornment: <Search size={14} style={{ marginRight: 4, opacity: 0.6 }} />,
+                    },
+                  }}
+                  sx={{ width: { xs: "100%", md: 190 } }}
+                />
                 <Tooltip title="导出 CSV">
                   <span>
                     <IconButton
                       aria-label="导出 CSV"
-                      disabled={!result?.rows.length}
-                      onClick={() => result && exportCsv(columns, result.rows)}
+                      disabled={!sortedRows.length}
+                      onClick={() => exportCsv(columns, sortedRows)}
                     >
                       <Download size={17} />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+                <Tooltip title="导出 JSON">
+                  <span>
+                    <IconButton
+                      aria-label="导出 JSON"
+                      disabled={!sortedRows.length}
+                      onClick={() => exportJson(sortedRows)}
+                    >
+                      <Braces size={17} />
                     </IconButton>
                   </span>
                 </Tooltip>
@@ -324,45 +589,169 @@ export function ExplorePage() {
               <Box sx={{ p: 2 }}>
                 <EmptyState title="查询没有返回数据" />
               </Box>
+            ) : sortedRows.length === 0 ? (
+              <Box sx={{ p: 2 }}>
+                <EmptyState title="没有匹配过滤条件的结果" description="修改过滤关键字或清空过滤框。" />
+              </Box>
             ) : (
-              <TableContainer sx={{ maxHeight: "calc(100vh - 460px)", minHeight: 180 }}>
+              <TableContainer
+                sx={{ maxHeight: "calc(100vh - 460px)", minHeight: 180, overflow: "auto" }}
+              >
                 <Table
                   stickyHeader
                   size="small"
-                  sx={{ minWidth: Math.max(720, columns.length * 160) }}
+                  sx={{ tableLayout: "fixed", width: tableWidth, minWidth: "100%" }}
                 >
                   <TableHead>
                     <TableRow>
-                      {columns.map((column) => (
-                        <TableCell key={column}>{column}</TableCell>
-                      ))}
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {result.rows.map((row, index) => (
-                      <TableRow key={index} hover>
-                        {columns.map((column) => (
+                      {columns.map((column) => {
+                        const width = columnWidths[column] ?? DEFAULT_COLUMN_WIDTH;
+                        const direction = sort?.column === column ? sort.direction : null;
+                        return (
                           <TableCell
                             key={column}
                             sx={{
-                              maxWidth: 360,
-                              whiteSpace: "nowrap",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              fontFamily:
-                                typeof row[column] === "object"
-                                  ? '"Cascadia Code", "SFMono-Regular", Consolas, monospace'
-                                  : undefined,
-                              fontSize: 12.5,
+                              p: 0,
+                              width,
+                              minWidth: width,
+                              maxWidth: width,
+                              userSelect: "none",
                             }}
                           >
-                            {isJsonLike(row[column]) ? (
-                              <JsonInline value={row[column]} />
-                            ) : (
-                              formatCell(row[column])
-                            )}
+                            <Box sx={{ position: "relative" }}>
+                              <Box
+                                component="button"
+                                type="button"
+                                onClick={() =>
+                                  setSort((current) => toggleResultSort(current, column))
+                                }
+                                title={`按 ${column} 排序`}
+                                sx={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 0.5,
+                                  width: "100%",
+                                  px: 1.5,
+                                  py: 1.35,
+                                  border: 0,
+                                  bgcolor: "transparent",
+                                  color: "inherit",
+                                  font: "inherit",
+                                  textAlign: "left",
+                                  cursor: "pointer",
+                                  "&:hover": { color: "primary.main" },
+                                }}
+                              >
+                                <Box
+                                  component="span"
+                                  sx={{
+                                    flex: 1,
+                                    minWidth: 0,
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {column}
+                                </Box>
+                                <Box
+                                  component="span"
+                                  sx={{
+                                    display: "flex",
+                                    color: direction ? "primary.main" : "text.disabled",
+                                  }}
+                                >
+                                  {direction === "asc" ? (
+                                    <ArrowUp size={13} />
+                                  ) : direction === "desc" ? (
+                                    <ArrowDown size={13} />
+                                  ) : (
+                                    <ArrowUpDown size={13} />
+                                  )}
+                                </Box>
+                              </Box>
+                              <Box
+                                role="separator"
+                                aria-orientation="vertical"
+                                onMouseDown={(event) => startResize(event, column)}
+                                onDoubleClick={() => resetColumnWidth(column)}
+                                sx={{
+                                  position: "absolute",
+                                  top: 0,
+                                  bottom: 0,
+                                  right: 0,
+                                  width: 6,
+                                  cursor: "col-resize",
+                                  "&:hover": { bgcolor: "primary.main", opacity: 0.35 },
+                                }}
+                              />
+                            </Box>
                           </TableCell>
-                        ))}
+                        );
+                      })}
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {sortedRows.map((row, index) => (
+                      <TableRow
+                        key={index}
+                        hover
+                        onClick={() => setSelectedRow(row)}
+                        sx={{
+                          cursor: "pointer",
+                          ".cell-copy": { opacity: 0, transition: "opacity .15s ease" },
+                          "&:hover .cell-copy": { opacity: 1 },
+                        }}
+                      >
+                        {columns.map((column) => {
+                          const width = columnWidths[column] ?? DEFAULT_COLUMN_WIDTH;
+                          return (
+                            <TableCell
+                              key={column}
+                              sx={{
+                                width,
+                                minWidth: width,
+                                maxWidth: width,
+                                pr: 3,
+                                position: "relative",
+                                whiteSpace: "nowrap",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                fontFamily:
+                                  typeof row[column] === "object"
+                                    ? '"Cascadia Code", "SFMono-Regular", Consolas, monospace'
+                                    : undefined,
+                                fontSize: 12.5,
+                              }}
+                            >
+                              {isJsonLike(row[column]) ? (
+                                <JsonInline value={row[column]} />
+                              ) : (
+                                formatCell(row[column])
+                              )}
+                              <Tooltip title="复制单元格">
+                                <IconButton
+                                  className="cell-copy"
+                                  size="small"
+                                  aria-label={`复制 ${column} 单元格`}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void copyText(cellText(row[column]), `已复制 ${column}`);
+                                  }}
+                                  sx={{
+                                    position: "absolute",
+                                    right: 2,
+                                    top: "50%",
+                                    transform: "translateY(-50%)",
+                                    bgcolor: "background.paper",
+                                  }}
+                                >
+                                  <Copy size={12} />
+                                </IconButton>
+                              </Tooltip>
+                            </TableCell>
+                          );
+                        })}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -427,10 +816,7 @@ export function ExplorePage() {
                 <Box
                   key={entry.id}
                   component="button"
-                  onClick={() => {
-                    setSql(entry.sql);
-                    setLimit(entry.rowLimit);
-                  }}
+                  onClick={() => selectHistory(entry)}
                   sx={{
                     width: "100%",
                     textAlign: "left",
@@ -512,6 +898,21 @@ export function ExplorePage() {
           )}
         </Paper>
       </Box>
+
+      <QueryResultDrawer
+        row={selectedRow}
+        columns={columns}
+        onClose={() => setSelectedRow(null)}
+        onCopy={(text, message) => void copyText(text, message)}
+      />
+
+      <Snackbar
+        open={Boolean(snack)}
+        autoHideDuration={1800}
+        onClose={() => setSnack("")}
+        message={snack}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      />
     </>
   );
 }
@@ -548,11 +949,24 @@ function exportCsv(columns: string[], rows: TelemetryRow[]) {
     columns.map(escape).join(","),
     ...rows.map((row) => columns.map((column) => escape(row[column])).join(",")),
   ];
-  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  downloadBlob(
+    new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" }),
+    `observatory-query-${new Date().toISOString().slice(0, 19)}.csv`,
+  );
+}
+
+function exportJson(rows: TelemetryRow[]) {
+  downloadBlob(
+    new Blob([JSON.stringify(rows, null, 2)], { type: "application/json;charset=utf-8" }),
+    `observatory-query-${new Date().toISOString().slice(0, 19)}.json`,
+  );
+}
+
+function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `observatory-query-${new Date().toISOString().slice(0, 19)}.csv`;
+  anchor.download = filename;
   anchor.click();
   URL.revokeObjectURL(url);
 }

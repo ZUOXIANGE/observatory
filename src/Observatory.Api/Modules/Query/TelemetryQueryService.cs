@@ -178,6 +178,38 @@ public sealed class TelemetryQueryService(
         return result;
     }
 
+    public async Task<OperationResult<TenantSqlValidation>> ValidateTenantSqlAsync(
+        AuthenticatedUser user,
+        TenantSqlRequest request,
+        CancellationToken cancellationToken)
+    {
+        var tenant = await tenantAccess.ResolveAsync(user, request.TenantId, cancellationToken);
+        if (!tenant.IsSuccess)
+        {
+            return OperationResult<TenantSqlValidation>.Failure(tenant.Code, tenant.Message);
+        }
+
+        var tables = await tableCatalog.GetTablesAsync(
+            tenant.Value!.Tenant.StorageDatabase,
+            cancellationToken);
+        if (!tables.IsSuccess)
+        {
+            return OperationResult<TenantSqlValidation>.Failure(
+                tables.Code,
+                tables.Message);
+        }
+
+        var validation = sqlGuard.Validate(
+            request.Sql,
+            tables.Value!,
+            requireTimeConstraint: true);
+        return OperationResult<TenantSqlValidation>.Success(
+            new TenantSqlValidation(
+                validation.IsAllowed,
+                validation.Reason,
+                validation.IsSelect));
+    }
+
     public async Task<OperationResult<TelemetryQueryResult>> ExecuteAdminSqlAsync(
         AuthenticatedUser user,
         AdminSqlRequest request,
