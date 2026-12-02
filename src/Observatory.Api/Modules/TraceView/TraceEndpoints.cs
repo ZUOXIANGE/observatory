@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using Observatory.Api.Contracts;
@@ -24,6 +25,8 @@ public sealed class TraceEndpoints : IEndpoint
         group.MapGet("/traces/facets", TraceFacetsAsync).RequireAuthorization();
         group.MapGet("/traces", SearchTracesAsync).RequireAuthorization();
         group.MapGet("/traces/{traceId}", TraceDetailAsync).RequireAuthorization();
+        group.MapGet("/service-graph", ServiceGraphAsync).RequireAuthorization();
+        group.MapGet("/service-operations", ServiceOperationsAsync).RequireAuthorization();
         group.MapGet("/overview", OverviewAsync).RequireAuthorization();
         return group;
     }
@@ -629,6 +632,152 @@ public sealed class TraceEndpoints : IEndpoint
         return Results.Ok(ApiEnvelope<TelemetryQueryResult>.From(result));
     }
 
+    private static async Task<IResult> ServiceGraphAsync(
+        Guid? tenantId,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TelemetryQueryService queryService,
+        CancellationToken cancellationToken)
+    {
+        var user = await currentUsers.ResolveAsync(principal, cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var timeRange = new QueryTimeRange(from, to);
+        var edgesResult = await queryService.ExecuteTemplateAsync(
+            user,
+            new TelemetryQueryRequest(
+                "traces.service_graph",
+                tenantId,
+                new QueryVariables(),
+                timeRange,
+                500),
+            cancellationToken);
+        if (!edgesResult.IsSuccess)
+        {
+            return Results.Ok(new ApiEnvelope<ServiceGraphResponse>(
+                edgesResult.Code,
+                edgesResult.Message,
+                null));
+        }
+
+        var nodesResult = await queryService.ExecuteTemplateAsync(
+            user,
+            new TelemetryQueryRequest(
+                "traces.service_nodes",
+                tenantId,
+                new QueryVariables(),
+                timeRange,
+                500),
+            cancellationToken);
+        if (!nodesResult.IsSuccess)
+        {
+            return Results.Ok(new ApiEnvelope<ServiceGraphResponse>(
+                nodesResult.Code,
+                nodesResult.Message,
+                null));
+        }
+
+        var edges = edgesResult.Value!.Rows
+            .Select(row =>
+            {
+                var calls = ReadLong(row, "call_count");
+                var errors = ReadLong(row, "error_count");
+                return new ServiceGraphEdgeDto(
+                    ReadString(row, "source_service"),
+                    ReadString(row, "target_service"),
+                    calls,
+                    errors,
+                    calls == 0 ? 0 : (double)errors / calls,
+                    ReadDouble(row, "avg_duration_ms"),
+                    ReadDouble(row, "p95_duration_ms"));
+            })
+            .Where(edge => edge.Source.Length > 0 && edge.Target.Length > 0)
+            .ToList();
+
+        var windowSeconds = from is not null && to is not null && to > from
+            ? (to.Value - from.Value).TotalSeconds
+            : 0;
+        var inbound = new Dictionary<string, long>(StringComparer.Ordinal);
+        var outbound = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var edge in edges)
+        {
+            inbound[edge.Target] = inbound.GetValueOrDefault(edge.Target) + edge.Calls;
+            outbound[edge.Source] = outbound.GetValueOrDefault(edge.Source) + edge.Calls;
+        }
+
+        var nodes = nodesResult.Value!.Rows
+            .Select(row =>
+            {
+                var name = ReadString(row, "service_name");
+                var errors = ReadLong(row, "error_count");
+                var spans = ReadLong(row, "span_count");
+                return new ServiceGraphNodeDto(
+                    name,
+                    spans,
+                    errors,
+                    spans == 0 ? 0 : (double)errors / spans,
+                    ReadDouble(row, "avg_duration_ms"),
+                    ReadDouble(row, "p95_duration_ms"),
+                    inbound.GetValueOrDefault(name),
+                    outbound.GetValueOrDefault(name));
+            })
+            .Where(node => node.Name.Length > 0)
+            .ToList();
+
+        var edgeDtos = edges
+            .Select(edge => edge with
+            {
+                Throughput = windowSeconds > 0 ? edge.Calls / windowSeconds : 0,
+            })
+            .ToList();
+
+        return Results.Ok(new ApiEnvelope<ServiceGraphResponse>(
+            BusinessCodes.Ok,
+            "ok",
+            new ServiceGraphResponse(nodes, edgeDtos)));
+    }
+
+    private static async Task<IResult> ServiceOperationsAsync(
+        Guid? tenantId,
+        string? service,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        int? limit,
+        ClaimsPrincipal principal,
+        CurrentUserService currentUsers,
+        TelemetryQueryService queryService,
+        CancellationToken cancellationToken)
+    {
+        var user = await currentUsers.ResolveAsync(principal, cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+        if (string.IsNullOrWhiteSpace(service))
+        {
+            return Results.Ok(new ApiEnvelope<TelemetryQueryResult>(
+                BusinessCodes.QueryShapeRequired,
+                "必须提供 service。",
+                null));
+        }
+
+        var result = await queryService.ExecuteTemplateAsync(
+            user,
+            new TelemetryQueryRequest(
+                "traces.service_operations",
+                tenantId,
+                new QueryVariables(Service: service.Trim()),
+                new QueryTimeRange(from, to),
+                limit ?? 20),
+            cancellationToken);
+        return Results.Ok(ApiEnvelope<TelemetryQueryResult>.From(result));
+    }
+
     private static IResult Unauthorized() =>
         Results.Ok(new ApiEnvelope<object>(
             BusinessCodes.Unauthorized,
@@ -776,9 +925,45 @@ public sealed class TraceEndpoints : IEndpoint
 
     private static long ReadLong(IReadOnlyDictionary<string, object?> row, string key) =>
         row.TryGetValue(key, out var value) && value is not null && value is not DBNull
-            ? Convert.ToInt64(value)
+            ? Convert.ToInt64(value, CultureInfo.InvariantCulture)
             : 0;
+
+    private static double ReadDouble(IReadOnlyDictionary<string, object?> row, string key) =>
+        row.TryGetValue(key, out var value) && value is not null && value is not DBNull
+            ? Convert.ToDouble(value, CultureInfo.InvariantCulture)
+            : 0;
+
+    private static string ReadString(IReadOnlyDictionary<string, object?> row, string key) =>
+        row.TryGetValue(key, out var value) && value is not null && value is not DBNull
+            ? Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""
+            : "";
 }
+
+public sealed record ServiceGraphEdgeDto(
+    string Source,
+    string Target,
+    long Calls,
+    long Errors,
+    double ErrorRate,
+    double AverageDurationMs,
+    double P95DurationMs)
+{
+    public double Throughput { get; init; }
+}
+
+public sealed record ServiceGraphNodeDto(
+    string Name,
+    long SpanCount,
+    long Errors,
+    double ErrorRate,
+    double AverageDurationMs,
+    double P95DurationMs,
+    long InboundCalls,
+    long OutboundCalls);
+
+public sealed record ServiceGraphResponse(
+    IReadOnlyList<ServiceGraphNodeDto> Nodes,
+    IReadOnlyList<ServiceGraphEdgeDto> Edges);
 
 public sealed record LogAttributeValue(string Value, long Count);
 

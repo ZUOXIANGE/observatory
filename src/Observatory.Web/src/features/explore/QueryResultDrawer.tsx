@@ -71,7 +71,12 @@ export function QueryResultDrawer({
         <Stack spacing={1.5}>
           <Stack
             spacing={0}
-            sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1, overflow: "hidden" }}
+            sx={{
+              border: "1px solid",
+              borderColor: "divider",
+              borderRadius: 1,
+              overflow: "hidden",
+            }}
           >
             {fields.map((field) => {
               const value = row[field];

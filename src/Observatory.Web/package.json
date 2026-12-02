@@ -20,6 +20,7 @@
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
     "@tanstack/react-virtual": "3.14.28",
+    "@xyflow/react": "^13.0.3",
     "codemirror": "^6.0.2",
     "lucide-react": "1.83.0",
     "react": "19.3.1",

@@ -82,6 +82,9 @@ public sealed class TelemetryTemplateCatalog
             "traces.facets" => RenderTraceFacets(timeRange, requestedLimit),
             "traces.by_trace" => RenderTraceByTraceId(variables, requestedLimit),
             "traces.search" => RenderTraceSearch(variables, timeRange, requestedLimit),
+            "traces.service_graph" => RenderServiceGraph(timeRange, requestedLimit),
+            "traces.service_nodes" => RenderServiceNodes(timeRange, requestedLimit),
+            "traces.service_operations" => RenderServiceOperations(variables, timeRange, requestedLimit),
             "overview.summary" => RenderOverview(timeRange),
             _ => OperationResult<RenderedQuery>.Failure(
                 BusinessCodes.InvalidRequest,
@@ -754,6 +757,139 @@ public sealed class TelemetryTemplateCatalog
 
         return OperationResult<RenderedQuery>.Success(
             new RenderedQuery("traces.search", sql, parameters, TraceTables));
+    }
+
+    private static OperationResult<RenderedQuery> RenderServiceGraph(
+        QueryTimeRange timeRange,
+        int requestedLimit)
+    {
+        var range = ValidateRange(timeRange, TimeSpan.FromDays(7));
+        if (!range.IsSuccess)
+        {
+            return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
+        }
+
+        var limit = ClampLimit(requestedLimit, 500, 500);
+        var parameters = new Dictionary<string, object?>
+        {
+            ["From"] = range.Value!.From!.Value.UtcDateTime,
+            ["To"] = range.Value.To!.Value.UtcDateTime,
+            ["Limit"] = limit + 1,
+        };
+        const string sql = """
+            SELECT parent.service_name AS source_service,
+                   child.service_name AS target_service,
+                   COUNT(*) AS call_count,
+                   SUM(CASE
+                         WHEN child.span_status_code IN ('ERROR', 'STATUS_CODE_ERROR') THEN 1
+                         ELSE 0
+                       END) AS error_count,
+                   ROUND(AVG(child.duration_nano) / 1000000.0, 2) AS avg_duration_ms,
+                   ROUND(approx_percentile_cont(child.duration_nano, 0.95) / 1000000.0, 2) AS p95_duration_ms
+            FROM opentelemetry_traces child
+            JOIN opentelemetry_traces parent
+              ON child.trace_id = parent.trace_id
+             AND child.parent_span_id = parent.span_id
+            WHERE child.timestamp >= @From
+              AND child.timestamp < @To
+              AND child.service_name IS NOT NULL
+              AND parent.service_name IS NOT NULL
+              AND child.service_name <> parent.service_name
+            GROUP BY child.service_name, parent.service_name
+            ORDER BY call_count DESC
+            LIMIT @Limit
+            """;
+
+        return OperationResult<RenderedQuery>.Success(
+            new RenderedQuery("traces.service_graph", sql, parameters, TraceTables));
+    }
+
+    private static OperationResult<RenderedQuery> RenderServiceNodes(
+        QueryTimeRange timeRange,
+        int requestedLimit)
+    {
+        var range = ValidateRange(timeRange, TimeSpan.FromDays(7));
+        if (!range.IsSuccess)
+        {
+            return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
+        }
+
+        var limit = ClampLimit(requestedLimit, 500, 500);
+        var parameters = new Dictionary<string, object?>
+        {
+            ["From"] = range.Value!.From!.Value.UtcDateTime,
+            ["To"] = range.Value.To!.Value.UtcDateTime,
+            ["Limit"] = limit + 1,
+        };
+        const string sql = """
+            SELECT service_name,
+                   COUNT(*) AS span_count,
+                   SUM(CASE
+                         WHEN span_status_code IN ('ERROR', 'STATUS_CODE_ERROR') THEN 1
+                         ELSE 0
+                       END) AS error_count,
+                   ROUND(AVG(duration_nano) / 1000000.0, 2) AS avg_duration_ms,
+                   ROUND(approx_percentile_cont(duration_nano, 0.95) / 1000000.0, 2) AS p95_duration_ms
+            FROM opentelemetry_traces
+            WHERE timestamp >= @From
+              AND timestamp < @To
+              AND service_name IS NOT NULL
+              AND service_name <> ''
+            GROUP BY service_name
+            ORDER BY span_count DESC
+            LIMIT @Limit
+            """;
+
+        return OperationResult<RenderedQuery>.Success(
+            new RenderedQuery("traces.service_nodes", sql, parameters, TraceTables));
+    }
+
+    private static OperationResult<RenderedQuery> RenderServiceOperations(
+        QueryVariables variables,
+        QueryTimeRange timeRange,
+        int requestedLimit)
+    {
+        if (string.IsNullOrWhiteSpace(variables.Service))
+        {
+            return OperationResult<RenderedQuery>.Failure(
+                BusinessCodes.QueryShapeRequired,
+                "必须提供 service。");
+        }
+
+        var range = ValidateRange(timeRange, TimeSpan.FromDays(7));
+        if (!range.IsSuccess)
+        {
+            return OperationResult<RenderedQuery>.Failure(range.Code, range.Message);
+        }
+
+        var limit = ClampLimit(requestedLimit, 20, 50);
+        var parameters = new Dictionary<string, object?>
+        {
+            ["From"] = range.Value!.From!.Value.UtcDateTime,
+            ["To"] = range.Value.To!.Value.UtcDateTime,
+            ["Service"] = variables.Service.Trim(),
+            ["Limit"] = limit + 1,
+        };
+        const string sql = """
+            SELECT span_name,
+                   COUNT(*) AS call_count,
+                   SUM(CASE
+                         WHEN span_status_code IN ('ERROR', 'STATUS_CODE_ERROR') THEN 1
+                         ELSE 0
+                       END) AS error_count,
+                   ROUND(AVG(duration_nano) / 1000000.0, 2) AS avg_duration_ms,
+                   ROUND(approx_percentile_cont(duration_nano, 0.95) / 1000000.0, 2) AS p95_duration_ms
+            FROM opentelemetry_traces
+            WHERE timestamp >= @From
+              AND timestamp < @To
+              AND service_name = @Service
+            GROUP BY span_name
+            ORDER BY call_count DESC
+            LIMIT @Limit
+            """;
+
+        return OperationResult<RenderedQuery>.Success(
+            new RenderedQuery("traces.service_operations", sql, parameters, TraceTables));
     }
 
     private static OperationResult<RenderedQuery> RenderOverview(QueryTimeRange timeRange)

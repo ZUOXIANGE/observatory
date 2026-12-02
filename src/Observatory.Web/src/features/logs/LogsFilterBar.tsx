@@ -1,32 +1,20 @@
-import { useState } from "react";
 import {
   Autocomplete,
   Box,
   Button,
   Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   MenuItem,
   Paper,
   Select,
   Stack,
   TextField,
   Tooltip,
-  Typography,
 } from "@mui/material";
 import { Filter, RefreshCw, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
+import { TimeRangePicker } from "../../shared/components/TimeRangePicker";
 import type { LogAttributeFilter } from "../../shared/types";
 import { logAttributeFilterLabel } from "./logAttributes";
-import {
-  formatLogDateTime,
-  logSeverityOptions,
-  logTimePresets,
-  logTimeRangeLabel,
-  resolveLogTimeRange,
-  type LogTimeRange,
-} from "./logFormatting";
+import { logSeverityOptions, type LogTimeRange } from "./logFormatting";
 
 const autoRefreshOptions = [5, 10, 30, 60, 300, 900];
 
@@ -79,37 +67,6 @@ export function LogsFilterBar({
   onOpenFacets: () => void;
   showFacetButton: boolean;
 }) {
-  const [customRangeOpen, setCustomRangeOpen] = useState(false);
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
-
-  const openCustomRange = () => {
-    const resolved = resolveLogTimeRange(timeRange);
-    setCustomFrom(toLocalInputValue(resolved.from));
-    setCustomTo(toLocalInputValue(resolved.to));
-    setCustomRangeOpen(true);
-  };
-
-  const applyCustomRange = () => {
-    const from = new Date(customFrom);
-    const to = new Date(customTo);
-    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from) {
-      return;
-    }
-    onTimeRangeChange({ kind: "custom", from: from.toISOString(), to: to.toISOString() });
-    setCustomRangeOpen(false);
-  };
-
-  const customFromValue = Date.parse(customFrom);
-  const customToValue = Date.parse(customTo);
-  const customRangeInvalid =
-    !Number.isFinite(customFromValue) ||
-    !Number.isFinite(customToValue) ||
-    customToValue <= customFromValue;
-
-  const customRange = timeRange.kind === "custom";
-  const timeValue = timeRange.kind === "custom" ? "custom" : String(timeRange.hours);
-
   return (
     <Paper variant="outlined" sx={{ p: 1.5, borderColor: "divider", mb: 1.5 }}>
       <Stack spacing={1.25}>
@@ -153,26 +110,12 @@ export function LogsFilterBar({
               </MenuItem>
             ))}
           </Select>
-          <Select
-            size="small"
-            value={timeValue}
-            onChange={(event) => {
-              if (event.target.value === "custom") {
-                openCustomRange();
-                return;
-              }
-              onTimeRangeChange({ kind: "preset", hours: Number(event.target.value) });
-            }}
-            sx={{ minWidth: 160 }}
-            inputProps={{ "aria-label": "时间范围" }}
-          >
-            {logTimePresets.map((preset) => (
-              <MenuItem key={preset.hours} value={String(preset.hours)}>
-                {preset.label}
-              </MenuItem>
-            ))}
-            <MenuItem value="custom">自定义时间范围…</MenuItem>
-          </Select>
+          <TimeRangePicker
+            value={timeRange}
+            onChange={onTimeRangeChange}
+            minWidth={180}
+            ariaLabel="日志时间范围"
+          />
           <Button
             variant="contained"
             startIcon={<Search size={17} />}
@@ -255,14 +198,6 @@ export function LogsFilterBar({
               sx={{ maxWidth: 260 }}
             />
           ))}
-          {customRange && (
-            <Chip
-              size="small"
-              label={`时间 ${logTimeRangeLabel(timeRange)}`}
-              onDelete={() => onTimeRangeChange({ kind: "preset", hours: 1 })}
-              sx={{ maxWidth: 320 }}
-            />
-          )}
           <Box sx={{ flex: 1, minWidth: 8 }} />
           {showFacetButton && (
             <Button
@@ -304,60 +239,6 @@ export function LogsFilterBar({
           </Button>
         </Stack>
       </Stack>
-
-      <Dialog
-        open={customRangeOpen}
-        onClose={() => setCustomRangeOpen(false)}
-        fullWidth
-        maxWidth="xs"
-      >
-        <DialogTitle>自定义时间范围</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            <TextField
-              type="datetime-local"
-              label="开始时间"
-              value={customFrom}
-              onChange={(event) => setCustomFrom(event.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
-            />
-            <TextField
-              type="datetime-local"
-              label="结束时间"
-              value={customTo}
-              onChange={(event) => setCustomTo(event.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
-            />
-            {customRangeInvalid ? (
-              <Typography variant="caption" color="error.main">
-                结束时间必须晚于开始时间。
-              </Typography>
-            ) : (
-              <Typography variant="caption" color="text.secondary">
-                当前：{formatLogDateTime(new Date(customFrom))} –{" "}
-                {formatLogDateTime(new Date(customTo))}
-              </Typography>
-            )}
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setCustomRangeOpen(false)}>取消</Button>
-          <Button variant="contained" onClick={applyCustomRange} disabled={customRangeInvalid}>
-            应用
-          </Button>
-        </DialogActions>
-      </Dialog>
     </Paper>
   );
-}
-
-function toLocalInputValue(iso: string) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`;
 }

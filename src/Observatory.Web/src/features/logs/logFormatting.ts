@@ -1,8 +1,14 @@
 import type { LogAttributeFilter, TelemetryRow } from "../../shared/types";
 import { parseTelemetryTime } from "../../shared/telemetryTime";
+import {
+  defaultTimeRange,
+  resolveTimeRange,
+  timeRangeLabel,
+  timeRangePresets,
+  type TimeRange,
+} from "../../shared/timeRange";
 
-export type LogTimeRange =
-  { kind: "preset"; hours: number } | { kind: "custom"; from: string; to: string };
+export type LogTimeRange = TimeRange;
 
 export type LogSeverityCounts = {
   error: number;
@@ -19,16 +25,7 @@ export type HighlightSegment = {
   match: boolean;
 };
 
-export const logTimePresets: Array<{ hours: number; label: string }> = [
-  { hours: 0.25, label: "最近 15 分钟" },
-  { hours: 0.5, label: "最近 30 分钟" },
-  { hours: 1, label: "最近 1 小时" },
-  { hours: 6, label: "最近 6 小时" },
-  { hours: 12, label: "最近 12 小时" },
-  { hours: 24, label: "最近 24 小时" },
-  { hours: 72, label: "最近 3 天" },
-  { hours: 168, label: "最近 7 天" },
-];
+export const logTimePresets = timeRangePresets;
 
 export const logSeverityOptions: Array<{ value: string; label: string }> = [
   { value: "error", label: "Error" },
@@ -39,48 +36,11 @@ export const logSeverityOptions: Array<{ value: string; label: string }> = [
   { value: "fatal", label: "Fatal" },
 ];
 
-export const defaultLogTimeRange: LogTimeRange = { kind: "preset", hours: 1 };
+export const defaultLogTimeRange: LogTimeRange = defaultTimeRange;
 
-export function resolveLogTimeRange(range: LogTimeRange, now = Date.now()) {
-  if (range.kind === "custom") {
-    const from = Date.parse(range.from);
-    const to = Date.parse(range.to);
-    if (Number.isFinite(from) && Number.isFinite(to) && to > from) {
-      return { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
-    }
-  }
-  const hours = range.kind === "preset" ? clampHours(range.hours) : 1;
-  const to = new Date(now);
-  const from = new Date(now - hours * 60 * 60 * 1000);
-  return { from: from.toISOString(), to: to.toISOString() };
-}
+export const resolveLogTimeRange = resolveTimeRange;
 
-export function clampHours(hours: number) {
-  if (!Number.isFinite(hours) || hours <= 0) {
-    return 1;
-  }
-  return Math.min(168, hours);
-}
-
-export function logTimeRangeLabel(range: LogTimeRange) {
-  if (range.kind === "custom") {
-    return `${formatLogDateTime(range.from)} – ${formatLogDateTime(range.to)}`;
-  }
-  const preset = logTimePresets.find((item) => item.hours === range.hours);
-  if (preset) {
-    return preset.label;
-  }
-  return range.hours < 1
-    ? `最近 ${formatHours(range.hours)}`
-    : `最近 ${formatHours(range.hours)} 小时`;
-}
-
-export function formatHours(hours: number) {
-  if (hours < 1) {
-    return `${Math.round(hours * 60)} 分钟`;
-  }
-  return Number.isInteger(hours) ? String(hours) : hours.toFixed(1);
-}
+export const logTimeRangeLabel = timeRangeLabel;
 
 export function normalizeSeverity(value: unknown) {
   const text = String(value ?? "")

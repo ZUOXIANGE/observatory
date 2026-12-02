@@ -17,7 +17,6 @@ import {
   IconButton,
   MenuItem,
   Paper,
-  Select,
   Stack,
   Tab,
   Table,
@@ -51,6 +50,7 @@ import { useAuth } from "../../shared/auth/AuthProvider";
 import { JsonTokens } from "../../shared/components/JsonView";
 import { EmptyState, ErrorState, LoadingState } from "../../shared/components/PageState";
 import { MultiSeriesChart } from "../../shared/components/MultiSeriesChart";
+import { TimeRangePicker } from "../../shared/components/TimeRangePicker";
 import { dashboardPanelPresets } from "./dashboardTemplates";
 import {
   evaluateMetricFormula,
@@ -519,18 +519,17 @@ ORDER BY timestamp`;
           placeholder="/api/orders"
           sx={{ minWidth: 190 }}
         />
-        <Select
-          size="small"
-          value={hours}
-          onChange={(event) => setHours(Number(event.target.value))}
-          inputProps={{ "aria-label": "面板时间范围" }}
-          sx={{ minWidth: 145 }}
-        >
-          <MenuItem value={1}>最近 1 小时</MenuItem>
-          <MenuItem value={6}>最近 6 小时</MenuItem>
-          <MenuItem value={24}>最近 24 小时</MenuItem>
-          <MenuItem value={168}>最近 7 天</MenuItem>
-        </Select>
+        <TimeRangePicker
+          value={{ kind: "preset", hours }}
+          onChange={(next) => {
+            if (next.kind === "preset") {
+              setHours(next.hours);
+            }
+          }}
+          allowCustom={false}
+          minWidth={160}
+          ariaLabel="面板时间范围"
+        />
         <Button variant="outlined" startIcon={<Plus size={16} />} onClick={createPanel}>
           添加面板
         </Button>

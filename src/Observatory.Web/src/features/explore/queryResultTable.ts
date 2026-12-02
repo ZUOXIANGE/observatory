@@ -24,15 +24,17 @@ export function sortResultRows(rows: TelemetryRow[], sort: ResultSort | null): T
   if (!sort) {
     return rows;
   }
-  return rows
-    .map((row, index) => ({ row, index }))
-    // oxlint-disable-next-line unicorn/no-array-sort
-    .sort((left, right) => {
-      const compared = compareCellValues(left.row[sort.column], right.row[sort.column]);
-      const direction = sort.direction === "asc" ? 1 : -1;
-      return compared === 0 ? left.index - right.index : compared * direction;
-    })
-    .map((item) => item.row);
+  return (
+    rows
+      .map((row, index) => ({ row, index }))
+      // oxlint-disable-next-line unicorn/no-array-sort
+      .sort((left, right) => {
+        const compared = compareCellValues(left.row[sort.column], right.row[sort.column]);
+        const direction = sort.direction === "asc" ? 1 : -1;
+        return compared === 0 ? left.index - right.index : compared * direction;
+      })
+      .map((item) => item.row)
+  );
 }
 
 export function toggleResultSort(current: ResultSort | null, column: string): ResultSort | null {

@@ -22,20 +22,30 @@ import {
   Typography,
 } from "@mui/material";
 import { RefreshCw, RotateCcw, Search, Waypoints } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toQueryString } from "../../shared/api/client";
 import { useAuth } from "../../shared/auth/AuthProvider";
 import { PageHeader } from "../../shared/components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../shared/components/PageState";
 import { SavedSearchBar } from "../../shared/components/SavedSearchBar";
+import { TimeRangePicker } from "../../shared/components/TimeRangePicker";
+import {
+  defaultTimeRange,
+  readTimeRangeFromDefinition,
+  readTimeRangeFromParams,
+  resolveTimeRange,
+  timeRangeToHours,
+  type TimeRange,
+} from "../../shared/timeRange";
 import type { TelemetryQueryResult } from "../../shared/types";
-import { formatDuration, formatTimestamp, timeRange } from "../../shared/utils";
+import { formatDuration, formatTimestamp } from "../../shared/utils";
 
 export function TraceListPage() {
   const { activeTenant, request } = useAuth();
   const navigate = useNavigate();
-  const [service, setService] = useState("");
-  const [traceId, setTraceId] = useState("");
+  const [searchParams] = useSearchParams();
+  const [service, setService] = useState(() => searchParams.get("service") ?? "");
+  const [traceId, setTraceId] = useState(() => searchParams.get("traceId") ?? "");
   const [tagSearch, setTagSearch] = useState("");
   const [attributeKey, setAttributeKey] = useState("");
   const [attributeValue, setAttributeValue] = useState("");
@@ -43,8 +53,10 @@ export function TraceListPage() {
   const [resourceValue, setResourceValue] = useState("");
   const [spanName, setSpanName] = useState("");
   const [spanKind, setSpanKind] = useState("");
-  const [errorOnly, setErrorOnly] = useState(false);
-  const [hours, setHours] = useState(1);
+  const [errorOnly, setErrorOnly] = useState(() => searchParams.get("errorOnly") === "true");
+  const [timeRange, setTimeRange] = useState<TimeRange>(() =>
+    readTimeRangeFromParams(searchParams),
+  );
   const [minDurationMs, setMinDurationMs] = useState("0");
   const [result, setResult] = useState<TelemetryQueryResult | null>(null);
   const [facets, setFacets] = useState<TelemetryQueryResult | null>(null);
@@ -65,7 +77,7 @@ export function TraceListPage() {
     spanKind,
     errorOnly,
     minDurationMs,
-    hours,
+    timeRange,
   ]);
 
   const search = useCallback(async () => {
@@ -75,7 +87,7 @@ export function TraceListPage() {
     const normalizedService = service.trim();
     setLoading(true);
     setError("");
-    const range = timeRange(hours);
+    const range = resolveTimeRange(timeRange);
     try {
       const data = await request<TelemetryQueryResult>(
         `/api/v1/traces${toQueryString({
@@ -106,7 +118,6 @@ export function TraceListPage() {
   }, [
     activeTenant,
     errorOnly,
-    hours,
     minDurationMs,
     attributeKey,
     attributeValue,
@@ -118,6 +129,7 @@ export function TraceListPage() {
     service,
     spanKind,
     spanName,
+    timeRange,
     traceId,
   ]);
 
@@ -133,7 +145,7 @@ export function TraceListPage() {
     let cancelled = false;
     const loadFacets = async () => {
       try {
-        const range = timeRange(hours);
+        const range = resolveTimeRange(timeRange);
         const data = await request<TelemetryQueryResult>(
           `/api/v1/traces/facets${toQueryString({
             tenantId: activeTenant.id,
@@ -153,7 +165,7 @@ export function TraceListPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeTenant, hours, request, refreshKey]);
+  }, [activeTenant, timeRange, request, refreshKey]);
 
   const serviceOptions = useMemo(
     () =>
@@ -188,7 +200,8 @@ export function TraceListPage() {
                 spanKind,
                 errorOnly,
                 minDurationMs: Number(minDurationMs) || 0,
-                hours,
+                hours: timeRangeToHours(timeRange),
+                timeRange,
               })}
               onApply={(definition) => {
                 setService(String(definition.service ?? ""));
@@ -202,7 +215,7 @@ export function TraceListPage() {
                 setSpanKind(String(definition.spanKind ?? ""));
                 setErrorOnly(Boolean(definition.errorOnly));
                 setMinDurationMs(String(definition.minDurationMs ?? 0));
-                setHours(Number(definition.hours ?? 1));
+                setTimeRange(readTimeRangeFromDefinition(definition));
                 setRefreshKey((value) => value + 1);
               }}
             />
@@ -286,18 +299,12 @@ export function TraceListPage() {
             onChange={(event) => setTagSearch(event.target.value)}
             sx={{ minWidth: { md: 190 } }}
           />
-          <Select
-            size="small"
-            value={hours}
-            onChange={(event) => setHours(Number(event.target.value))}
-            sx={{ minWidth: 140 }}
-            inputProps={{ "aria-label": "时间范围" }}
-          >
-            <MenuItem value={1}>最近 1 小时</MenuItem>
-            <MenuItem value={6}>最近 6 小时</MenuItem>
-            <MenuItem value={24}>最近 24 小时</MenuItem>
-            <MenuItem value={168}>最近 7 天</MenuItem>
-          </Select>
+          <TimeRangePicker
+            value={timeRange}
+            onChange={setTimeRange}
+            minWidth={180}
+            ariaLabel="链路时间范围"
+          />
           <Select
             size="small"
             value={spanKind}
@@ -380,7 +387,7 @@ export function TraceListPage() {
               setSpanKind("");
               setErrorOnly(false);
               setMinDurationMs("0");
-              setHours(1);
+              setTimeRange(defaultTimeRange);
               setAppliedQueryKey("");
               setResult(null);
               setError("");

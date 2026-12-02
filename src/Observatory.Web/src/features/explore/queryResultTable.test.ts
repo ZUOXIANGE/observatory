@@ -30,12 +30,12 @@ describe("sortResultRows", () => {
   });
 
   it("sorts numbers numerically in both directions", () => {
-    expect(sortResultRows(rows, { column: "duration", direction: "asc" }).map((row) => row.duration)).toEqual([
-      40, 80, 120,
-    ]);
-    expect(sortResultRows(rows, { column: "duration", direction: "desc" }).map((row) => row.duration)).toEqual([
-      120, 80, 40,
-    ]);
+    expect(
+      sortResultRows(rows, { column: "duration", direction: "asc" }).map((row) => row.duration),
+    ).toEqual([40, 80, 120]);
+    expect(
+      sortResultRows(rows, { column: "duration", direction: "desc" }).map((row) => row.duration),
+    ).toEqual([120, 80, 40]);
   });
 
   it("sorts strings and places empty values last", () => {

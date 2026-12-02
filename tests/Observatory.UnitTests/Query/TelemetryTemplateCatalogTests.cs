@@ -426,6 +426,70 @@ public sealed class TelemetryTemplateCatalogTests
     }
 
     [Fact]
+    public void Service_graph_renders_cross_service_edges_with_latency_percentiles()
+    {
+        var rendered = _catalog.Render(
+            "traces.service_graph",
+            new QueryVariables(),
+            new QueryTimeRange(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow),
+            500);
+        var validation = new SqlGuard().Validate(
+            rendered.Value!.Sql,
+            rendered.Value.AllowedTables);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        Assert.True(validation.IsAllowed, validation.Reason);
+        Assert.Contains("approx_percentile_cont", rendered.Value.Sql, StringComparison.Ordinal);
+        Assert.Contains(
+            "child.service_name <> parent.service_name",
+            rendered.Value.Sql,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Service_nodes_render_service_level_aggregates()
+    {
+        var rendered = _catalog.Render(
+            "traces.service_nodes",
+            new QueryVariables(),
+            new QueryTimeRange(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow),
+            500);
+        var validation = new SqlGuard().Validate(
+            rendered.Value!.Sql,
+            rendered.Value.AllowedTables);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        Assert.True(validation.IsAllowed, validation.Reason);
+        Assert.Contains("GROUP BY service_name", rendered.Value.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Service_operations_require_service_and_scope_to_it()
+    {
+        var missing = _catalog.Render(
+            "traces.service_operations",
+            new QueryVariables(),
+            new QueryTimeRange(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow),
+            20);
+        Assert.False(missing.IsSuccess);
+        Assert.Equal(BusinessCodes.QueryShapeRequired, missing.Code);
+
+        var rendered = _catalog.Render(
+            "traces.service_operations",
+            new QueryVariables(Service: "checkout"),
+            new QueryTimeRange(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow),
+            20);
+        var validation = new SqlGuard().Validate(
+            rendered.Value!.Sql,
+            rendered.Value.AllowedTables);
+
+        Assert.True(rendered.IsSuccess, rendered.Message);
+        Assert.True(validation.IsAllowed, validation.Reason);
+        Assert.Equal("checkout", rendered.Value.Parameters["Service"]);
+        Assert.Contains("service_name = @Service", rendered.Value.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Overview_counts_root_spans()
     {
         var rendered = _catalog.Render(

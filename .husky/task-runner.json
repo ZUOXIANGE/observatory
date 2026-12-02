@@ -8,6 +8,33 @@
       "args": ["format", "--include", "${staged}", "--no-restore"],
       "include": ["**/*.cs"],
       "output": "always"
+    },
+    {
+      "name": "prettier",
+      "group": "pre-commit",
+      "command": "npm",
+      "args": [
+        "--prefix",
+        "src/Observatory.Web",
+        "exec",
+        "--",
+        "prettier",
+        "--write",
+        "--ignore-path",
+        "src/Observatory.Web/.prettierignore",
+        "${staged}"
+      ],
+      "include": [
+        "src/Observatory.Web/**/*.ts",
+        "src/Observatory.Web/**/*.tsx",
+        "src/Observatory.Web/**/*.js",
+        "src/Observatory.Web/**/*.jsx",
+        "src/Observatory.Web/**/*.css",
+        "src/Observatory.Web/**/*.html",
+        "src/Observatory.Web/**/*.json",
+        "src/Observatory.Web/**/*.md"
+      ],
+      "output": "always"
     }
   ]
 }

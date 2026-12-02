@@ -368,7 +368,10 @@ export function ExplorePage() {
         ? { color: "error" as const, label: "校验未通过" }
         : validation.status === "error"
           ? { color: "warning" as const, label: "校验不可用" }
-          : { color: "default" as const, label: validation.status === "checking" ? "校验中" : "AST 校验" };
+          : {
+              color: "default" as const,
+              label: validation.status === "checking" ? "校验中" : "AST 校验",
+            };
 
   return (
     <>
@@ -410,7 +413,12 @@ export function ExplorePage() {
                   overflow: "hidden",
                 }}
               >
-                <SqlEditor value={sql} schema={schema} onChange={setSql} onExecute={() => void execute()} />
+                <SqlEditor
+                  value={sql}
+                  schema={schema}
+                  onChange={setSql}
+                  onExecute={() => void execute()}
+                />
               </Box>
               <Stack
                 direction="row"
@@ -464,11 +472,7 @@ export function ExplorePage() {
                   <MenuItem value={1000}>1000 行</MenuItem>
                 </Select>
                 <Box sx={{ flex: 1 }} />
-                <Stack
-                  direction="row"
-                  spacing={1}
-                  sx={{ alignItems: "center" }}
-                >
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                   <Tooltip title="清空查询">
                     <IconButton
                       aria-label="清空查询"
@@ -528,8 +532,7 @@ export function ExplorePage() {
               >
                 <Typography variant="h3">结果</Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {sortedRows.length} 行
-                  {rowFilter ? ` / 共 ${result?.rows.length ?? 0} 行` : ""}
+                  {sortedRows.length} 行{rowFilter ? ` / 共 ${result?.rows.length ?? 0} 行` : ""}
                 </Typography>
                 {result && elapsedMs !== null && (
                   <Typography variant="caption" color="text.secondary">
@@ -591,7 +594,10 @@ export function ExplorePage() {
               </Box>
             ) : sortedRows.length === 0 ? (
               <Box sx={{ p: 2 }}>
-                <EmptyState title="没有匹配过滤条件的结果" description="修改过滤关键字或清空过滤框。" />
+                <EmptyState
+                  title="没有匹配过滤条件的结果"
+                  description="修改过滤关键字或清空过滤框。"
+                />
               </Box>
             ) : (
               <TableContainer

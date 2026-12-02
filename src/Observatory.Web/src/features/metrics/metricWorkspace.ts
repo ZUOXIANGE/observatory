@@ -1,3 +1,11 @@
+import {
+  clampHours,
+  hoursToNearestPreset,
+  parseTimeRange,
+  resolveTimeRange,
+  timeRangeToHours,
+  type TimeRange,
+} from "../../shared/timeRange";
 import type { TelemetryQueryResult } from "../../shared/types";
 
 export type QueryMode = "sql" | "promql";
@@ -16,22 +24,6 @@ export type MetricQuery = {
   dirty: boolean;
   elapsedMs: number | null;
 };
-
-export type TimeRangeValue = "15m" | "1h" | "6h" | "24h" | "7d";
-
-export const timeRanges: Array<{
-  value: TimeRangeValue;
-  label: string;
-  minutes: number;
-  sqlInterval: string;
-  stepSeconds: number;
-}> = [
-  { value: "15m", label: "最近 15 分钟", minutes: 15, sqlInterval: "15 minute", stepSeconds: 15 },
-  { value: "1h", label: "最近 1 小时", minutes: 60, sqlInterval: "1 hour", stepSeconds: 30 },
-  { value: "6h", label: "最近 6 小时", minutes: 360, sqlInterval: "6 hour", stepSeconds: 300 },
-  { value: "24h", label: "最近 24 小时", minutes: 1440, sqlInterval: "24 hour", stepSeconds: 300 },
-  { value: "7d", label: "最近 7 天", minutes: 10080, sqlInterval: "7 day", stepSeconds: 1800 },
-];
 
 export const queryLabels = ["A", "B", "C", "D"] as const;
 export const defaultPromql = "sum(http_server_request_duration_milliseconds_count)";
@@ -53,18 +45,10 @@ export function createMetricQuery(label: (typeof queryLabels)[number]): MetricQu
   };
 }
 
-export function getTimeRange(value: TimeRangeValue) {
-  return timeRanges.find((range) => range.value === value) ?? timeRanges[1];
-}
-
-export function buildMetricSql(
-  table: string,
-  timeColumn: string | null,
-  range: TimeRangeValue,
-): string {
+export function buildMetricSql(table: string, timeColumn: string | null, range: TimeRange): string {
   const lines = [`SELECT * FROM ${table}`];
   if (timeColumn) {
-    lines.push(`WHERE ${timeColumn} >= now() - INTERVAL '${getTimeRange(range).sqlInterval}'`);
+    lines.push(`WHERE ${buildTimePredicate(timeColumn, range)}`);
   }
   if (timeColumn) {
     lines.push(`ORDER BY ${timeColumn} DESC`);
@@ -76,19 +60,69 @@ export function buildMetricSql(
 export function rewriteSqlTimeRange(
   sql: string,
   timeColumn: string | null,
-  range: TimeRangeValue,
+  range: TimeRange,
 ): string {
   if (!timeColumn) {
     return sql;
   }
-  const pattern = new RegExp(
-    `(${escapeRegExp(timeColumn)}\\s*>=\\s*now\\(\\)\\s*-\\s*INTERVAL\\s+)'[^']*'`,
+  const predicate = buildTimePredicate(timeColumn, range);
+  const column = escapeRegExp(timeColumn);
+  const intervalPattern = new RegExp(
+    `(${column}\\s*>=\\s*now\\(\\)\\s*-\\s*INTERVAL\\s+)'[^']*'`,
     "i",
   );
-  if (!pattern.test(sql)) {
-    return sql;
+  if (intervalPattern.test(sql)) {
+    return sql.replace(intervalPattern, predicate);
   }
-  return sql.replace(pattern, `$1'${getTimeRange(range).sqlInterval}'`);
+  const explicitPattern = new RegExp(
+    `(${column}\\s*>=\\s*TIMESTAMP\\s*'[^']*'\\s+AND\\s+${column}\\s*<\\s*TIMESTAMP\\s*'[^']*')`,
+    "i",
+  );
+  if (explicitPattern.test(sql)) {
+    return sql.replace(explicitPattern, predicate);
+  }
+  return sql;
+}
+
+export function promqlStepSeconds(range: TimeRange) {
+  const hours = clampHours(timeRangeToHours(range));
+  if (hours <= 0.25) {
+    return 15;
+  }
+  if (hours <= 1) {
+    return 30;
+  }
+  if (hours <= 24) {
+    return 300;
+  }
+  return 1800;
+}
+
+function buildTimePredicate(timeColumn: string, range: TimeRange) {
+  if (range.kind === "custom") {
+    const resolved = resolveTimeRange(range);
+    return `${timeColumn} >= TIMESTAMP '${toSqlTimestamp(resolved.from)}' AND ${timeColumn} < TIMESTAMP '${toSqlTimestamp(resolved.to)}'`;
+  }
+  return `${timeColumn} >= now() - INTERVAL '${hoursToSqlInterval(clampHours(range.hours))}'`;
+}
+
+function hoursToSqlInterval(hours: number) {
+  if (hours < 1) {
+    return `${Math.round(hours * 60)} minute`;
+  }
+  if (Number.isInteger(hours)) {
+    return `${hours} hour`;
+  }
+  const minutes = Math.round(hours * 60);
+  return minutes % 60 === 0 ? `${minutes / 60} hour` : `${minutes} minute`;
+}
+
+function toSqlTimestamp(iso: string) {
+  const date = new Date(iso);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(
+    date.getUTCHours(),
+  )}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
 }
 
 export function addTagCondition(sql: string, tag: string, value: string): string {
@@ -122,7 +156,7 @@ export type SavedMetricView = {
     table: string;
   }>;
   formula: string;
-  range: TimeRangeValue;
+  range: TimeRange;
   activeLabel: MetricQuery["label"];
 };
 
@@ -138,7 +172,7 @@ type LegacySavedView = {
 export function serializeMetricView(
   queries: MetricQuery[],
   formula: string,
-  range: TimeRangeValue,
+  range: TimeRange,
   activeLabel: MetricQuery["label"],
 ): SavedMetricView {
   return {
@@ -171,9 +205,7 @@ export function deserializeMetricView(definition: Record<string, unknown>): Save
     if (!queries.length) {
       return null;
     }
-    const range = timeRanges.some((item) => item.value === definition.range)
-      ? (definition.range as TimeRangeValue)
-      : "1h";
+    const range = parseTimeRange(definition.range) ?? { kind: "preset" as const, hours: 1 };
     const activeLabel = queryLabels.includes(definition.activeLabel as MetricQuery["label"])
       ? (definition.activeLabel as MetricQuery["label"])
       : queries[0].label;
@@ -202,7 +234,7 @@ export function deserializeMetricView(definition: Record<string, unknown>): Save
       },
     ],
     formula: "",
-    range: hoursToRange(legacy.hours),
+    range: { kind: "preset", hours: hoursToNearestPreset(legacy.hours ?? 1) },
     activeLabel: "A",
   };
 }
@@ -274,19 +306,6 @@ export function rememberMetric(table: string, current: string[]): string[] {
     window.localStorage.setItem(recentKey, JSON.stringify(next));
   }
   return next;
-}
-
-function hoursToRange(hours: number | undefined): TimeRangeValue {
-  if (!hours || hours <= 1) {
-    return "1h";
-  }
-  if (hours <= 6) {
-    return "6h";
-  }
-  if (hours <= 24) {
-    return "24h";
-  }
-  return "7d";
 }
 
 function escapeRegExp(value: string) {

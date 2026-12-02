@@ -55,6 +55,14 @@ import { PageHeader } from "../../shared/components/PageHeader";
 import { EmptyState, ErrorState } from "../../shared/components/PageState";
 import { SavedSearchBar } from "../../shared/components/SavedSearchBar";
 import { MultiSeriesChart } from "../../shared/components/MultiSeriesChart";
+import { TimeRangePicker } from "../../shared/components/TimeRangePicker";
+import {
+  defaultTimeRange,
+  resolveTimeRange,
+  timeRangeLabel,
+  timeRangeToHours,
+  type TimeRange,
+} from "../../shared/timeRange";
 import {
   addTagCondition,
   buildMetricSql,
@@ -62,7 +70,7 @@ import {
   defaultPromql,
   deserializeMetricView,
   detectTimeColumn,
-  getTimeRange,
+  promqlStepSeconds,
   queryLabels,
   queriesFromView,
   readMetricViewFromUrl,
@@ -70,11 +78,9 @@ import {
   rememberMetric,
   rewriteSqlTimeRange,
   serializeMetricView,
-  timeRanges,
   writeMetricViewToUrl,
   type MetricQuery,
   type QueryMode,
-  type TimeRangeValue,
 } from "./metricWorkspace";
 import { evaluateMetricFormula, type FormulaSeries } from "../../shared/metricExpression";
 import { aggregateResultSeries, buildResultSeries } from "../../shared/telemetrySeries";
@@ -109,7 +115,7 @@ export function MetricsPage() {
     () => `metric-query-${(initial.view?.activeLabel ?? "A").toLowerCase()}`,
   );
   const [formula, setFormula] = useState(initial.view?.formula ?? "");
-  const [range, setRange] = useState<TimeRangeValue>(initial.view?.range ?? "1h");
+  const [range, setRange] = useState<TimeRange>(() => initial.view?.range ?? defaultTimeRange);
   const [showData, setShowData] = useState(true);
   const [executing, setExecuting] = useState(false);
   const [loadingTables, setLoadingTables] = useState(false);
@@ -137,7 +143,7 @@ export function MetricsPage() {
   );
 
   const executeQuery = useCallback(
-    async (query: MetricQuery, rangeOverride?: TimeRangeValue) => {
+    async (query: MetricQuery, rangeOverride?: TimeRange) => {
       if (!activeTenant) {
         return;
       }
@@ -158,7 +164,8 @@ export function MetricsPage() {
       }));
       const startedAt = performance.now();
       try {
-        const effectiveRange = getTimeRange(rangeOverride ?? rangeRef.current);
+        const effectiveRange = rangeOverride ?? rangeRef.current;
+        const resolved = resolveTimeRange(effectiveRange);
         const result =
           query.mode === "sql"
             ? await request<TelemetryQueryResult>("/api/v1/query/sql", {
@@ -174,9 +181,9 @@ export function MetricsPage() {
                 body: JSON.stringify({
                   tenantId: activeTenant.id,
                   query: query.promql,
-                  from: new Date(Date.now() - effectiveRange.minutes * 60 * 1000).toISOString(),
-                  to: new Date().toISOString(),
-                  stepSeconds: effectiveRange.stepSeconds,
+                  from: resolved.from,
+                  to: resolved.to,
+                  stepSeconds: promqlStepSeconds(effectiveRange),
                   limit: 2000,
                 }),
               });
@@ -435,7 +442,7 @@ export function MetricsPage() {
     void applyMetric(table, draft);
   };
 
-  const changeRange = (next: TimeRangeValue) => {
+  const changeRange = (next: TimeRange) => {
     setRange(next);
     setQueries((current) =>
       current.map((query) => {
@@ -459,7 +466,7 @@ export function MetricsPage() {
           `/api/v1/metrics/${encodeURIComponent(activeQuery.table)}/tags${toQueryString({
             tenantId: activeTenant.id,
             tag,
-            hours: Math.max(1, Math.round(getTimeRange(range).minutes / 60)),
+            hours: Math.max(1, Math.round(timeRangeToHours(range))),
           })}`,
         ),
       );
@@ -603,7 +610,7 @@ export function MetricsPage() {
       <PageHeader
         eyebrow="METRICS EXPLORER"
         title="指标"
-        description={`${activeTenant?.name ?? "未选择租户"} · ${queries.length} 路查询 · ${getTimeRange(range).label}`}
+        description={`${activeTenant?.name ?? "未选择租户"} · ${queries.length} 路查询 · ${timeRangeLabel(range)}`}
         actions={
           <>
             <SavedSearchBar
@@ -841,7 +848,7 @@ export function MetricsPage() {
                 <Typography variant="caption" color="text.secondary">
                   {activeQuery.mode === "sql"
                     ? `${activeQuery.columns.length} 个字段`
-                    : `最近 ${getTimeRange(range).label.replace("最近 ", "")}`}
+                    : timeRangeLabel(range)}
                 </Typography>
               </Box>
               <Stack
@@ -866,22 +873,12 @@ export function MetricsPage() {
                   <ToggleButton value="sql">SQL</ToggleButton>
                   <ToggleButton value="promql">PromQL</ToggleButton>
                 </ToggleButtonGroup>
-                <TextField
-                  select
-                  size="small"
+                <TimeRangePicker
                   value={range}
-                  onChange={(event) => changeRange(event.target.value as TimeRangeValue)}
-                  sx={{ width: 150 }}
-                  slotProps={{
-                    htmlInput: { "aria-label": "时间范围" },
-                  }}
-                >
-                  {timeRanges.map((item) => (
-                    <MenuItem key={item.value} value={item.value}>
-                      {item.label}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                  onChange={changeRange}
+                  minWidth={190}
+                  ariaLabel="指标时间范围"
+                />
                 <Button
                   size="small"
                   variant="text"

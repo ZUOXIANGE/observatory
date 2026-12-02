@@ -20,6 +20,11 @@ import { PageHeader } from "../../shared/components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../shared/components/PageState";
 import { SavedSearchBar } from "../../shared/components/SavedSearchBar";
 import { parseTelemetryTime } from "../../shared/telemetryTime";
+import {
+  readTimeRangeFromDefinition,
+  readTimeRangeFromParams,
+  timeRangeToHours,
+} from "../../shared/timeRange";
 import type {
   LogAttributeFacet,
   LogAttributeFilter,
@@ -81,7 +86,7 @@ export function LogsPage() {
     readInitialAttributeFilters(searchParams.get("attrs")),
   );
   const [timeRange, setTimeRange] = useState<LogTimeRange>(() =>
-    readInitialTimeRange(searchParams),
+    readTimeRangeFromParams(searchParams),
   );
   const [sortBy, setSortBy] = useState(() => readInitialSortBy(searchParams.get("sort")));
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">(() =>
@@ -421,7 +426,7 @@ export function LogsPage() {
     setSearchText(String(definition.searchText ?? ""));
     setTraceId(String(definition.traceId ?? ""));
     setAttributeFilters(normalizeSavedAttributeFilters(definition));
-    setTimeRange(readSavedTimeRange(definition));
+    setTimeRange(readTimeRangeFromDefinition(definition));
     const nextSort = readInitialSortBy(
       typeof definition.sortBy === "string" ? definition.sortBy : null,
     );
@@ -859,7 +864,7 @@ export function LogsPage() {
           severity,
           traceId,
           search: searchText,
-          hours: hoursFromTimeRange(timeRange),
+          hours: timeRangeToHours(timeRange),
           filters: attributeFilters,
         }}
         seedFilter={explorerSeed}
@@ -976,40 +981,8 @@ function readInitialAttributeFilters(raw: string | null): LogAttributeFilter[] {
   }
 }
 
-function readInitialTimeRange(params: URLSearchParams): LogTimeRange {
-  const from = params.get("from");
-  const to = params.get("to");
-  if (from && to && Date.parse(to) > Date.parse(from)) {
-    return { kind: "custom", from, to };
-  }
-  const hours = Number(params.get("hours"));
-  return Number.isFinite(hours) && hours > 0 ? { kind: "preset", hours } : defaultLogTimeRange;
-}
-
 function readInitialSortBy(raw: string | null) {
   return raw && sortableFields.has(raw) ? raw : "timestamp";
-}
-
-function readSavedTimeRange(definition: Record<string, unknown>): LogTimeRange {
-  const from = typeof definition.from === "string" ? definition.from : "";
-  const to = typeof definition.to === "string" ? definition.to : "";
-  if (from && to && Date.parse(to) > Date.parse(from)) {
-    return { kind: "custom", from, to };
-  }
-  const hours = Number(definition.hours);
-  return Number.isFinite(hours) && hours > 0 ? { kind: "preset", hours } : defaultLogTimeRange;
-}
-
-function hoursFromTimeRange(range: LogTimeRange) {
-  if (range.kind === "custom") {
-    const from = Date.parse(range.from);
-    const to = Date.parse(range.to);
-    if (Number.isFinite(from) && Number.isFinite(to) && to > from) {
-      return Math.max(0.25, (to - from) / (60 * 60 * 1000));
-    }
-    return 1;
-  }
-  return Math.max(0.25, range.hours);
 }
 
 function isAbortError(exception: unknown) {
