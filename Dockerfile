@@ -1,4 +1,4 @@
-FROM node:24-alpine AS web
+FROM node:25-alpine AS web
 WORKDIR /src
 COPY src/Observatory.Web/package.json src/Observatory.Web/package-lock.json ./
 RUN npm ci
