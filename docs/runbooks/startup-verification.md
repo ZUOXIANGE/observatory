@@ -11,19 +11,19 @@
 ## 1. 前置条件
 
 - .NET SDK 10.0.404+（由 [global.json](../../global.json) 固定）
-- Node.js 20+
+- Node.js 20.19+ 或 22.12+（Vite 8 要求；CI 使用 22）
 - Docker Desktop 已启动
 - 仓库根目录执行本文命令（`d:\AI\Otel`）
 
 确认端口未被占用（无输出即空闲）：
 
 ```powershell
-5080,5432,14000,14003,4317,4318,13133,18888,8080 | ForEach-Object {
+5080,15432,14300,14303,4317,4318,23133,18888,8080 | ForEach-Object {
     Get-NetTCPConnection -LocalPort $_ -State Listen -ErrorAction SilentlyContinue
 }
 ```
 
-> Windows 可能保留 `3970–4069` 等动态端口段，因此 GreptimeDB 映射到 `14000/14003`。确认保留段可用 `netsh interface ipv4 show excludedportrange protocol=tcp`。
+> Windows 可能保留 `5424–5523`、`13953–14052` 等动态端口段，因此本地映射使用 PostgreSQL `15432`、GreptimeDB `14300/14303`、Collector 健康检查 `23133`。确认保留段可用 `netsh interface ipv4 show excludedportrange protocol=tcp`。
 
 ## 2. 启动本地平台
 
@@ -105,7 +105,7 @@ $body = @{
     sql = "SELECT COUNT(*) AS logs FROM opentelemetry_logs WHERE timestamp >= now() - INTERVAL '30 minute'"
 }
 Invoke-RestMethod -Method Post `
-    -Uri 'http://localhost:14000/v1/sql?db=t_demo_commerce' `
+    -Uri 'http://localhost:14300/v1/sql?db=t_demo_commerce' `
     -ContentType 'application/x-www-form-urlencoded' `
     -Body $body
 ```
@@ -243,7 +243,7 @@ docker compose -f deploy/local/docker-compose.yml down -v
 | 现象 | 排查方向 |
 | --- | --- |
 | `start-local.ps1` 超时未就绪 | `docker compose -f deploy/local/docker-compose.yml logs control-plane` |
-| 页面能登录但没有数据 | 检查 `http://localhost:13133/`，重新执行 `seed-telemetry.ps1` |
+| 页面能登录但没有数据 | 检查 `http://localhost:23133/`，重新执行 `seed-telemetry.ps1` |
 | Demo 数据为 0 | `docker logs otel-collector` 查看导出失败；确认 4318 可达、`tenant_id` 已注入 |
 | 查询返回 `QUERY_422` | 查看控制面 `GreptimeDB HTTP query failed` 日志，核对时间范围与租户库 |
 | 端口冲突 | 按第 1 节检查端口与 Windows 保留段 |

@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = "Stop"
 $deadline = (Get-Date).AddMinutes($WaitMinutes)
 $database = "t_demo_commerce"
-$endpoint = "http://localhost:14000/v1/sql?db=$database"
+$endpoint = "http://localhost:14300/v1/sql?db=$database"
 $lastError = $null
 
 function Invoke-Query {

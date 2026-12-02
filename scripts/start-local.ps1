@@ -16,12 +16,12 @@ $env:Telemetry__Driver = if ($DemoTelemetry) { "Demo" } else { "GreptimeHttp" }
 $env:Telemetry__Endpoint = if ($env:TELEMETRY_ENDPOINT) {
     $env:TELEMETRY_ENDPOINT
 } else {
-    "http://localhost:14000"
+    "http://localhost:14300"
 }
 $env:Telemetry__ConnectionString = if ($env:TELEMETRY_CONNECTION_STRING) {
     $env:TELEMETRY_CONNECTION_STRING
 } else {
-    "Host=localhost;Port=14003;Database=postgres;Username=greptime"
+    "Host=localhost;Port=14303;Database=postgres;Username=greptime"
 }
 
 if ($DemoTelemetry) {

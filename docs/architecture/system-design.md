@@ -233,7 +233,7 @@ flowchart LR
 | OTel Collector | 当前稳定版（含 `routing` connector） | 三类信号均按租户分发到各自的库 |
 | Vector | ≥ 0.60.0 | `opentelemetry` source/sink 支持 OTLP 编解码 |
 | Perses | 0.55.x（应用与 npm 包同版本） | CNCF Sandbox，需锁版本 |
-| React | 18 + MUI | 与 Perses 0.55.x 要求对齐 |
+| React | 19 + MUI 9 | 独立 SPA 技术栈，版本随前端工具链统一升级 |
 | Redis（可选） | 7.x 及以上（或云托管） | 仅在需要跨副本即时失效时启用；未配置时 FusionCache 只跑进程内 L1，功能不受影响 |
 | Npgsql | 当前稳定版 | 访问 PostgreSQL 与 GreptimeDB 的 PostgreSQL 协议 |
 
@@ -1218,8 +1218,8 @@ flowchart LR
 
 工程约束：
 
-- **锁定版本**：Perses 应用与 npm 包按 0.55.x 系列锁定，React 版本跟随该系列要求；升级前跑面板回归。当前 npm 主线为 `0.55.1`。
-- **技术栈**：全新 SPA，React 18 + MUI，TypeScript；不继承既有前端工程，路由、主题与 i18n 都在壳层自建，并与 Perses 0.55.x 的 React 要求对齐。
+- **锁定版本**：Perses 应用与 npm 包按 0.55.x 系列锁定；壳层 React 版本独立维护，升级前跑面板回归。当前 npm 主线为 `0.55.1`。
+- **技术栈**：全新 SPA，React 19 + MUI 9，TypeScript 7 + Vite 8，lint 使用 oxlint；不继承既有前端工程，路由、主题与 i18n 都在壳层自建。
 - **插件注册**：GreptimeDB 插件的查询与面板需要在前端插件注册表中显式加载，不能依赖 Perses Server 的运行时插件发现。
 - **数据源适配层**：Perses 面板默认通过数据源代理取数；嵌入模式下要实现一个符合其数据源接口的 Client，把请求转到控制面 `/api/query`，并且**不把 `directUrl` 指向 GreptimeDB**。
 - **按需加载**：仪表盘路由单独分包，避免把整个 Perses 运行时塞进首屏。
@@ -1377,7 +1377,7 @@ Jaeger 保持内部只读：挂在控制面反向代理下，仅平台管理员�
 3. **嵌入链路耦合**：数据源代理与插件运行时的对接是最大不确定项，需前置 spike，并保留 Plan B。
 4. **链路检索能力有限**：自研瀑布图覆盖单条 trace 的排障，但不提供全库按标签检索与跨 trace 对比；这部分靠 Jaeger 降级备份补齐，因此它长期保留但仅内部只读。
 5. **Perses Server 的元数据库**：若采用 Plan B，其 SQL 数据库后端支持 MySQL/MariaDB，**不支持 PostgreSQL**，不能直接复用平台的 PostgreSQL 实例，需要文件型存储或独立 MySQL。
-6. **前端耦合**：Perses 组件与 React 版本绑定；本项目固定 React 18 + MUI，升级 React 时必须同步验证面板回归。
+6. **前端耦合**：Perses 组件与 React 版本绑定；本项目固定 React 19 + MUI 9，升级 React 时必须同步验证面板回归。
 
 ---
 
@@ -1739,7 +1739,7 @@ quadrantChart
 | 5 | SLA | 写入可见 ≤30 s、查询 P95 ≤3 s、告警触发 ≤60 s | 作为 M4/M6 验收口径，与 4.5 节扩容判据一致 |
 | 6 | 部署环境 | 已有 Kubernetes 与对象存储（S3/MinIO/OSS）；无 Kafka；不需要 arm64/信创 | P1 即上 K8s 与对象存储；Kafka 留到 P3；镜像只交付 amd64 |
 | 7 | 存储选型 | GreptimeDB 承载三类信号，不引入 OpenObserve 等替代路线 | 全文以 GreptimeDB 为唯一遥测存储基线 |
-| 8 | 前端约束 | 全新 SPA，React 18 + MUI | 不继承既有工程；与 Perses 0.55.x 的 React 要求对齐 |
+| 8 | 前端约束 | 全新 SPA，React 19 + MUI 9 | 不继承既有工程；壳层 React 版本独立维护 |
 | 9 | Jaeger 与 trace 视图 | 自研 trace 瀑布图为主视图，Jaeger 降级备份 | trace 详情接口与瀑布图组件成为 M3 交付项；Jaeger 仅内网、平台管理员可访问，默认缩容到 0 |
 | 10 | 存储部署形态 | GreptimeDB Operator 在 K8s 上管理单个集群，datanode 横向扩容 | 不手写 StatefulSet；扩缩容只改 CR；跨地域与多集群留到 P3 |
 | 11 | 控制面工程形态 | 模块化单体 + 垂直切片；Minimal API；EF Core 为主 + Dapper 只读；EF Core Migrations | 模块边界用 ArchUnitNET 做编译期校验；读写路径分离；迁移脚本进 CI |

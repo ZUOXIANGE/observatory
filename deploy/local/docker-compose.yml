@@ -9,9 +9,9 @@ services:
       POSTGRES_USER: observatory_admin
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-observatory_dev_password}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:15432:5432"
     volumes:
-      - observatory-postgres:/var/lib/postgresql/data
+      - observatory-postgres:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U observatory_admin -d observatory_platform"]
       interval: 5s
@@ -29,8 +29,8 @@ services:
       - --mysql-addr=0.0.0.0:4002
       - --postgres-addr=0.0.0.0:4003
     ports:
-      - "127.0.0.1:14000:4000"
-      - "127.0.0.1:14003:4003"
+      - "127.0.0.1:14300:4000"
+      - "127.0.0.1:14303:4003"
     volumes:
       - observatory-greptime:/greptimedb_data
 
@@ -65,7 +65,7 @@ services:
     ports:
       - "127.0.0.1:4317:4317"
       - "127.0.0.1:4318:4318"
-      - "127.0.0.1:13133:13133"
+      - "127.0.0.1:23133:13133"
       - "127.0.0.1:18888:8888"
     volumes:
       - ./otel-collector.generated.yaml:/etc/otelcol/bootstrap.yaml:ro
