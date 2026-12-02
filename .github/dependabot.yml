@@ -122,6 +122,20 @@ updates:
     labels:
       - dependencies
       - docker
+    # .NET 大版本升级需要同步改 global.json 和 TFM，交给人工迁移，不接受自动 major PR
+    ignore:
+      - dependency-name: "dotnet/sdk"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "dotnet/aspnet"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "mcr.microsoft.com/dotnet/sdk"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "mcr.microsoft.com/dotnet/aspnet"
+        update-types:
+          - version-update:semver-major
     groups:
       docker-minor-and-patch:
         patterns:
