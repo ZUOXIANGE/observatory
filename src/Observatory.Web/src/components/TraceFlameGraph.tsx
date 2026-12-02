@@ -57,9 +57,14 @@ export function TraceFlameGraph({
     <Paper variant="outlined" sx={{ mt: 2, overflow: "hidden" }}>
       <Stack
         direction="row"
-        justifyContent="space-between"
-        alignItems="center"
-        sx={{ px: 2, minHeight: 50, borderBottom: "1px solid", borderColor: "divider" }}
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          px: 2,
+          minHeight: 50,
+          borderBottom: "1px solid",
+          borderColor: "divider",
+        }}
       >
         <Box>
           <Typography variant="h3">{variant === "flame" ? "Flame Graph" : "Gantt"}</Typography>
@@ -101,14 +106,20 @@ export function TraceFlameGraph({
               }}
             >
               <Stack
-                justifyContent="center"
                 sx={{
+                  justifyContent: "center",
                   px: 1.5,
                   pl: variant === "flame" ? 1.5 + Math.min(row.depth, 12) * 1.2 : 1.5,
                   minWidth: 0,
                 }}
               >
-                <Typography variant="caption" fontWeight={700} noWrap>
+                <Typography
+                  variant="caption"
+                  noWrap
+                  sx={{
+                    fontWeight: 700,
+                  }}
+                >
                   {row.label}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" noWrap>

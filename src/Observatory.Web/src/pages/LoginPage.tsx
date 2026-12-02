@@ -23,9 +23,12 @@ export function LoginPage() {
   if (loading) {
     return (
       <Stack
-        alignItems="center"
-        justifyContent="center"
-        sx={{ minHeight: "100vh", bgcolor: "#102622" }}
+        sx={{
+          alignItems: "center",
+          justifyContent: "center",
+          minHeight: "100vh",
+          bgcolor: "#102622",
+        }}
       >
         <CircularProgress size={28} sx={{ color: "#7fc2ad" }} />
       </Stack>
@@ -87,7 +90,14 @@ export function LoginPage() {
             maskImage: "linear-gradient(to bottom right, rgba(0,0,0,.9), transparent 76%)",
           }}
         />
-        <Stack direction="row" spacing={1.5} alignItems="center" sx={{ zIndex: 1 }}>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          sx={{
+            alignItems: "center",
+            zIndex: 1,
+          }}
+        >
           <Box
             component="img"
             src="/observatory-mark.svg"
@@ -102,7 +112,12 @@ export function LoginPage() {
             }}
           />
           <Box>
-            <Typography fontWeight={750} fontSize={21}>
+            <Typography
+              sx={{
+                fontSize: 21,
+                fontWeight: 750,
+              }}
+            >
               观星台
             </Typography>
             <Typography variant="caption" sx={{ color: "#8ea79f", letterSpacing: "0.12em" }}>
@@ -165,7 +180,13 @@ export function LoginPage() {
           }}
         >
           <Box sx={{ display: { xs: "block", lg: "none" }, mb: 3 }}>
-            <Stack direction="row" spacing={1.25} alignItems="center">
+            <Stack
+              direction="row"
+              spacing={1.25}
+              sx={{
+                alignItems: "center",
+              }}
+            >
               <Box
                 component="img"
                 src="/observatory-mark.svg"
@@ -253,9 +274,21 @@ function SignalNote({
 }) {
   return (
     <Box>
-      <Stack direction="row" spacing={0.75} alignItems="center" sx={{ color: "#dbe8e2" }}>
+      <Stack
+        direction="row"
+        spacing={0.75}
+        sx={{
+          alignItems: "center",
+          color: "#dbe8e2",
+        }}
+      >
         {icon}
-        <Typography variant="body2" fontWeight={650}>
+        <Typography
+          variant="body2"
+          sx={{
+            fontWeight: 650,
+          }}
+        >
           {label}
         </Typography>
       </Stack>

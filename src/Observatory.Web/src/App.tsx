@@ -97,10 +97,13 @@ function ProtectedShell() {
 function SessionLoading() {
   return (
     <Stack
-      alignItems="center"
-      justifyContent="center"
       spacing={2}
-      sx={{ minHeight: "100vh", bgcolor: "#102622" }}
+      sx={{
+        alignItems: "center",
+        justifyContent: "center",
+        minHeight: "100vh",
+        bgcolor: "#102622",
+      }}
     >
       <Box
         component="img"
@@ -110,8 +113,17 @@ function SessionLoading() {
         sx={{ width: 44, height: 44, borderRadius: 1.25 }}
       />
       <CircularProgress size={24} sx={{ color: "#7fc2ad" }} />
-      <Box textAlign="center">
-        <Typography fontWeight={700} color="#ecf1ed">
+      <Box
+        sx={{
+          textAlign: "center",
+        }}
+      >
+        <Typography
+          color="#ecf1ed"
+          sx={{
+            fontWeight: 700,
+          }}
+        >
           观星台 · Observatory
         </Typography>
         <Typography variant="caption" sx={{ color: "#8fa9a0" }}>
@@ -124,7 +136,14 @@ function SessionLoading() {
 
 function RouteLoading() {
   return (
-    <Stack direction="row" spacing={1.25} alignItems="center" sx={{ p: 4 }}>
+    <Stack
+      direction="row"
+      spacing={1.25}
+      sx={{
+        alignItems: "center",
+        p: 4,
+      }}
+    >
       <CircularProgress size={18} />
       <Typography variant="body2" color="text.secondary">
         正在加载页面

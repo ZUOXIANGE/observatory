@@ -272,9 +272,14 @@ export function LogAttributeExplorer({
     >
       <Stack
         direction="row"
-        alignItems="center"
         spacing={1}
-        sx={{ px: 2, py: 1.5, borderBottom: "1px solid", borderColor: "divider" }}
+        sx={{
+          alignItems: "center",
+          px: 2,
+          py: 1.5,
+          borderBottom: "1px solid",
+          borderColor: "divider",
+        }}
       >
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography variant="h3">属性条件</Typography>
@@ -331,16 +336,21 @@ export function LogAttributeExplorer({
               value={fieldSearch}
               onChange={(event) => setFieldSearch(event.target.value)}
               placeholder="搜索属性字段"
-              inputProps={{ "aria-label": "搜索属性字段" }}
-              InputProps={{
-                startAdornment: <Search size={15} style={{ marginRight: 8 }} />,
+              slotProps={{
+                input: {
+                  startAdornment: <Search size={15} style={{ marginRight: 8 }} />,
+                },
+
+                htmlInput: { "aria-label": "搜索属性字段" },
               }}
             />
             <Stack
               direction="row"
-              alignItems="center"
-              justifyContent="space-between"
-              sx={{ mt: 1 }}
+              sx={{
+                alignItems: "center",
+                justifyContent: "space-between",
+                mt: 1,
+              }}
             >
               <Typography variant="caption" color="text.secondary">
                 {filteredFields.length} 个字段
@@ -432,7 +442,12 @@ export function LogAttributeExplorer({
                 color: "text.secondary",
               }}
             >
-              <Stack alignItems="center" spacing={1}>
+              <Stack
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                }}
+              >
                 <Search size={26} strokeWidth={1.5} />
                 <Typography variant="body2">从左侧选择属性字段</Typography>
               </Stack>
@@ -449,7 +464,15 @@ export function LogAttributeExplorer({
                 >
                   {selectedKey}
                 </Typography>
-                <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 0.75 }}>
+                <Stack
+                  direction="row"
+                  spacing={0.75}
+                  useFlexGap
+                  sx={{
+                    flexWrap: "wrap",
+                    mt: 0.75,
+                  }}
+                >
                   <Chip
                     size="small"
                     variant="outlined"
@@ -503,7 +526,9 @@ export function LogAttributeExplorer({
                       label="比较值"
                       value={customValue}
                       onChange={(event) => setCustomValue(event.target.value)}
-                      inputProps={{ inputMode: "decimal", maxLength: 240 }}
+                      slotProps={{
+                        htmlInput: { inputMode: "decimal", maxLength: 240 },
+                      }}
                     />
                   ) : (
                     <>
@@ -512,12 +537,23 @@ export function LogAttributeExplorer({
                         label="搜索属性值"
                         value={valueSearch}
                         onChange={(event) => setValueSearch(event.target.value)}
-                        InputProps={{
-                          startAdornment: <Search size={15} style={{ marginRight: 8 }} />,
-                          endAdornment: valuesLoading ? <CircularProgress size={16} /> : undefined,
+                        slotProps={{
+                          input: {
+                            startAdornment: <Search size={15} style={{ marginRight: 8 }} />,
+                            endAdornment: valuesLoading ? (
+                              <CircularProgress size={16} />
+                            ) : undefined,
+                          },
                         }}
                       />
-                      <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+                      <Stack
+                        direction="row"
+                        spacing={0.75}
+                        useFlexGap
+                        sx={{
+                          flexWrap: "wrap",
+                        }}
+                      >
                         {selectedValues.map((value) => (
                           <Chip
                             key={value}
@@ -568,13 +604,15 @@ export function LogAttributeExplorer({
                           label="自定义值"
                           value={customValue}
                           onChange={(event) => setCustomValue(event.target.value)}
-                          inputProps={{ maxLength: 240 }}
                           onKeyDown={(event) => {
                             if (event.key === "Enter" && customValue.trim()) {
                               event.preventDefault();
                               toggleValue(customValue.trim());
                               setCustomValue("");
                             }
+                          }}
+                          slotProps={{
+                            htmlInput: { maxLength: 240 },
                           }}
                         />
                         <Button
@@ -595,7 +633,13 @@ export function LogAttributeExplorer({
               )}
 
               <Divider />
-              <Stack direction="row" justifyContent="flex-end" spacing={1}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  justifyContent: "flex-end",
+                }}
+              >
                 <Button onClick={onClose}>取消</Button>
                 <Button
                   variant="contained"
@@ -728,12 +772,21 @@ function FieldSection({
     <Box sx={{ mb: 1.5 }}>
       <Stack
         direction="row"
-        alignItems="center"
         spacing={0.75}
-        sx={{ px: 1, py: 0.5, color: "text.secondary" }}
+        sx={{
+          alignItems: "center",
+          px: 1,
+          py: 0.5,
+          color: "text.secondary",
+        }}
       >
         {icon}
-        <Typography variant="caption" fontWeight={650}>
+        <Typography
+          variant="caption"
+          sx={{
+            fontWeight: 650,
+          }}
+        >
           {title}
         </Typography>
       </Stack>

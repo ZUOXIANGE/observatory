@@ -520,7 +520,9 @@ export function LogsPage() {
           <Stack
             direction={{ xs: "column", sm: "row" }}
             spacing={1}
-            alignItems={{ xs: "stretch", sm: "center" }}
+            sx={{
+              alignItems: { xs: "stretch", sm: "center" },
+            }}
           >
             <Typography variant="caption" color="text.secondary">
               已保存筛选
@@ -611,9 +613,13 @@ export function LogsPage() {
                   {...params}
                   label="服务名"
                   placeholder="全部服务"
-                  inputProps={{
-                    ...params.inputProps,
-                    "aria-label": "服务名",
+                  slotProps={{
+                    ...params.slotProps,
+
+                    htmlInput: {
+                      ...params.slotProps.htmlInput,
+                      "aria-label": "服务名",
+                    },
                   }}
                 />
               )}
@@ -656,9 +662,11 @@ export function LogsPage() {
                 minWidth: 0,
                 gridColumn: { xs: "1 / -1", sm: "span 1", lg: "auto" },
               }}
-              inputProps={{
-                style: { fontFamily: "monospace" },
-                "aria-label": "Trace ID",
+              slotProps={{
+                htmlInput: {
+                  style: { fontFamily: "monospace" },
+                  "aria-label": "Trace ID",
+                },
               }}
             />
             <TextField
@@ -677,10 +685,10 @@ export function LogsPage() {
           <Stack
             direction="row"
             spacing={0.75}
-            alignItems="center"
-            flexWrap="wrap"
             useFlexGap
             sx={{
+              alignItems: "center",
+              flexWrap: "wrap",
               border: "1px solid",
               borderColor: "divider",
               borderRadius: 1,
@@ -724,16 +732,25 @@ export function LogsPage() {
           <Stack
             direction={{ xs: "column", sm: "row" }}
             spacing={1}
-            alignItems={{ xs: "stretch", sm: "center" }}
-            flexWrap="wrap"
             useFlexGap
+            sx={{
+              alignItems: { xs: "stretch", sm: "center" },
+              flexWrap: "wrap",
+            }}
           >
             <Typography variant="caption" color="text.secondary">
               {canSearch
                 ? `${service.trim() || "全部服务"} · ${severityLabel(severity)} · ${hoursLabel(hours)}`
                 : "至少填写一个筛选条件"}
             </Typography>
-            <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+            <Stack
+              direction="row"
+              spacing={0.75}
+              useFlexGap
+              sx={{
+                flexWrap: "wrap",
+              }}
+            >
               {service && (
                 <Chip size="small" label={`服务 ${service}`} onDelete={() => setService("")} />
               )}
@@ -879,7 +896,14 @@ export function LogsPage() {
 
       {result && result.rows.length > 0 && (
         <Paper variant="outlined" sx={{ mb: 2, p: 1.5 }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center",
+              mb: 1,
+            }}
+          >
             <Typography variant="h3">日志直方图</Typography>
             <Typography variant="caption" color="text.secondary">
               {histogram.bucketLabel}
@@ -922,11 +946,22 @@ export function LogsPage() {
       <Paper variant="outlined" sx={{ borderColor: "divider", overflow: "hidden" }}>
         <Stack
           direction="row"
-          justifyContent="space-between"
-          alignItems="center"
-          sx={{ px: 2, py: 1.25, borderBottom: "1px solid", borderColor: "divider" }}
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+            px: 2,
+            py: 1.25,
+            borderBottom: "1px solid",
+            borderColor: "divider",
+          }}
         >
-          <Stack direction="row" spacing={1} alignItems="baseline">
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "baseline",
+            }}
+          >
             <Typography variant="h3">查询结果</Typography>
             <Typography variant="caption" color="text.secondary">
               {result?.rows.length ?? 0} 条
@@ -1003,7 +1038,12 @@ export function LogsPage() {
           </TableContainer>
         )}
         {result && result.rows.length > 0 && result.nextCursor && (
-          <Stack alignItems="center" sx={{ py: 1.25 }}>
+          <Stack
+            sx={{
+              alignItems: "center",
+              py: 1.25,
+            }}
+          >
             <Button
               size="small"
               variant="outlined"
@@ -1128,7 +1168,12 @@ function LogRow({
         {formatTimestamp(row.ts)}
       </TableCell>
       <TableCell>
-        <Typography variant="body2" fontWeight={650}>
+        <Typography
+          variant="body2"
+          sx={{
+            fontWeight: 650,
+          }}
+        >
           {String(row.service_name ?? "—")}
         </Typography>
       </TableCell>
@@ -1153,7 +1198,13 @@ function LogRow({
         </Typography>
       </TableCell>
       <TableCell align="right">
-        <Stack direction="row" justifyContent="flex-end" spacing={0.25}>
+        <Stack
+          direction="row"
+          spacing={0.25}
+          sx={{
+            justifyContent: "flex-end",
+          }}
+        >
           <Tooltip title="查看日志详情">
             <IconButton
               size="small"
@@ -1249,9 +1300,13 @@ function LogDetailDrawer({
     >
       <Stack
         direction="row"
-        alignItems="center"
         spacing={1}
-        sx={{ p: 2, borderBottom: "1px solid", borderColor: "divider" }}
+        sx={{
+          alignItems: "center",
+          p: 2,
+          borderBottom: "1px solid",
+          borderColor: "divider",
+        }}
       >
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography variant="h3">日志详情</Typography>
@@ -1310,7 +1365,14 @@ function LogDetailDrawer({
           </Box>
 
           {traceId && (
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            <Stack
+              direction="row"
+              spacing={1}
+              useFlexGap
+              sx={{
+                flexWrap: "wrap",
+              }}
+            >
               <Button
                 variant="outlined"
                 startIcon={<Filter size={15} />}
@@ -1400,7 +1462,13 @@ function LogDetailDrawer({
                       bgcolor: "background.paper",
                     }}
                   >
-                    <Stack direction="row" spacing={1} alignItems="center">
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{
+                        alignItems: "center",
+                      }}
+                    >
                       <Typography variant="caption" sx={{ fontFamily: "monospace" }}>
                         {formatTimestamp(item.ts)}
                       </Typography>
@@ -1474,7 +1542,14 @@ function LogDetailField({
       <Typography variant="caption" color="text.secondary">
         {label}
       </Typography>
-      <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 0.25 }}>
+      <Stack
+        direction="row"
+        spacing={0.75}
+        sx={{
+          alignItems: "center",
+          mt: 0.25,
+        }}
+      >
         <Typography
           variant="body2"
           sx={{

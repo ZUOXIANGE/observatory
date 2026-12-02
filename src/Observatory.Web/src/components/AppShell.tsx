@@ -90,10 +90,25 @@ export function AppShell() {
         flexDirection: "column",
       }}
     >
-      <Stack direction="row" spacing={1.25} alignItems="center" sx={{ px: 2.5, pt: 2.4, pb: 2.1 }}>
+      <Stack
+        direction="row"
+        spacing={1.25}
+        sx={{
+          alignItems: "center",
+          px: 2.5,
+          pt: 2.4,
+          pb: 2.1,
+        }}
+      >
         <BrandMark />
         <Box>
-          <Typography fontWeight={750} fontSize={18} lineHeight={1.15}>
+          <Typography
+            sx={{
+              fontSize: 18,
+              lineHeight: 1.15,
+              fontWeight: 750,
+            }}
+          >
             观星台
           </Typography>
           <Typography variant="caption" sx={{ color: "#8fa9a0", letterSpacing: "0.1em" }}>
@@ -144,7 +159,13 @@ export function AppShell() {
       <Box sx={{ flex: 1 }} />
       <Box sx={{ p: 1.5 }}>
         <Box sx={{ p: 1.25, border: "1px solid #2d4941", borderRadius: 1 }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
             <Box
               component={NavLink}
               to="/profile"
@@ -158,10 +179,22 @@ export function AppShell() {
                 "&:hover": { color: "#ffffff" },
               }}
             >
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                }}
+              >
                 <UserRound size={17} />
                 <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="body2" fontWeight={650} noWrap>
+                  <Typography
+                    variant="body2"
+                    noWrap
+                    sx={{
+                      fontWeight: 650,
+                    }}
+                  >
                     {user?.displayName || user?.userName}
                   </Typography>
                   <Typography variant="caption" sx={{ color: "#90a79f" }} noWrap>
@@ -206,7 +239,9 @@ export function AppShell() {
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
           ModalProps={{ keepMounted: true }}
-          PaperProps={{ sx: { width: drawerWidth, border: 0 } }}
+          slotProps={{
+            paper: { sx: { width: drawerWidth, border: 0 } },
+          }}
         >
           {navigationContent}
         </Drawer>
@@ -231,8 +266,20 @@ export function AppShell() {
                 <Menu size={20} />
               </IconButton>
             )}
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ flex: 1 }}>
-              <Typography variant="body2" fontWeight={650}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{
+                alignItems: "center",
+                flex: 1,
+              }}
+            >
+              <Typography
+                variant="body2"
+                sx={{
+                  fontWeight: 650,
+                }}
+              >
                 {location.pathname === "/"
                   ? "运行总览"
                   : location.pathname === "/profile"
@@ -259,7 +306,13 @@ export function AppShell() {
             >
               {tenants.map((tenant) => (
                 <MenuItem key={tenant.id} value={tenant.id}>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    sx={{
+                      alignItems: "center",
+                    }}
+                  >
                     <Box
                       sx={{
                         width: 7,
@@ -301,9 +354,12 @@ export function AppShell() {
           <Divider sx={{ mt: 5 }} />
           <Stack
             direction={{ xs: "column", sm: "row" }}
-            justifyContent="space-between"
             spacing={0.5}
-            sx={{ py: 1.5, color: "text.secondary" }}
+            sx={{
+              justifyContent: "space-between",
+              py: 1.5,
+              color: "text.secondary",
+            }}
           >
             <Typography variant="caption">观星台 Observatory · Control Plane v0.1</Typography>
             <Typography variant="caption">遥测数据经 Collector 统一写入</Typography>

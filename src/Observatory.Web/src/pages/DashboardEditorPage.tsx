@@ -398,7 +398,14 @@ ORDER BY timestamp`;
 
   return (
     <>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          mb: 1,
+        }}
+      >
         <Button component={Link} to="/dashboards" size="small" startIcon={<ArrowLeft size={16} />}>
           返回仪表盘
         </Button>
@@ -472,11 +479,13 @@ ORDER BY timestamp`;
 
       <Stack
         direction={{ xs: "column", md: "row" }}
-        alignItems={{ xs: "stretch", md: "center" }}
         spacing={1.5}
         useFlexGap
-        flexWrap="wrap"
-        sx={{ mb: 2 }}
+        sx={{
+          alignItems: { xs: "stretch", md: "center" },
+          flexWrap: "wrap",
+          mb: 2,
+        }}
       >
         <TextField
           label="仪表盘名称"
@@ -576,9 +585,9 @@ ORDER BY timestamp`;
               >
                 <Stack
                   direction="row"
-                  alignItems="center"
                   spacing={0.75}
                   sx={{
+                    alignItems: "center",
                     px: 1.25,
                     minHeight: 42,
                     borderBottom: "1px solid",
@@ -587,7 +596,14 @@ ORDER BY timestamp`;
                   }}
                 >
                   <GripVertical size={15} color="#8b9892" />
-                  <Typography variant="body2" fontWeight={700} noWrap sx={{ flex: 1 }}>
+                  <Typography
+                    variant="body2"
+                    noWrap
+                    sx={{
+                      fontWeight: 700,
+                      flex: 1,
+                    }}
+                  >
                     {panel.title}
                   </Typography>
                   <Chip size="small" variant="outlined" label={panelTypeLabels[panel.type]} />
@@ -676,7 +692,14 @@ ORDER BY timestamp`;
           >
             <Stack spacing={0.75}>
               {versions.map((version, index) => (
-                <Stack key={version.version} direction="row" spacing={1} alignItems="center">
+                <Stack
+                  key={version.version}
+                  direction="row"
+                  spacing={1}
+                  sx={{
+                    alignItems: "center",
+                  }}
+                >
                   <Button
                     fullWidth
                     variant={index === 0 ? "contained" : "outlined"}
@@ -750,7 +773,9 @@ ORDER BY timestamp`;
             minRows={18}
             fullWidth
             sx={{ mt: 1 }}
-            inputProps={{ style: { fontFamily: "monospace", fontSize: 12 } }}
+            slotProps={{
+              htmlInput: { style: { fontFamily: "monospace", fontSize: 12 } },
+            }}
           />
         </DialogContent>
         <DialogActions>
@@ -886,7 +911,13 @@ function DashboardPanelView({
 
   if (panel.type === "stat") {
     return (
-      <Stack justifyContent="center" sx={{ height: "100%", px: 2 }}>
+      <Stack
+        sx={{
+          justifyContent: "center",
+          height: "100%",
+          px: 2,
+        }}
+      >
         {errorNotice}
         <Typography sx={{ fontSize: 38, fontWeight: 700, lineHeight: 1 }}>
           {formatPanelNumber(primaryValue, panel.unit)}
@@ -1106,9 +1137,13 @@ function GaugePanelView({
   const circumference = 2 * Math.PI * 54;
   return (
     <Stack
-      alignItems="center"
-      justifyContent="center"
-      sx={{ height: "100%", minHeight: 150, px: 2 }}
+      sx={{
+        alignItems: "center",
+        justifyContent: "center",
+        height: "100%",
+        minHeight: 150,
+        px: 2,
+      }}
     >
       <Box
         sx={{ position: "relative", width: 150, height: 150, maxWidth: "100%" }}
@@ -1133,7 +1168,14 @@ function GaugePanelView({
             transform="rotate(-90 70 70)"
           />
         </Box>
-        <Stack alignItems="center" justifyContent="center" sx={{ position: "absolute", inset: 0 }}>
+        <Stack
+          sx={{
+            alignItems: "center",
+            justifyContent: "center",
+            position: "absolute",
+            inset: 0,
+          }}
+        >
           <Typography sx={{ fontSize: 28, fontWeight: 750, lineHeight: 1 }}>
             {formatPanelNumber(value, unit)}
           </Typography>
@@ -1343,8 +1385,11 @@ function PanelDialog({
           </Stack>
           <Stack
             direction="row"
-            alignItems="center"
-            sx={{ borderBottom: "1px solid", borderColor: "divider" }}
+            sx={{
+              alignItems: "center",
+              borderBottom: "1px solid",
+              borderColor: "divider",
+            }}
           >
             <Tabs
               value={activeQuery?.id ?? ""}
@@ -1396,10 +1441,12 @@ function PanelDialog({
             minRows={8}
             fullWidth
             spellCheck={false}
-            inputProps={{
-              style: {
-                fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
-                fontSize: 12.5,
+            slotProps={{
+              htmlInput: {
+                style: {
+                  fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
+                  fontSize: 12.5,
+                },
               },
             }}
           />
@@ -1423,24 +1470,30 @@ function PanelDialog({
               type="number"
               value={width}
               onChange={(event) => setWidth(event.target.value)}
-              inputProps={{ min: 3, max: 12 }}
               fullWidth
+              slotProps={{
+                htmlInput: { min: 3, max: 12 },
+              }}
             />
             <TextField
               label="高度（2-10 行）"
               type="number"
               value={height}
               onChange={(event) => setHeight(event.target.value)}
-              inputProps={{ min: 2, max: 10 }}
               fullWidth
+              slotProps={{
+                htmlInput: { min: 2, max: 10 },
+              }}
             />
             <TextField
               label="单位"
               value={unit}
               onChange={(event) => setUnit(event.target.value)}
               placeholder="例如 % / ms / MiB"
-              inputProps={{ maxLength: 16 }}
               fullWidth
+              slotProps={{
+                htmlInput: { maxLength: 16 },
+              }}
             />
           </Stack>
           <Typography variant="caption" color="text.secondary">

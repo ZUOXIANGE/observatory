@@ -7,8 +7,11 @@ export function LoadingState({ label = "正在加载" }: { label?: string }) {
     <Stack
       direction="row"
       spacing={1.25}
-      alignItems="center"
-      sx={{ py: 6, color: "text.secondary" }}
+      sx={{
+        alignItems: "center",
+        py: 6,
+        color: "text.secondary",
+      }}
     >
       <CircularProgress size={18} thickness={5} />
       <Typography variant="body2">{label}</Typography>
@@ -58,7 +61,13 @@ export function EmptyState({
         borderRadius: 1,
       }}
     >
-      <Typography fontWeight={700}>{title}</Typography>
+      <Typography
+        sx={{
+          fontWeight: 700,
+        }}
+      >
+        {title}
+      </Typography>
       {description && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
           {description}

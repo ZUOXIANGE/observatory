@@ -288,10 +288,10 @@ export function OverviewPage() {
                     component={Link}
                     to="/incidents"
                     direction="row"
-                    justifyContent="space-between"
-                    alignItems="center"
                     spacing={1}
                     sx={{
+                      justifyContent: "space-between",
+                      alignItems: "center",
                       px: 2,
                       py: 1.2,
                       color: "inherit",
@@ -299,12 +299,25 @@ export function OverviewPage() {
                       "&:hover": { bgcolor: "#f7f3ea" },
                     }}
                   >
-                    <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{
+                        alignItems: "center",
+                        minWidth: 0,
+                      }}
+                    >
                       <Siren
                         size={16}
                         color={incident.severity === "critical" ? "#ba4b3c" : "#b47b24"}
                       />
-                      <Typography variant="body2" fontWeight={650} noWrap>
+                      <Typography
+                        variant="body2"
+                        noWrap
+                        sx={{
+                          fontWeight: 650,
+                        }}
+                      >
                         {incident.title}
                       </Typography>
                     </Stack>
@@ -329,8 +342,19 @@ export function OverviewPage() {
                 {logByService.length ? (
                   logByService.map((item) => (
                     <Box key={item.service}>
-                      <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.6 }}>
-                        <Typography variant="body2" fontWeight={650}>
+                      <Stack
+                        direction="row"
+                        sx={{
+                          justifyContent: "space-between",
+                          mb: 0.6,
+                        }}
+                      >
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            fontWeight: 650,
+                          }}
+                        >
                           {item.service}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
@@ -375,10 +399,10 @@ export function OverviewPage() {
                     key={String(row.trace_id)}
                     component="button"
                     direction="row"
-                    justifyContent="space-between"
-                    alignItems="center"
                     onClick={() => navigate(`/traces/${encodeURIComponent(String(row.trace_id))}`)}
                     sx={{
+                      justifyContent: "space-between",
+                      alignItems: "center",
                       border: 0,
                       bgcolor: "transparent",
                       textAlign: "left",
@@ -389,18 +413,35 @@ export function OverviewPage() {
                     }}
                   >
                     <Box sx={{ minWidth: 0 }}>
-                      <Typography variant="body2" fontWeight={650} noWrap>
+                      <Typography
+                        variant="body2"
+                        noWrap
+                        sx={{
+                          fontWeight: 650,
+                        }}
+                      >
                         {String(row.span_name ?? "Span")}
                       </Typography>
                       <Typography variant="caption" color="text.secondary" noWrap>
                         {String(row.service_name ?? "—")} · {String(row.trace_id).slice(0, 12)}
                       </Typography>
                     </Box>
-                    <Stack direction="row" alignItems="center" spacing={1}>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{
+                        alignItems: "center",
+                      }}
+                    >
                       {String(row.status_code).toUpperCase() === "ERROR" && (
                         <Chip size="small" color="error" label="ERROR" variant="outlined" />
                       )}
-                      <Typography variant="body2" fontWeight={700}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontWeight: 700,
+                        }}
+                      >
                         {formatDuration(Number(row.duration_nano ?? 0) / 1_000_000)}
                       </Typography>
                     </Stack>
@@ -427,22 +468,42 @@ export function OverviewPage() {
               <Stack
                 key={alert.id}
                 direction={{ xs: "column", sm: "row" }}
-                justifyContent="space-between"
                 spacing={1}
-                sx={{ px: 2, py: 1.2 }}
+                sx={{
+                  justifyContent: "space-between",
+                  px: 2,
+                  py: 1.2,
+                }}
               >
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{
+                    alignItems: "center",
+                  }}
+                >
                   <Chip
                     size="small"
                     variant="outlined"
                     color={alert.severity === "critical" ? "error" : "warning"}
                     label={alert.severity.toUpperCase()}
                   />
-                  <Typography variant="body2" fontWeight={650}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      fontWeight: 650,
+                    }}
+                  >
                     {alert.ruleName}
                   </Typography>
                 </Stack>
-                <Stack direction="row" spacing={1.5} alignItems="center">
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  sx={{
+                    alignItems: "center",
+                  }}
+                >
                   <Typography variant="caption" color="text.secondary">
                     {formatTimestamp(alert.startedAt)}
                   </Typography>
@@ -496,8 +557,20 @@ function SignalMetric({
         "&:last-of-type": { borderRight: 0, borderBottom: 0 },
       }}
     >
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography variant="caption" color="text.secondary" fontWeight={700}>
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+        }}
+      >
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{
+            fontWeight: 700,
+          }}
+        >
           {label}
         </Typography>
         <Box sx={{ color: accent }}>{icon}</Box>
@@ -527,12 +600,23 @@ function Panel({
     <Paper variant="outlined" sx={{ borderColor: "divider", minWidth: 0 }}>
       <Stack
         direction="row"
-        alignItems="center"
-        justifyContent="space-between"
         spacing={1}
-        sx={{ px: 2, minHeight: 52, borderBottom: "1px solid", borderColor: "divider" }}
+        sx={{
+          alignItems: "center",
+          justifyContent: "space-between",
+          px: 2,
+          minHeight: 52,
+          borderBottom: "1px solid",
+          borderColor: "divider",
+        }}
       >
-        <Stack direction="row" spacing={1} alignItems="baseline">
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: "baseline",
+          }}
+        >
           <Typography variant="h3">{title}</Typography>
           {meta && (
             <Typography variant="caption" color="text.secondary">

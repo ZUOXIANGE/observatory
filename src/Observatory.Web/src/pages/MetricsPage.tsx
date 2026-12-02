@@ -407,12 +407,14 @@ export function MetricsPage() {
               onChange={(event) => setFilter(event.target.value)}
               placeholder="筛选指标"
               fullWidth
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Search size={15} />
-                  </InputAdornment>
-                ),
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <Search size={15} />
+                    </InputAdornment>
+                  ),
+                },
               }}
             />
             <TextField
@@ -422,7 +424,9 @@ export function MetricsPage() {
               onChange={(event) => setGroupFilter(event.target.value)}
               fullWidth
               sx={{ mt: 1 }}
-              inputProps={{ "aria-label": "指标分组" }}
+              slotProps={{
+                htmlInput: { "aria-label": "指标分组" },
+              }}
             >
               <MenuItem value="">全部分组</MenuItem>
               {groups.map((groupName) => (
@@ -451,9 +455,21 @@ export function MetricsPage() {
                   "&:hover": { bgcolor: "#f2eee5" },
                 }}
               >
-                <Stack direction="row" spacing={0.75} alignItems="center">
+                <Stack
+                  direction="row"
+                  spacing={0.75}
+                  sx={{
+                    alignItems: "center",
+                  }}
+                >
                   <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography variant="body2" fontWeight={650} noWrap>
+                    <Typography
+                      variant="body2"
+                      noWrap
+                      sx={{
+                        fontWeight: 650,
+                      }}
+                    >
                       {metric.name}
                     </Typography>
                     <Typography
@@ -480,8 +496,8 @@ export function MetricsPage() {
           <Paper variant="outlined" sx={{ overflow: "hidden" }}>
             <Stack
               direction="row"
-              alignItems="center"
               sx={{
+                alignItems: "center",
                 pl: 1.5,
                 pr: 1,
                 borderBottom: "1px solid",
@@ -532,9 +548,9 @@ export function MetricsPage() {
 
             <Stack
               direction={{ xs: "column", sm: "row" }}
-              justifyContent="space-between"
               spacing={1}
               sx={{
+                justifyContent: "space-between",
                 px: 2,
                 py: 1.25,
                 borderBottom: "1px solid",
@@ -553,7 +569,13 @@ export function MetricsPage() {
                     : `最近 ${activeQuery.hours} 小时`}
                 </Typography>
               </Box>
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                }}
+              >
                 <ToggleButtonGroup
                   exclusive
                   size="small"
@@ -582,7 +604,9 @@ export function MetricsPage() {
                       }))
                     }
                     sx={{ width: 130 }}
-                    inputProps={{ "aria-label": "PromQL 时间范围" }}
+                    slotProps={{
+                      htmlInput: { "aria-label": "PromQL 时间范围" },
+                    }}
                   >
                     <MenuItem value={1}>1 小时</MenuItem>
                     <MenuItem value={6}>6 小时</MenuItem>
@@ -599,7 +623,9 @@ export function MetricsPage() {
                   <Stack
                     direction={{ xs: "column", sm: "row" }}
                     spacing={1}
-                    alignItems={{ xs: "stretch", sm: "center" }}
+                    sx={{
+                      alignItems: { xs: "stretch", sm: "center" },
+                    }}
                   >
                     <Chip
                       size="small"
@@ -611,7 +637,15 @@ export function MetricsPage() {
                       标签：{metricMetadata.tagKeys.join(", ") || "无"}
                     </Typography>
                   </Stack>
-                  <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
+                  <Stack
+                    direction="row"
+                    spacing={0.75}
+                    useFlexGap
+                    sx={{
+                      flexWrap: "wrap",
+                      mt: 1,
+                    }}
+                  >
                     {metricMetadata.tagKeys.map((tag) => (
                       <Chip
                         key={tag}
@@ -647,7 +681,15 @@ export function MetricsPage() {
                     ))}
                   </Stack>
                   {selectedTagKey && tagValues.length > 0 && (
-                    <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
+                    <Stack
+                      direction="row"
+                      spacing={0.75}
+                      useFlexGap
+                      sx={{
+                        flexWrap: "wrap",
+                        mt: 1,
+                      }}
+                    >
                       {tagValues.slice(0, 20).map((item) => (
                         <Chip
                           key={item.value}
@@ -682,12 +724,14 @@ export function MetricsPage() {
                   maxRows={14}
                   fullWidth
                   spellCheck={false}
-                  inputProps={{
-                    "aria-label": "指标 SQL",
-                    style: {
-                      fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
-                      fontSize: 12.5,
-                      lineHeight: 1.6,
+                  slotProps={{
+                    htmlInput: {
+                      "aria-label": "指标 SQL",
+                      style: {
+                        fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
+                        fontSize: 12.5,
+                        lineHeight: 1.6,
+                      },
                     },
                   }}
                 />
@@ -707,17 +751,27 @@ export function MetricsPage() {
                   maxRows={14}
                   fullWidth
                   spellCheck={false}
-                  inputProps={{
-                    "aria-label": "PromQL 查询",
-                    style: {
-                      fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
-                      fontSize: 12.5,
-                      lineHeight: 1.6,
+                  slotProps={{
+                    htmlInput: {
+                      "aria-label": "PromQL 查询",
+                      style: {
+                        fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
+                        fontSize: 12.5,
+                        lineHeight: 1.6,
+                      },
                     },
                   }}
                 />
               )}
-              <Stack direction="row" gap={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
+              <Stack
+                direction="row"
+                useFlexGap
+                sx={{
+                  gap: 0.75,
+                  flexWrap: "wrap",
+                  mt: 1,
+                }}
+              >
                 {activeQuery.mode === "sql" &&
                   activeQuery.columns
                     .slice(0, 8)
@@ -754,7 +808,9 @@ export function MetricsPage() {
                 helperText={
                   formulaEvaluation.error ?? "支持 A-D、数字、括号与 + - * /，按时间点对齐计算。"
                 }
-                inputProps={{ "aria-label": "指标公式" }}
+                slotProps={{
+                  htmlInput: { "aria-label": "指标公式" },
+                }}
               />
             </Box>
           </Paper>
@@ -762,9 +818,12 @@ export function MetricsPage() {
           <Paper variant="outlined" sx={{ overflow: "hidden" }}>
             <Stack
               direction="row"
-              alignItems="center"
-              justifyContent="space-between"
-              sx={{ borderBottom: "1px solid", borderColor: "divider" }}
+              sx={{
+                alignItems: "center",
+                justifyContent: "space-between",
+                borderBottom: "1px solid",
+                borderColor: "divider",
+              }}
             >
               <Tabs value={view} onChange={(_, value: number) => setView(value)}>
                 <Tab icon={<ChartNoAxesCombined size={16} />} iconPosition="start" label="趋势" />

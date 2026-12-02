@@ -432,7 +432,12 @@ function UserTable({
           {users.map((user) => (
             <TableRow key={user.id} hover>
               <TableCell>
-                <Typography variant="body2" fontWeight={650}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    fontWeight: 650,
+                  }}
+                >
                   {user.userName}
                 </Typography>
               </TableCell>
@@ -457,7 +462,14 @@ function UserTable({
                 </Tooltip>
               </TableCell>
               <TableCell>
-                <Stack direction="row" gap={0.5} flexWrap="wrap" useFlexGap>
+                <Stack
+                  direction="row"
+                  useFlexGap
+                  sx={{
+                    gap: 0.5,
+                    flexWrap: "wrap",
+                  }}
+                >
                   {user.groups.length ? (
                     user.groups.map((group) => (
                       <Chip key={group} size="small" variant="outlined" label={group} />
@@ -540,7 +552,12 @@ function GroupTable({
           {groups.map((group) => (
             <TableRow key={group.id} hover>
               <TableCell>
-                <Typography variant="body2" fontWeight={650}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    fontWeight: 650,
+                  }}
+                >
                   {group.name}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
@@ -563,7 +580,14 @@ function GroupTable({
                 </Select>
               </TableCell>
               <TableCell>
-                <Stack direction="row" gap={0.5} flexWrap="wrap" useFlexGap>
+                <Stack
+                  direction="row"
+                  useFlexGap
+                  sx={{
+                    gap: 0.5,
+                    flexWrap: "wrap",
+                  }}
+                >
                   {group.members.map((member) => (
                     <Chip key={member.userId} size="small" label={member.userName} />
                   ))}
@@ -664,7 +688,14 @@ function TokensWorkspace({
 }) {
   return (
     <>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ p: 1.5 }}>
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          p: 1.5,
+        }}
+      >
         <Typography variant="body2" color="text.secondary">
           只读查询 Token 使用 `X-Observatory-Token`，仅允许受控 SQL 查询。
         </Typography>
@@ -762,7 +793,14 @@ function OrganizationsWorkspace({
 }) {
   return (
     <>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ p: 1.5 }}>
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          p: 1.5,
+        }}
+      >
         <Typography variant="body2" color="text.secondary">
           组织对应独立租户库与角色边界。
         </Typography>
@@ -791,7 +829,12 @@ function OrganizationsWorkspace({
             {organizations.map((organization) => (
               <TableRow key={organization.id} hover>
                 <TableCell>
-                  <Typography variant="body2" fontWeight={650}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      fontWeight: 650,
+                    }}
+                  >
                     {organization.name}
                   </Typography>
                   <Typography
@@ -802,7 +845,13 @@ function OrganizationsWorkspace({
                     {organization.id}
                   </Typography>
                   {organization.provisioningError && (
-                    <Typography variant="caption" color="error" display="block">
+                    <Typography
+                      variant="caption"
+                      color="error"
+                      sx={{
+                        display: "block",
+                      }}
+                    >
                       {organization.provisioningError}
                     </Typography>
                   )}
@@ -842,8 +891,10 @@ function OrganizationsWorkspace({
                     <Typography
                       variant="caption"
                       color="text.secondary"
-                      display="block"
-                      sx={{ mt: 0.5 }}
+                      sx={{
+                        display: "block",
+                        mt: 0.5,
+                      }}
                     >
                       {organization.quotaMessage}
                     </Typography>
@@ -1028,42 +1079,54 @@ function TenantQuotaDialog({
               type="number"
               value={qps}
               onChange={(event) => setQps(event.target.value)}
-              inputProps={{ min: 1, max: 10000 }}
+              slotProps={{
+                htmlInput: { min: 1, max: 10000 },
+              }}
             />
             <TextField
               label="查询并发"
               type="number"
               value={concurrency}
               onChange={(event) => setConcurrency(event.target.value)}
-              inputProps={{ min: 1, max: 256 }}
+              slotProps={{
+                htmlInput: { min: 1, max: 256 },
+              }}
             />
             <TextField
               label="写入速率上限 (行/秒)"
               type="number"
               value={ingestRate}
               onChange={(event) => setIngestRate(event.target.value)}
-              inputProps={{ min: 1 }}
+              slotProps={{
+                htmlInput: { min: 1 },
+              }}
             />
             <TextField
               label="24 小时写入上限 (行)"
               type="number"
               value={dailyRows}
               onChange={(event) => setDailyRows(event.target.value)}
-              inputProps={{ min: 1 }}
+              slotProps={{
+                htmlInput: { min: 1 },
+              }}
             />
             <TextField
               label="存储上限 (GiB)"
               type="number"
               value={storageGiB}
               onChange={(event) => setStorageGiB(event.target.value)}
-              inputProps={{ min: 1 }}
+              slotProps={{
+                htmlInput: { min: 1 },
+              }}
             />
             <TextField
               label="指标 series 上限"
               type="number"
               value={series}
               onChange={(event) => setSeries(event.target.value)}
-              inputProps={{ min: 1 }}
+              slotProps={{
+                htmlInput: { min: 1 },
+              }}
             />
           </Box>
           <FormControlLabel
@@ -1216,8 +1279,10 @@ function CreateTokenDialog({
                 value={created.token}
                 fullWidth
                 multiline
-                InputProps={{ readOnly: true }}
-                inputProps={{ style: { fontFamily: "monospace", fontSize: 12.5 } }}
+                slotProps={{
+                  input: { readOnly: true },
+                  htmlInput: { style: { fontFamily: "monospace", fontSize: 12.5 } },
+                }}
               />
               <Button
                 variant="outlined"
