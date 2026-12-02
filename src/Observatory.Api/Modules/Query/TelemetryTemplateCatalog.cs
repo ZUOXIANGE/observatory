@@ -41,6 +41,10 @@ public sealed class TelemetryTemplateCatalog
     private static readonly HashSet<string> LogTables =
         new(StringComparer.OrdinalIgnoreCase) { "opentelemetry_logs", "opentelemetry_traces" };
 
+    private const string LogSeverityPredicate =
+        "AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity) "
+        + "OR (lower(@Severity) IN ('warn', 'warning') AND lower(severity_text) IN ('warn', 'warning')))";
+
     private static readonly HashSet<string> TraceTables =
         new(StringComparer.OrdinalIgnoreCase)
         {
@@ -66,7 +70,7 @@ public sealed class TelemetryTemplateCatalog
         return templateId switch
         {
             "logs.search" => RenderLogSearch(variables, timeRange, requestedLimit),
-            "logs.facets" => RenderLogFacets(timeRange, requestedLimit),
+            "logs.facets" => RenderLogFacets(variables, timeRange, requestedLimit),
             "logs.stats" => RenderLogStats(variables, timeRange),
             "logs.attributes" => RenderLogAttributes(variables, timeRange, requestedLimit),
             "logs.attribute_keys" => RenderLogAttributeKeys(variables, timeRange, requestedLimit),
@@ -144,7 +148,7 @@ public sealed class TelemetryTemplateCatalog
             WHERE timestamp >= @From
               AND timestamp < @To
               AND (@Service IS NULL OR service_name = @Service)
-              AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
+              {LogSeverityPredicate}
               AND (@TraceId IS NULL OR trace_id = @TraceId)
               AND (@Search IS NULL OR body @@ @Search)
               {attributePredicate}
@@ -181,12 +185,18 @@ public sealed class TelemetryTemplateCatalog
             SELECT COUNT(*) AS total,
                    SUM(CASE WHEN lower(severity_text) = 'error' THEN 1 ELSE 0 END) AS errors,
                    SUM(CASE WHEN lower(severity_text) IN ('warn', 'warning') THEN 1 ELSE 0 END) AS warnings,
+                   SUM(CASE WHEN lower(severity_text) = 'info' THEN 1 ELSE 0 END) AS infos,
+                   SUM(CASE WHEN lower(severity_text) = 'debug' THEN 1 ELSE 0 END) AS debugs,
+                   SUM(CASE WHEN lower(severity_text) = 'trace' THEN 1 ELSE 0 END) AS traces,
+                   SUM(CASE WHEN lower(severity_text) = 'fatal' THEN 1 ELSE 0 END) AS fatals,
+                   SUM(CASE WHEN lower(severity_text) NOT IN ('error', 'warn', 'warning', 'info', 'debug', 'trace', 'fatal')
+                            OR severity_text IS NULL THEN 1 ELSE 0 END) AS others,
                    COUNT(DISTINCT service_name) AS services
             FROM opentelemetry_logs
             WHERE timestamp >= @From
               AND timestamp < @To
               AND (@Service IS NULL OR service_name = @Service)
-              AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
+              {LogSeverityPredicate}
               AND (@TraceId IS NULL OR trace_id = @TraceId)
               AND (@Search IS NULL OR body @@ @Search)
               {attributePredicate}
@@ -224,7 +234,7 @@ public sealed class TelemetryTemplateCatalog
             WHERE timestamp >= @From
               AND timestamp < @To
               AND (@Service IS NULL OR service_name = @Service)
-              AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
+              {LogSeverityPredicate}
               AND (@TraceId IS NULL OR trace_id = @TraceId)
               AND (@Search IS NULL OR body @@ @Search)
               {attributePredicate}
@@ -288,7 +298,7 @@ public sealed class TelemetryTemplateCatalog
             WHERE timestamp >= @From
               AND timestamp < @To
               AND (@Service IS NULL OR service_name = @Service)
-              AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
+              {LogSeverityPredicate}
               AND (@TraceId IS NULL OR trace_id = @TraceId)
               AND (@Search IS NULL OR body @@ @Search)
               {attributePredicate}
@@ -327,7 +337,7 @@ public sealed class TelemetryTemplateCatalog
             WHERE timestamp >= @From
               AND timestamp < @To
               AND (@Service IS NULL OR service_name = @Service)
-              AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
+              {LogSeverityPredicate}
               AND (@TraceId IS NULL OR trace_id = @TraceId)
               AND (@Search IS NULL OR body @@ @Search)
               {attributePredicate}
@@ -394,7 +404,7 @@ public sealed class TelemetryTemplateCatalog
             WHERE timestamp >= @From
               AND timestamp < @To
               AND (@Service IS NULL OR service_name = @Service)
-              AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
+              {LogSeverityPredicate}
               AND (@TraceId IS NULL OR trace_id = @TraceId)
               AND (@Search IS NULL OR body @@ @Search)
               AND json_get_string(log_attributes, @AttributeValuePath) IS NOT NULL
@@ -448,6 +458,7 @@ public sealed class TelemetryTemplateCatalog
     }
 
     private static OperationResult<RenderedQuery> RenderLogFacets(
+        QueryVariables variables,
         QueryTimeRange timeRange,
         int requestedLimit)
     {
@@ -462,13 +473,23 @@ public sealed class TelemetryTemplateCatalog
         {
             ["From"] = range.Value!.From!.Value.UtcDateTime,
             ["To"] = range.Value.To!.Value.UtcDateTime,
+            ["Service"] = EmptyToNull(variables.Service),
+            ["Severity"] = EmptyToNull(variables.Severity),
+            ["TraceId"] = EmptyToNull(variables.TraceId),
+            ["Search"] = EmptyToNull(variables.Search),
             ["Limit"] = limit + 1,
         };
-        const string sql = """
+        var attributePredicate = BuildLogAttributePredicate(parameters, variables);
+        var sql = $"""
             SELECT service_name, lower(severity_text) AS severity, COUNT(*) AS total
             FROM opentelemetry_logs
             WHERE timestamp >= @From
               AND timestamp < @To
+              AND (@Service IS NULL OR service_name = @Service)
+              {LogSeverityPredicate}
+              AND (@TraceId IS NULL OR trace_id = @TraceId)
+              AND (@Search IS NULL OR body @@ @Search)
+              {attributePredicate}
               AND service_name IS NOT NULL
               AND service_name <> ''
             GROUP BY service_name, lower(severity_text)
@@ -524,7 +545,7 @@ public sealed class TelemetryTemplateCatalog
             WHERE timestamp >= @From
               AND timestamp < @To
               AND (@Service IS NULL OR service_name = @Service)
-              AND (@Severity IS NULL OR lower(severity_text) = lower(@Severity))
+              {LogSeverityPredicate}
               AND (@TraceId IS NULL OR trace_id = @TraceId)
               AND (@Search IS NULL OR body @@ @Search)
               {attributePredicate}

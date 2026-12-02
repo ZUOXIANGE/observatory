@@ -33,6 +33,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { JsonBlock as HighlightedJson } from "../../shared/components/JsonView";
 import type { TraceResponse, TraceSpan } from "../../shared/types";
 import { formatDuration, formatTimestamp, parseJson } from "../../shared/utils";
 
@@ -943,22 +944,7 @@ function JsonBlock({ title, value }: { title: string; value: unknown }) {
       >
         {title}
       </Typography>
-      <Box
-        component="pre"
-        sx={{
-          m: 0,
-          mt: 0.5,
-          p: 1.25,
-          maxHeight: 180,
-          overflow: "auto",
-          bgcolor: "#162622",
-          color: "#dfe9e4",
-          fontSize: 12,
-          borderRadius: 1,
-        }}
-      >
-        {JSON.stringify(value ?? {}, null, 2)}
-      </Box>
+      <HighlightedJson value={value ?? {}} dark dense maxHeight={180} sx={{ mt: 0.5, border: 0 }} />
     </Box>
   );
 }

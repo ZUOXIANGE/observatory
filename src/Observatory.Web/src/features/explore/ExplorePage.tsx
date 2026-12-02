@@ -22,6 +22,8 @@ import {
 } from "@mui/material";
 import { Clock3, Download, History, Play, Trash2 } from "lucide-react";
 import { useAuth } from "../../shared/auth/AuthProvider";
+import { JsonInline } from "../../shared/components/JsonView";
+import { isJsonLike } from "../../shared/jsonHighlight";
 import { PageHeader } from "../../shared/components/PageHeader";
 import { EmptyState, ErrorState } from "../../shared/components/PageState";
 import type { TelemetryQueryResult, TelemetryRow } from "../../shared/types";
@@ -354,7 +356,11 @@ export function ExplorePage() {
                               fontSize: 12.5,
                             }}
                           >
-                            {formatCell(row[column])}
+                            {isJsonLike(row[column]) ? (
+                              <JsonInline value={row[column]} />
+                            ) : (
+                              formatCell(row[column])
+                            )}
                           </TableCell>
                         ))}
                       </TableRow>

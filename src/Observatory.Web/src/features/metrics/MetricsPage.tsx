@@ -49,6 +49,8 @@ import {
 } from "lucide-react";
 import { toQueryString } from "../../shared/api/client";
 import { useAuth } from "../../shared/auth/AuthProvider";
+import { JsonInline } from "../../shared/components/JsonView";
+import { isJsonLike } from "../../shared/jsonHighlight";
 import { PageHeader } from "../../shared/components/PageHeader";
 import { EmptyState, ErrorState } from "../../shared/components/PageState";
 import { SavedSearchBar } from "../../shared/components/SavedSearchBar";
@@ -1491,7 +1493,11 @@ function MetricTable({ result }: { result: TelemetryQueryResult }) {
                       cursor: "pointer",
                     }}
                   >
-                    {formatMetricCell(row[column])}
+                    {isJsonLike(row[column]) ? (
+                      <JsonInline value={row[column]} />
+                    ) : (
+                      formatMetricCell(row[column])
+                    )}
                   </TableCell>
                 ))}
               </TableRow>

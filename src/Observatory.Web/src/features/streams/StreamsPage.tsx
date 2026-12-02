@@ -34,6 +34,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { useAuth } from "../../shared/auth/AuthProvider";
+import { JsonInline } from "../../shared/components/JsonView";
+import { isJsonLike } from "../../shared/jsonHighlight";
 import { PageHeader } from "../../shared/components/PageHeader";
 import { EmptyState, ErrorState } from "../../shared/components/PageState";
 import type { TelemetryQueryResult } from "../../shared/types";
@@ -934,7 +936,11 @@ function StreamPreview({ result }: { result: TelemetryQueryResult }) {
                     fontSize: 12.5,
                   }}
                 >
-                  {formatValue(row[column])}
+                  {isJsonLike(row[column]) ? (
+                    <JsonInline value={row[column]} />
+                  ) : (
+                    formatValue(row[column])
+                  )}
                 </TableCell>
               ))}
             </TableRow>

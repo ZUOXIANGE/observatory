@@ -48,6 +48,7 @@ import {
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../../shared/auth/AuthProvider";
+import { JsonTokens } from "../../shared/components/JsonView";
 import { EmptyState, ErrorState, LoadingState } from "../../shared/components/PageState";
 import { MultiSeriesChart } from "../../shared/components/MultiSeriesChart";
 import { dashboardPanelPresets } from "./dashboardTemplates";
@@ -743,16 +744,28 @@ ORDER BY timestamp`;
                   component="span"
                   sx={{
                     display: "block",
-                    color:
+                    bgcolor:
                       line.kind === "added"
-                        ? "success.dark"
+                        ? "rgba(54,123,93,.08)"
                         : line.kind === "removed"
-                          ? "error.dark"
-                          : "text.secondary",
+                          ? "rgba(186,75,60,.08)"
+                          : undefined,
                   }}
                 >
-                  {line.kind === "added" ? "+" : line.kind === "removed" ? "-" : " "}
-                  {line.text}
+                  <Box
+                    component="span"
+                    sx={{
+                      color:
+                        line.kind === "added"
+                          ? "success.dark"
+                          : line.kind === "removed"
+                            ? "error.dark"
+                            : "text.secondary",
+                    }}
+                  >
+                    {line.kind === "added" ? "+" : line.kind === "removed" ? "-" : " "}
+                  </Box>
+                  <JsonTokens text={line.text} />
                 </Box>
               ))}
             </Box>

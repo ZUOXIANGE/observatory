@@ -30,6 +30,13 @@ public sealed class TraceEndpoints : IEndpoint
 
     private static async Task<IResult> LogFacetsAsync(
         Guid? tenantId,
+        string? service,
+        string? severity,
+        string? traceId,
+        string? search,
+        string? attributeKey,
+        string? attributeValue,
+        string? attributeFilters,
         DateTimeOffset? from,
         DateTimeOffset? to,
         ClaimsPrincipal principal,
@@ -42,13 +49,31 @@ public sealed class TraceEndpoints : IEndpoint
         {
             return Unauthorized();
         }
+        var parsedFilters = LogAttributeFilterParser.Parse(
+            attributeFilters,
+            attributeKey,
+            attributeValue);
+        if (!parsedFilters.IsSuccess)
+        {
+            return Results.Ok(new ApiEnvelope<TelemetryQueryResult>(
+                parsedFilters.Code,
+                parsedFilters.Message,
+                null));
+        }
 
         var result = await queryService.ExecuteTemplateAsync(
             user,
             new TelemetryQueryRequest(
                 "logs.facets",
                 tenantId,
-                new QueryVariables(),
+                new QueryVariables(
+                    Service: service,
+                    Severity: severity,
+                    TraceId: traceId,
+                    Search: search,
+                    AttributeKey: attributeKey,
+                    AttributeValue: attributeValue,
+                    AttributeFilters: parsedFilters.Value),
                 new QueryTimeRange(from, to),
                 500),
             cancellationToken);

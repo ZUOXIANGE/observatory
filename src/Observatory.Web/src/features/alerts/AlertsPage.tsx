@@ -44,6 +44,7 @@ import {
 } from "lucide-react";
 import { toQueryString } from "../../shared/api/client";
 import { useAuth } from "../../shared/auth/AuthProvider";
+import { JsonBlock, JsonInline } from "../../shared/components/JsonView";
 import { PageHeader } from "../../shared/components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../shared/components/PageState";
 import { formatTimestamp } from "../../shared/utils";
@@ -693,7 +694,7 @@ function ChannelsWorkspace({
                       fontSize: 12,
                     }}
                   >
-                    {channel.configJson}
+                    <JsonInline text={channel.configJson} />
                   </TableCell>
                   <TableCell>
                     <Switch
@@ -1483,19 +1484,7 @@ function ChannelDetailDialog({
               <Typography variant="body2" color="text.secondary">
                 配置
               </Typography>
-              <Box
-                component="pre"
-                sx={{
-                  m: 0,
-                  p: 1.5,
-                  borderRadius: 1,
-                  bgcolor: "action.hover",
-                  fontSize: 12,
-                  overflowX: "auto",
-                }}
-              >
-                {formatChannelConfig(channel.configJson)}
-              </Box>
+              <JsonBlock text={channel.configJson} maxHeight={280} dense />
             </Stack>
           )}
         </DialogContent>
@@ -1613,14 +1602,6 @@ function SendTestDialog({
       </DialogActions>
     </Dialog>
   );
-}
-
-function formatChannelConfig(json: string) {
-  try {
-    return JSON.stringify(JSON.parse(json), null, 2);
-  } catch {
-    return json;
-  }
 }
 
 function CreateSilenceDialog({

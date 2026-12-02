@@ -27,6 +27,7 @@ import {
 import { CheckCircle2, CircleAlert, MessageSquare, Plus, RefreshCw, RotateCcw } from "lucide-react";
 import { toQueryString } from "../../shared/api/client";
 import { useAuth } from "../../shared/auth/AuthProvider";
+import { JsonBlock } from "../../shared/components/JsonView";
 import { PageHeader } from "../../shared/components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../shared/components/PageState";
 import { formatTimestamp } from "../../shared/utils";
@@ -676,19 +677,7 @@ function IncidentDetailDialog({
                 ))}
               </Stack>
             ) : tab === 1 ? (
-              <Box
-                component="pre"
-                sx={{
-                  m: 0,
-                  p: 1.5,
-                  bgcolor: "#f3f0e8",
-                  borderRadius: 1,
-                  fontSize: 12.5,
-                  overflow: "auto",
-                }}
-              >
-                {JSON.stringify(JSON.parse(incident.labelsJson || "{}"), null, 2)}
-              </Box>
+              <JsonBlock text={incident.labelsJson || "{}"} maxHeight={360} />
             ) : (
               <Stack spacing={2}>
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
