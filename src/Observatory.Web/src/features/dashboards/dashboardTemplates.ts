@@ -351,9 +351,13 @@ ORDER BY value DESC
 LIMIT 10`.trim();
 
 const dbConnectionsSql = `
-SELECT MAX(greptime_value) AS value
-FROM db_client_connection_count
-WHERE ${metricWindow}`.trim();
+SELECT SUM(state_value) AS value
+FROM (
+  SELECT state, MAX(greptime_value) AS state_value
+  FROM db_client_connection_count
+  WHERE ${metricWindow}
+  GROUP BY state
+) AS per_state`.trim();
 
 const kafkaLagSql = `
 SELECT MAX(greptime_value) AS value
@@ -407,7 +411,7 @@ FROM (
          MAX(greptime_value) AS max_value,
          MIN(greptime_value) AS min_value,
          MAX(greptime_timestamp) AS greptime_timestamp
-  FROM observatory_http_requests_total
+  FROM http_server_request_duration_seconds_count
   WHERE ${metricWindow}
     AND ${platformServiceFilter}
   GROUP BY http_response_status_code
@@ -424,7 +428,7 @@ FROM (
          MAX(greptime_value) AS max_value,
          MIN(greptime_value) AS min_value,
          MAX(greptime_timestamp) AS greptime_timestamp
-  FROM observatory_http_requests_total
+  FROM http_server_request_duration_seconds_count
   WHERE ${metricWindow}
     AND ${platformServiceFilter}
   GROUP BY http_response_status_code
@@ -461,9 +465,15 @@ ORDER BY timestamp DESC
 LIMIT 20`.trim();
 
 const dbConnectionTrendSql = `
-SELECT ${metricBucketExpression} AS timestamp, MAX(greptime_value) AS value
-FROM db_client_connection_count
-WHERE ${metricWindow}
+SELECT timestamp, SUM(state_value) AS value
+FROM (
+  SELECT ${metricBucketExpression} AS timestamp,
+         state,
+         MAX(greptime_value) AS state_value
+  FROM db_client_connection_count
+  WHERE ${metricWindow}
+  GROUP BY timestamp, state
+) AS per_state
 GROUP BY timestamp
 ORDER BY timestamp`.trim();
 
@@ -489,9 +499,15 @@ LIMIT 10`.trim();
 
 const topDbPoolsSql = `
 SELECT db_client_connection_pool_name AS series,
-       MAX(greptime_value) AS value
-FROM db_client_connection_count
-WHERE ${metricWindow}
+       SUM(state_value) AS value
+FROM (
+  SELECT db_client_connection_pool_name,
+         state,
+         MAX(greptime_value) AS state_value
+  FROM db_client_connection_count
+  WHERE ${metricWindow}
+  GROUP BY db_client_connection_pool_name, state
+) AS per_pool
 GROUP BY db_client_connection_pool_name
 ORDER BY value DESC
 LIMIT 10`.trim();

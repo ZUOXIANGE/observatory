@@ -46,4 +46,36 @@ public sealed class ObservabilityOptionsTests
 
         options.Validate();
     }
+
+    [Theory]
+    [InlineData("Grpc")]
+    [InlineData("HttpProtobuf")]
+    [InlineData("http/protobuf")]
+    public void Accepts_supported_otlp_protocols(string protocol)
+    {
+        var options = new ObservabilityOptions { OtlpProtocol = protocol };
+
+        options.Validate();
+    }
+
+    [Fact]
+    public void Rejects_unknown_protocol_and_compression()
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            new ObservabilityOptions { OtlpProtocol = "grpc-web" }.Validate());
+        Assert.Throws<InvalidOperationException>(() =>
+            new ObservabilityOptions { OtlpCompression = "br" }.Validate());
+    }
+
+    [Fact]
+    public void Rejects_a_batch_size_larger_than_the_queue()
+    {
+        var options = new ObservabilityOptions
+        {
+            BatchMaxQueueSize = 128,
+            BatchMaxExportBatchSize = 256,
+        };
+
+        Assert.Throws<InvalidOperationException>(options.Validate);
+    }
 }

@@ -1,11 +1,13 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
 
 namespace Observatory.Api.Modules.Alerting;
 
 public sealed class NotificationDeliveryWorker(
     IServiceScopeFactory scopeFactory,
+    PlatformMetrics metrics,
     TimeProvider clock,
     ILogger<NotificationDeliveryWorker> logger) : BackgroundService
 {
@@ -160,6 +162,12 @@ public sealed class NotificationDeliveryWorker(
                 grouped.NextAttemptAt = null;
             }
             await db.SaveChangesAsync(cancellationToken);
+            using var activity = PlatformActivitySource.Start(
+                "notification.deliver",
+                "notification.deliver",
+                primary.TenantId.ToString());
+            activity?.SetTag("notification.channel", channel.Type);
+            activity?.SetTag("notification.delivery_id", primary.Id);
             try
             {
                 await dispatcher.SendDeliveryAsync(primary.Id, cancellationToken);
@@ -170,6 +178,8 @@ public sealed class NotificationDeliveryWorker(
                 {
                     grouped.GroupedIntoDeliveryId = primary.Id;
                 }
+                metrics.NotificationDelivered(channel.Type, "sent");
+                PlatformActivitySource.Complete(activity, "succeeded");
             }
             catch (Exception exception) when (
                 exception is HttpRequestException or
@@ -200,6 +210,8 @@ public sealed class NotificationDeliveryWorker(
                     "Notification delivery {DeliveryId} failed on attempt {Attempt}.",
                     primary.Id,
                     primary.AttemptCount);
+                metrics.NotificationDelivered(channel.Type, primary.Status);
+                PlatformActivitySource.Fail(activity, exception);
             }
             await db.SaveChangesAsync(cancellationToken);
         }

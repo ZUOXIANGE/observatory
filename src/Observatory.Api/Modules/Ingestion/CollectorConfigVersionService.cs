@@ -133,6 +133,10 @@ public sealed class CollectorConfigVersionService(
         string action,
         CancellationToken cancellationToken)
     {
+        using var activity = PlatformActivitySource.Start(
+            "config.publish",
+            "config.publish");
+        activity?.SetTag("config.action", action);
         var checksum = Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(content))).ToLowerInvariant();
         var activeRows = await db.IngestionConfigVersions
@@ -174,6 +178,7 @@ public sealed class CollectorConfigVersionService(
                     exception,
                     "Collector config version {Version} was stored but file publication failed.",
                     entity.Version);
+                PlatformActivitySource.Complete(activity, "failed");
                 return OperationResult<CollectorConfigVersionSummary>.Failure(
                     BusinessCodes.InternalError,
                     "配置版本已保存，但写入运行目录失败。",
@@ -189,6 +194,8 @@ public sealed class CollectorConfigVersionService(
             "allowed",
             $"version={entity.Version};checksum={entity.Checksum}");
         metrics.ConfigPublished(action);
+        activity?.SetTag("config.version", entity.Version);
+        PlatformActivitySource.Complete(activity, "succeeded");
         return OperationResult<CollectorConfigVersionSummary>.Success(ToSummary(entity));
     }
 

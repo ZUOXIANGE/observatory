@@ -29,9 +29,20 @@ public sealed class TelemetryQueryService(
         TelemetryQueryRequest request,
         CancellationToken cancellationToken)
     {
+        using var activity = PlatformActivitySource.Start(
+            "query.template",
+            "query.template",
+            request.TenantId.ToString());
+        using var scope = logger.BeginScope(new Dictionary<string, object?>
+        {
+            ["tenant_id"] = request.TenantId.ToString(),
+            ["user_id"] = user.UserId.ToString(),
+            ["query.kind"] = "template",
+        });
         var tenant = await tenantAccess.ResolveAsync(user, request.TenantId, cancellationToken);
         if (!tenant.IsSuccess)
         {
+            PlatformActivitySource.Complete(activity, "denied");
             audit.Record(user.UserId, request.TenantId, "query.template", "telemetry", "denied",
                 request.TemplateId);
             return OperationResult<TelemetryQueryResult>.Failure(tenant.Code, tenant.Message);
@@ -44,6 +55,7 @@ public sealed class TelemetryQueryService(
             request.Limit);
         if (!rendered.IsSuccess)
         {
+            PlatformActivitySource.Complete(activity, "rejected");
             audit.Record(user.UserId, request.TenantId, "query.template", "telemetry", "rejected",
                 request.TemplateId);
             return OperationResult<TelemetryQueryResult>.Failure(rendered.Code, rendered.Message);
@@ -54,6 +66,8 @@ public sealed class TelemetryQueryService(
             rendered.Value.AllowedTables);
         if (!validation.IsAllowed)
         {
+            PlatformActivitySource.Complete(activity, "rejected");
+            metrics.QueryRejected("sql_guard");
             audit.Record(user.UserId, request.TenantId, "query.template", "telemetry", "rejected",
                 request.TemplateId);
             return OperationResult<TelemetryQueryResult>.Failure(
@@ -67,7 +81,9 @@ public sealed class TelemetryQueryService(
             tenant.Value.Tenant.QueryRequestsPerSecond);
         if (queryDecision.Lease is null)
         {
+            PlatformActivitySource.Complete(activity, "rate_limited");
             metrics.QueryCompleted("template", "rate_limited", 0);
+            metrics.QueryRejected("rate_limited");
             return OperationResult<TelemetryQueryResult>.Failure(
                 BusinessCodes.RateLimited,
                 queryDecision.Message!);
@@ -82,10 +98,17 @@ public sealed class TelemetryQueryService(
             rendered.Value.Parameters,
             NormalizeLimit(request.Limit, 100, 2000),
             cancellationToken);
+        var duration = clock.GetElapsedTime(started).TotalMilliseconds;
         metrics.QueryCompleted(
             "template",
             result.IsSuccess ? "succeeded" : "failed",
-            clock.GetElapsedTime(started).TotalMilliseconds);
+            duration);
+        activity?.SetTag("query.kind", "template");
+        activity?.SetTag("query.template_id", rendered.Value.TemplateId);
+        activity?.SetTag("query.rows", result.Value?.Rows.Count ?? 0);
+        PlatformActivitySource.Complete(
+            activity,
+            result.IsSuccess ? "succeeded" : "failed");
         audit.Record(user.UserId, request.TenantId, "query.template", "telemetry",
             result.IsSuccess ? "allowed" : "rejected", request.TemplateId);
         return result;
@@ -96,10 +119,21 @@ public sealed class TelemetryQueryService(
         TenantSqlRequest request,
         CancellationToken cancellationToken)
     {
+        using var activity = PlatformActivitySource.Start(
+            "query.sql",
+            "query.sql",
+            request.TenantId.ToString());
+        using var scope = logger.BeginScope(new Dictionary<string, object?>
+        {
+            ["tenant_id"] = request.TenantId.ToString(),
+            ["user_id"] = user.UserId.ToString(),
+            ["query.kind"] = "sql",
+        });
         var started = clock.GetTimestamp();
         var tenant = await tenantAccess.ResolveAsync(user, request.TenantId, cancellationToken);
         if (!tenant.IsSuccess)
         {
+            PlatformActivitySource.Complete(activity, "denied");
             audit.Record(user.UserId, request.TenantId, "query.sql", "telemetry", "denied",
                 TruncateSql(request.Sql));
             return OperationResult<TelemetryQueryResult>.Failure(tenant.Code, tenant.Message);
@@ -110,6 +144,7 @@ public sealed class TelemetryQueryService(
             cancellationToken);
         if (!tables.IsSuccess)
         {
+            PlatformActivitySource.Complete(activity, "failed");
             return OperationResult<TelemetryQueryResult>.Failure(
                 tables.Code,
                 tables.Message);
@@ -121,6 +156,8 @@ public sealed class TelemetryQueryService(
             requireTimeConstraint: true);
         if (!validation.IsAllowed)
         {
+            PlatformActivitySource.Complete(activity, "rejected");
+            metrics.QueryRejected("sql_guard");
             await RecordHistoryAsync(
                 request,
                 user,
@@ -146,7 +183,9 @@ public sealed class TelemetryQueryService(
             tenant.Value.Tenant.QueryRequestsPerSecond);
         if (queryDecision.Lease is null)
         {
+            PlatformActivitySource.Complete(activity, "rate_limited");
             metrics.QueryCompleted("tenant.sql", "rate_limited", 0);
+            metrics.QueryRejected("rate_limited");
             return OperationResult<TelemetryQueryResult>.Failure(
                 BusinessCodes.RateLimited,
                 queryDecision.Message!);
@@ -164,6 +203,11 @@ public sealed class TelemetryQueryService(
             "tenant.sql",
             result.IsSuccess ? "succeeded" : "failed",
             clock.GetElapsedTime(started).TotalMilliseconds);
+        activity?.SetTag("query.kind", "sql");
+        activity?.SetTag("query.rows", result.Value?.Rows.Count ?? 0);
+        PlatformActivitySource.Complete(
+            activity,
+            result.IsSuccess ? "succeeded" : "failed");
         await RecordHistoryAsync(
             request,
             user,

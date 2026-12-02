@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.DependencyInjection;
+using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Modules.Ingestion;
 
 namespace Observatory.Api.Modules.Query;
@@ -9,6 +10,7 @@ namespace Observatory.Api.Modules.Query;
 public sealed class TenantTableCatalogCache(
     IStreamCatalogDriver catalog,
     TelemetryOptions options,
+    PlatformMetrics metrics,
     TimeProvider clock)
 {
     private readonly ConcurrentDictionary<string, CacheEntry> _cache =
@@ -25,6 +27,7 @@ public sealed class TenantTableCatalogCache(
         if (_cache.TryGetValue(storageDatabase, out var cached) &&
             cached.ExpiresAt > now)
         {
+            metrics.QueryCacheAccessed("hit", "tenant_tables");
             return OperationResult<IReadOnlySet<string>>.Success(cached.Tables);
         }
 
@@ -35,9 +38,11 @@ public sealed class TenantTableCatalogCache(
             if (_cache.TryGetValue(storageDatabase, out cached) &&
                 cached.ExpiresAt > now)
             {
+                metrics.QueryCacheAccessed("hit", "tenant_tables");
                 return OperationResult<IReadOnlySet<string>>.Success(cached.Tables);
             }
 
+            metrics.QueryCacheAccessed("miss", "tenant_tables");
             var listed = await catalog.ListAsync(
                 storageDatabase,
                 cancellationToken);

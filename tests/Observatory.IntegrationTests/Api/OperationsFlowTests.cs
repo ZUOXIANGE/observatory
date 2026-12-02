@@ -1,4 +1,6 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using Observatory.Api.Infrastructure.Observability;
 
 namespace Observatory.IntegrationTests.Api;
 
@@ -9,6 +11,11 @@ public sealed class OperationsFlowTests
     {
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
+
+        var platformMetrics = factory.Services.GetRequiredService<PlatformMetrics>();
+        platformMetrics.QueryCompleted("tenant.sql", "succeeded", 25);
+        platformMetrics.AuditFlushFailed();
+        platformMetrics.TenantQuotaEvaluated("ok");
 
         var ready = await client.GetAsync(
             "/health/ready",
@@ -22,5 +29,14 @@ public sealed class OperationsFlowTests
         Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
         Assert.Equal(HttpStatusCode.OK, metrics.StatusCode);
         Assert.Contains("observatory_build_info", metricsText, StringComparison.Ordinal);
+        Assert.Contains("observatory_query_total", metricsText, StringComparison.Ordinal);
+        Assert.Contains(
+            "observatory_audit_flush_failures_total",
+            metricsText,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "observatory_tenant_quota_evaluation_total",
+            metricsText,
+            StringComparison.Ordinal);
     }
 }

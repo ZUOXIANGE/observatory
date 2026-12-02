@@ -37,6 +37,12 @@ public sealed class AuditSpool(AuditOptions options)
         }
     }
 
+    public long Count()
+    {
+        Directory.CreateDirectory(_directory);
+        return Directory.EnumerateFiles(_directory, "*.json").LongCount();
+    }
+
     public IReadOnlyList<AuditSpoolItem> ReadBatch(int maximum)
     {
         Directory.CreateDirectory(_directory);

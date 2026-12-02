@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
@@ -26,6 +27,11 @@ public sealed class AuditFlushService(
                 continue;
             }
 
+            using var activity = PlatformActivitySource.Start(
+                "audit.flush",
+                "audit.flush");
+            activity?.SetTag("audit.batch_size", batch.Count);
+            var started = Stopwatch.GetTimestamp();
             try
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
@@ -54,9 +60,14 @@ public sealed class AuditFlushService(
                     }));
                 await db.SaveChangesAsync(stoppingToken);
                 buffer.Acknowledge(batch);
+                metrics.AuditFlushCompleted(
+                    batch.Count,
+                    Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                PlatformActivitySource.Complete(activity, "succeeded");
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
+                PlatformActivitySource.Complete(activity, "failed");
                 metrics.AuditFlushFailed();
                 logger.LogWarning(
                     exception,

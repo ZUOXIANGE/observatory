@@ -31,7 +31,7 @@ cd D:\AI\Otel
 验证控制面数据已经落库：
 
 ```powershell
-$body = @{ sql = "SELECT service_name, COUNT(*) AS points FROM observatory_http_requests_total WHERE greptime_timestamp >= now() - INTERVAL '15 minute' GROUP BY service_name" }
+$body = @{ sql = "SELECT service_name, COUNT(*) AS points FROM http_server_request_duration_seconds_count WHERE greptime_timestamp >= now() - INTERVAL '15 minute' GROUP BY service_name" }
 Invoke-RestMethod -Method Post `
   -Uri 'http://localhost:14300/v1/sql?db=t_platform' `
   -ContentType 'application/x-www-form-urlencoded' `
@@ -47,9 +47,24 @@ Invoke-RestMethod -Method Post `
 |---|---|---|
 | `Enabled` | `true` | 是否启用平台自身 OTLP 导出 |
 | `OtlpEndpoint` | `http://localhost:4317` | Compose 内为 `http://otel-collector:4317` |
+| `OtlpProtocol` | `Grpc` | `Grpc` 或 `HttpProtobuf` |
+| `OtlpCompression` | `none` | `none` 或 `gzip` |
+| `OtlpTimeoutMilliseconds` | `10000` | 单次导出超时 |
+| `ServiceNamespace` | `observatory` | 资源属性 `service.namespace` |
+| `ServiceVersion` | 空 | 为空时取程序集版本 |
+| `CommitSha` | 空 | 资源属性 `observatory.commit_sha` |
 | `TenantId` | `10000000-0000-0000-0000-000000000002` | 平台租户 |
 | `MetricExportIntervalMilliseconds` | `15000` | 指标导出间隔 |
 | `ExportLogs` | `true` | 是否同时导出结构化日志 |
+| `RecordDbStatement` | `false` | 是否在 DB span 中记录 SQL 文本 |
+| `BatchMaxQueueSize` | `2048` | 批量导出队列上限 |
+| `BatchMaxExportBatchSize` | `512` | 单批最大条数 |
+| `BatchScheduledDelayMilliseconds` | `5000` | 批量导出调度间隔 |
+| `BatchExportTimeoutMilliseconds` | `30000` | 单批导出超时 |
+
+数据库层由 `Npgsql.OpenTelemetry` 产出 `db.client.operation.duration`、
+连接池数量与字节吞吐等标准指标；`RecordDbStatement=false` 时会移除
+`db.statement` 等 SQL 文本属性，同时 EF Core 命令日志被限制在 Warning。
 
 ## 停止
 
@@ -134,6 +149,14 @@ dotnet run --project src/Observatory.Api --urls http://localhost:5080
 
 ```powershell
 cd src/Observatory.Web
+npm run dev
+```
+
+浏览器链路需要显式开启，Collector 已映射 `4318` 并启用 CORS：
+
+```powershell
+$env:VITE_OTEL_ENABLED = "true"
+$env:VITE_OTEL_ENDPOINT = "http://localhost:4318/v1/traces"
 npm run dev
 ```
 

@@ -55,6 +55,9 @@ public sealed partial class CollectorConfigRenderer
         yaml.AppendLine("        endpoint: 0.0.0.0:4317");
         yaml.AppendLine("      http:");
         yaml.AppendLine("        endpoint: 0.0.0.0:4318");
+        yaml.AppendLine("        cors:");
+        yaml.AppendLine("          allowed_origins: [\"*\"]");
+        yaml.AppendLine("          allowed_headers: [\"*\"]");
         if (platformTenant is not null)
         {
             yaml.AppendLine("  prometheus/self:");
@@ -74,6 +77,10 @@ public sealed partial class CollectorConfigRenderer
         yaml.AppendLine("    check_interval: 1s");
         yaml.AppendLine("    limit_mib: 1024");
         yaml.AppendLine("    spike_limit_mib: 256");
+        yaml.AppendLine("  batch:");
+        yaml.AppendLine("    send_batch_size: 8192");
+        yaml.AppendLine("    send_batch_max_size: 16384");
+        yaml.AppendLine("    timeout: 5s");
         if (platformTenant is not null)
         {
             yaml.AppendLine("  resource/self:");
@@ -170,7 +177,7 @@ public sealed partial class CollectorConfigRenderer
         {
             yaml.AppendLine("    metrics/self:");
             yaml.AppendLine("      receivers: [prometheus/self]");
-            yaml.AppendLine("      processors: [memory_limiter, resource/self]");
+            yaml.AppendLine("      processors: [memory_limiter, resource/self, batch]");
             yaml.AppendLine("      exporters: [otlp_http/metrics/t_platform]");
         }
         RenderQuarantinePipeline(yaml, "metrics");
@@ -236,7 +243,11 @@ public sealed partial class CollectorConfigRenderer
         yaml.AppendLine($"      receivers: [routing/{signal}]");
         if (processor is not null)
         {
-            yaml.AppendLine($"      processors: [{processor}]");
+            yaml.AppendLine($"      processors: [{processor}, batch]");
+        }
+        else
+        {
+            yaml.AppendLine("      processors: [batch]");
         }
         yaml.AppendLine($"      exporters: [otlp_http/{signal}/{suffix}]");
     }

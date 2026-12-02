@@ -14,7 +14,8 @@ public sealed record ReadinessReport(
 public sealed class PlatformReadinessService(
     PlatformDbContext db,
     IHttpClientFactory httpClientFactory,
-    TelemetryOptions telemetry)
+    TelemetryOptions telemetry,
+    PlatformMetrics metrics)
 {
     public async Task<ReadinessReport> CheckAsync(CancellationToken cancellationToken)
     {
@@ -34,6 +35,8 @@ public sealed class PlatformReadinessService(
                 false,
                 "平台元数据数据库不可连接。"));
         }
+
+        metrics.SetDependencyHealth("postgres", checks[^1].Ready);
 
         if (string.Equals(telemetry.Driver, "Demo", StringComparison.OrdinalIgnoreCase))
         {
@@ -69,6 +72,8 @@ public sealed class PlatformReadinessService(
                     "GreptimeDB 健康检查失败。"));
             }
         }
+
+        metrics.SetDependencyHealth("greptimedb", checks[^1].Ready);
 
         return new ReadinessReport(
             checks.All(item => item.Ready),

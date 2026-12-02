@@ -40,6 +40,17 @@ controlPlane:
     traceSampleRatio: 1
     metricExportIntervalMilliseconds: 15000
     exportLogs: true
+    otlpProtocol: Grpc
+    otlpCompression: gzip
+    otlpTimeoutMilliseconds: 10000
+    serviceNamespace: observatory
+    serviceVersion: ""
+    commitSha: ""
+    recordDbStatement: false
+    batchMaxQueueSize: 2048
+    batchMaxExportBatchSize: 512
+    batchScheduledDelayMilliseconds: 5000
+    batchExportTimeoutMilliseconds: 30000
   podDisruptionBudget:
     minAvailable: 1
 

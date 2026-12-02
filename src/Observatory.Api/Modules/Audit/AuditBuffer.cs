@@ -15,13 +15,18 @@ public sealed record AuditEntry(
 [RegisterSingleton]
 public sealed class AuditBuffer(AuditSpool spool, TimeProvider clock)
 {
+    private long _pendingCount = spool.Count();
+
+    public long PendingCount => Interlocked.Read(ref _pendingCount);
+
     public void Record(
         Guid userId,
         Guid? tenantId,
         string action,
         string resourceType,
         string outcome,
-        string? detail) =>
+        string? detail)
+    {
         spool.Append(new AuditEntry(
             Guid.NewGuid(),
             userId,
@@ -31,11 +36,16 @@ public sealed class AuditBuffer(AuditSpool spool, TimeProvider clock)
             outcome,
             detail,
             clock.GetUtcNow()));
+        Interlocked.Increment(ref _pendingCount);
+    }
 
     public IReadOnlyList<AuditSpoolItem> ReadBatch(int maximum) =>
         spool.ReadBatch(maximum);
 
-    public void Acknowledge(IReadOnlyList<AuditSpoolItem> items) =>
+    public void Acknowledge(IReadOnlyList<AuditSpoolItem> items)
+    {
         spool.Delete(items);
+        Interlocked.Add(ref _pendingCount, -items.Count);
+    }
 }
 

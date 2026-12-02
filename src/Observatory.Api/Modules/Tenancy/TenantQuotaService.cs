@@ -114,11 +114,16 @@ public sealed class TenantQuotaService(
             bool publishCollectorConfig,
             CancellationToken cancellationToken)
     {
+        using var activity = PlatformActivitySource.Start(
+            "tenant.quota.evaluate",
+            "tenant.quota.evaluate",
+            tenantId.ToString());
         var tenant = await db.Tenants.SingleOrDefaultAsync(
             item => item.Id == tenantId,
             cancellationToken);
         if (tenant is null)
         {
+            PlatformActivitySource.Complete(activity, "not_found");
             return OperationResult<Infrastructure.Persistence.Entities.Tenant>.Failure(
                 BusinessCodes.NotFound,
                 "租户不存在。");
@@ -130,6 +135,7 @@ public sealed class TenantQuotaService(
             cancellationToken);
         if (!result.IsSuccess)
         {
+            PlatformActivitySource.Complete(activity, "unknown");
             tenant.QuotaStatus = "unknown";
             tenant.QuotaMessage = result.Message;
             tenant.UsageUpdatedAt = clock.GetUtcNow();
@@ -156,6 +162,8 @@ public sealed class TenantQuotaService(
         tenant.QuotaMessage = evaluation.Message;
         await db.SaveChangesAsync(cancellationToken);
         metrics.TenantQuotaEvaluated(evaluation.Status);
+        activity?.SetTag("quota.status", evaluation.Status);
+        PlatformActivitySource.Complete(activity, evaluation.Status);
 
         if (before != evaluation.Status)
         {
@@ -175,6 +183,7 @@ public sealed class TenantQuotaService(
                 cancellationToken);
             if (!published.IsSuccess)
             {
+                PlatformActivitySource.Complete(activity, "partially_succeeded");
                 return OperationResult<Infrastructure.Persistence.Entities.Tenant>.Failure(
                     published.Code,
                     $"用量已更新，但 Collector 配置发布失败：{published.Message}",

@@ -6,6 +6,9 @@ receivers:
         endpoint: 0.0.0.0:4317
       http:
         endpoint: 0.0.0.0:4318
+        cors:
+          allowed_origins: ["*"]
+          allowed_headers: ["*"]
   prometheus/self:
     config:
       scrape_configs:
@@ -22,6 +25,10 @@ processors:
     check_interval: 1s
     limit_mib: 1024
     spike_limit_mib: 256
+  batch:
+    send_batch_size: 8192
+    send_batch_max_size: 16384
+    timeout: 5s
   resource/self:
     attributes:
       - key: tenant_id
@@ -235,7 +242,7 @@ service:
       exporters: [routing/traces]
     metrics/self:
       receivers: [prometheus/self]
-      processors: [memory_limiter, resource/self]
+      processors: [memory_limiter, resource/self, batch]
       exporters: [otlp_http/metrics/t_platform]
     metrics/quarantine:
       receivers: [routing/metrics]
@@ -248,21 +255,25 @@ service:
       exporters: [file/quarantine]
     metrics/t_demo_commerce:
       receivers: [routing/metrics]
+      processors: [batch]
       exporters: [otlp_http/metrics/t_demo_commerce]
     logs/t_demo_commerce:
       receivers: [routing/logs]
+      processors: [batch]
       exporters: [otlp_http/logs/t_demo_commerce]
     traces/t_demo_commerce:
       receivers: [routing/traces]
-      processors: [tail_sampling/t_demo_commerce]
+      processors: [tail_sampling/t_demo_commerce, batch]
       exporters: [otlp_http/traces/t_demo_commerce]
     metrics/t_platform:
       receivers: [routing/metrics]
+      processors: [batch]
       exporters: [otlp_http/metrics/t_platform]
     logs/t_platform:
       receivers: [routing/logs]
+      processors: [batch]
       exporters: [otlp_http/logs/t_platform]
     traces/t_platform:
       receivers: [routing/traces]
-      processors: [tail_sampling/t_platform]
+      processors: [tail_sampling/t_platform, batch]
       exporters: [otlp_http/traces/t_platform]

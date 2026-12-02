@@ -1,4 +1,5 @@
 using Observatory.Api.Contracts;
+using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Modules.Ingestion;
 using Observatory.Api.Modules.Query;
 
@@ -27,6 +28,7 @@ public sealed class TenantTableCatalogCacheTests
         var cache = new TenantTableCatalogCache(
             driver,
             new TelemetryOptions { TableCatalogCacheSeconds = 30 },
+            new PlatformMetrics(),
             TimeProvider.System);
 
         var first = await cache.GetTablesAsync(

@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.DependencyInjection;
+using Observatory.Api.Infrastructure.Observability;
 using Observatory.Api.Infrastructure.Persistence;
 using Observatory.Api.Infrastructure.Persistence.Entities;
 using Observatory.Api.Modules.Alerting.Notifications;
@@ -35,6 +36,7 @@ public sealed class AlertEvaluationService(
     TenantQueryGate queryGate,
     ITelemetryQueryDriver driver,
     NotificationChannelRegistry notificationChannels,
+    PlatformMetrics metrics,
     TimeProvider clock,
     ILogger<AlertEvaluationService> logger)
 {
@@ -43,11 +45,17 @@ public sealed class AlertEvaluationService(
         Guid tenantId,
         CancellationToken cancellationToken)
     {
+        using var activity = PlatformActivitySource.Start(
+            "alert.evaluate",
+            "alert.evaluate",
+            tenantId.ToString());
+        activity?.SetTag("alert.rule_id", ruleId);
         var rule = await db.AlertRules.SingleOrDefaultAsync(
             item => item.Id == ruleId && item.TenantId == tenantId,
             cancellationToken);
         if (rule is null)
         {
+            PlatformActivitySource.Complete(activity, "not_found");
             return OperationResult<AlertEvaluationResult>.Failure(
                 BusinessCodes.NotFound,
                 "告警规则不存在。");
@@ -58,12 +66,17 @@ public sealed class AlertEvaluationService(
             cancellationToken);
         if (tenant is null)
         {
+            PlatformActivitySource.Complete(activity, "tenant_forbidden");
             return OperationResult<AlertEvaluationResult>.Failure(
                 BusinessCodes.TenantForbidden,
                 "租户不存在或已停用。");
         }
 
-        return await EvaluateRuleCoreAsync(rule, tenant, cancellationToken);
+        var result = await EvaluateRuleCoreAsync(rule, tenant, cancellationToken);
+        PlatformActivitySource.Complete(
+            activity,
+            result.IsSuccess ? "succeeded" : "failed");
+        return result;
     }
 
     public async Task EvaluateDueRulesAsync(CancellationToken cancellationToken)
@@ -97,9 +110,17 @@ public sealed class AlertEvaluationService(
                          .OrderBy(item => item.LastEvaluatedAt)
                          .ThenBy(item => item.Id))
             {
+                using var activity = PlatformActivitySource.Start(
+                    "alert.evaluate",
+                    "alert.evaluate",
+                    tenant.Id.ToString());
+                activity?.SetTag("alert.rule_id", rule.Id);
                 try
                 {
                     var result = await EvaluateRuleCoreAsync(rule, tenant, cancellationToken);
+                    PlatformActivitySource.Complete(
+                        activity,
+                        result.IsSuccess ? "succeeded" : "failed");
                     if (!result.IsSuccess)
                     {
                         logger.LogWarning(
@@ -110,6 +131,7 @@ public sealed class AlertEvaluationService(
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
+                    PlatformActivitySource.Fail(activity, exception);
                     logger.LogError(exception, "Alert rule {RuleId} evaluation failed.", rule.Id);
                 }
             }
@@ -196,11 +218,13 @@ public sealed class AlertEvaluationService(
         CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
+        var started = clock.GetTimestamp();
         var previousState = rule.State;
         if (await IsSilencedAsync(rule, now, cancellationToken))
         {
             rule.LastEvaluatedAt = now;
             await db.SaveChangesAsync(cancellationToken);
+            metrics.AlertEvaluated("silenced", clock.GetElapsedTime(started).TotalMilliseconds);
             return OperationResult<AlertEvaluationResult>.Success(
                 new AlertEvaluationResult(
                     rule.Id,
@@ -361,6 +385,9 @@ public sealed class AlertEvaluationService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        metrics.AlertEvaluated(
+            rule.State,
+            clock.GetElapsedTime(started).TotalMilliseconds);
         return OperationResult<AlertEvaluationResult>.Success(
             new AlertEvaluationResult(
                 rule.Id,
@@ -378,6 +405,7 @@ public sealed class AlertEvaluationService(
         string message,
         CancellationToken cancellationToken)
     {
+        metrics.AlertEvaluated("failed", 0);
         var previousState = rule.State;
         var policy = string.IsNullOrWhiteSpace(rule.NoDataPolicy)
             ? "notify"

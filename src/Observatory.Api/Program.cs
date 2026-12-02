@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 using Observatory.Api.Contracts;
 using Observatory.Api.Infrastructure.DependencyInjection;
 using Observatory.Api.Infrastructure.Endpoints;
@@ -22,6 +23,19 @@ using Observatory.Api.Modules.Tenancy;
 using Polly;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var platformConnectionString = builder.Configuration.GetConnectionString("Platform");
+if (!string.IsNullOrWhiteSpace(platformConnectionString))
+{
+    builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["ConnectionStrings:Platform"] =
+            new NpgsqlConnectionStringBuilder(platformConnectionString)
+            {
+                ApplicationName = "observatory-control-plane",
+            }.ConnectionString,
+    });
+}
 
 var forwardedHeaders = builder.Configuration.GetSection("ForwardedHeaders");
 var knownNetworks = forwardedHeaders.GetSection("KnownNetworks").Get<string[]>() ?? [];
@@ -88,7 +102,10 @@ builder.Services.AddCors(options =>
 if (!builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddDbContext<PlatformDbContext>(options =>
-        options.UseNpgsql(builder.Configuration.GetConnectionString("Platform")));
+        options.UseNpgsql(
+            builder.Configuration.GetConnectionString("Platform"),
+            npgsql => npgsql.ConfigureDataSource(
+                dataSource => dataSource.Name = "observatory-control-plane")));
 }
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScannedServices();
@@ -283,13 +300,6 @@ app.UseExceptionHandler(errorApp =>
 });
 
 app.UseCors("local-spa");
-app.Use(async (context, next) =>
-{
-    await next();
-    context.RequestServices
-        .GetRequiredService<PlatformMetrics>()
-        .HttpRequestCompleted(context.Response.StatusCode);
-});
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -306,12 +316,7 @@ app.MapGet("/health/ready", async (
             ? StatusCodes.Status200OK
             : StatusCodes.Status503ServiceUnavailable);
 }).AllowAnonymous();
-app.MapGet("/metrics", (PlatformMetrics metrics) =>
-{
-    return Results.Text(
-        metrics.RenderPrometheus(),
-        "text/plain; version=0.0.4; charset=utf-8");
-}).AllowAnonymous();
+app.MapPrometheusScrapingEndpoint();
 app.MapEndpoints();
 app.MapFallback("/api/{**path}", () => Results.Ok(
     new ApiEnvelope<object>(BusinessCodes.NotFound, "接口不存在。", null)));

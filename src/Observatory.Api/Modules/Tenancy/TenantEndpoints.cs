@@ -458,11 +458,17 @@ public sealed partial class TenantEndpoints : IEndpoint
         PlatformMetrics metrics,
         CancellationToken cancellationToken)
     {
+        using var activity = PlatformActivitySource.Start(
+            "tenant.provision",
+            "tenant.provision",
+            tenant.Id.ToString());
+        activity?.SetTag("tenant.database", tenant.StorageDatabase);
         var provisioned = await provisioner.ProvisionAsync(
             tenant.StorageDatabase,
             cancellationToken);
         if (!provisioned.IsSuccess)
         {
+            PlatformActivitySource.Complete(activity, "failed");
             tenant.ProvisioningStatus = "failed";
             tenant.ProvisioningError = provisioned.Message.Length > 2000
                 ? provisioned.Message[..2000]
@@ -489,6 +495,9 @@ public sealed partial class TenantEndpoints : IEndpoint
         var published = await configVersions.PublishCurrentAsync(
             actorUserId,
             cancellationToken);
+        PlatformActivitySource.Complete(
+            activity,
+            published.IsSuccess ? "succeeded" : "partially_succeeded");
         audit.Record(
             actorUserId,
             tenant.Id,

@@ -144,8 +144,12 @@ spec:
                   key: pullToken
             - name: Observability__Enabled
               value: {{ .Values.controlPlane.observability.enabled | quote }}
+            {{- $otlpPort := .Values.collector.service.grpcPort }}
+            {{- if eq (lower .Values.controlPlane.observability.otlpProtocol) "httpprotobuf" }}
+            {{- $otlpPort = .Values.collector.service.httpPort }}
+            {{- end }}
             - name: Observability__OtlpEndpoint
-              value: {{ printf "http://%s-collector:%v" (include "observatory.fullname" .) .Values.collector.service.grpcPort | quote }}
+              value: {{ printf "http://%s-collector:%v" (include "observatory.fullname" .) $otlpPort | quote }}
             - name: Observability__ServiceName
               value: observatory-control-plane
             - name: Observability__TenantId
@@ -156,6 +160,40 @@ spec:
               value: {{ .Values.controlPlane.observability.metricExportIntervalMilliseconds | quote }}
             - name: Observability__ExportLogs
               value: {{ .Values.controlPlane.observability.exportLogs | quote }}
+            - name: Observability__OtlpProtocol
+              value: {{ .Values.controlPlane.observability.otlpProtocol | quote }}
+            - name: Observability__OtlpCompression
+              value: {{ .Values.controlPlane.observability.otlpCompression | quote }}
+            - name: Observability__OtlpTimeoutMilliseconds
+              value: {{ .Values.controlPlane.observability.otlpTimeoutMilliseconds | quote }}
+            - name: Observability__ServiceNamespace
+              value: {{ .Values.controlPlane.observability.serviceNamespace | quote }}
+            - name: Observability__ServiceVersion
+              value: {{ default .Values.controlPlane.image.tag .Values.controlPlane.observability.serviceVersion | quote }}
+            - name: Observability__CommitSha
+              value: {{ .Values.controlPlane.observability.commitSha | quote }}
+            - name: Observability__RecordDbStatement
+              value: {{ .Values.controlPlane.observability.recordDbStatement | quote }}
+            - name: Observability__BatchMaxQueueSize
+              value: {{ .Values.controlPlane.observability.batchMaxQueueSize | quote }}
+            - name: Observability__BatchMaxExportBatchSize
+              value: {{ .Values.controlPlane.observability.batchMaxExportBatchSize | quote }}
+            - name: Observability__BatchScheduledDelayMilliseconds
+              value: {{ .Values.controlPlane.observability.batchScheduledDelayMilliseconds | quote }}
+            - name: Observability__BatchExportTimeoutMilliseconds
+              value: {{ .Values.controlPlane.observability.batchExportTimeoutMilliseconds | quote }}
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
             - name: Audit__SpoolDirectory
               value: /var/lib/observatory/audit
           readinessProbe:

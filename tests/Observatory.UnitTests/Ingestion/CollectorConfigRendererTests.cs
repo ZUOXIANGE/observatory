@@ -29,11 +29,14 @@ public sealed class CollectorConfigRendererTests
         Assert.Contains("file_storage:", yaml, StringComparison.Ordinal);
         Assert.Contains("sending_queue:", yaml, StringComparison.Ordinal);
         Assert.Contains("retry_on_failure:", yaml, StringComparison.Ordinal);
+        Assert.Contains("allowed_origins: [\"*\"]", yaml, StringComparison.Ordinal);
         Assert.Contains("tail_sampling/t_tenant_a:", yaml, StringComparison.Ordinal);
         Assert.Contains("tail_sampling/t_tenant_b:", yaml, StringComparison.Ordinal);
         Assert.Contains("sampling_percentage: 15", yaml, StringComparison.Ordinal);
         Assert.Contains("sampling_percentage: 30", yaml, StringComparison.Ordinal);
-        Assert.Contains("processors: [tail_sampling/t_tenant_a]", yaml, StringComparison.Ordinal);
+        Assert.Contains("processors: [tail_sampling/t_tenant_a, batch]", yaml, StringComparison.Ordinal);
+        Assert.Contains("  batch:", yaml, StringComparison.Ordinal);
+        Assert.Contains("send_batch_size: 8192", yaml, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -69,7 +72,7 @@ public sealed class CollectorConfigRendererTests
             StringComparison.Ordinal);
         Assert.Contains("    metrics/self:", yaml, StringComparison.Ordinal);
         Assert.Contains(
-            "processors: [memory_limiter, resource/self]",
+            "processors: [memory_limiter, resource/self, batch]",
             yaml,
             StringComparison.Ordinal);
         Assert.Contains(
