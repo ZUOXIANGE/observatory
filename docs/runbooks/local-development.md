@@ -14,12 +14,12 @@ cd D:\AI\Otel
 | 服务 | 地址 |
 |---|---|
 | 控制面与 SPA | `http://localhost:5080` |
-| PostgreSQL | `127.0.0.1:5432` |
-| GreptimeDB HTTP | `127.0.0.1:14000` |
-| GreptimeDB PostgreSQL 协议 | `127.0.0.1:14003` |
+| PostgreSQL | `127.0.0.1:15432` |
+| GreptimeDB HTTP | `127.0.0.1:14300` |
+| GreptimeDB PostgreSQL 协议 | `127.0.0.1:14303` |
 | OTLP gRPC | `127.0.0.1:4317` |
 | OTLP HTTP | `127.0.0.1:4318` |
-| Collector Health | `http://localhost:13133` |
+| Collector Health | `http://localhost:23133` |
 | Collector Prometheus 输出（仅排障） | `http://localhost:18888/metrics` |
 
 ## 平台自监控
@@ -33,7 +33,7 @@ cd D:\AI\Otel
 ```powershell
 $body = @{ sql = "SELECT service_name, COUNT(*) AS points FROM observatory_http_requests_total WHERE greptime_timestamp >= now() - INTERVAL '15 minute' GROUP BY service_name" }
 Invoke-RestMethod -Method Post `
-  -Uri 'http://localhost:14000/v1/sql?db=t_platform' `
+  -Uri 'http://localhost:14300/v1/sql?db=t_platform' `
   -ContentType 'application/x-www-form-urlencoded' `
   -Body $body
 ```
@@ -67,15 +67,15 @@ docker compose -f deploy/local/docker-compose.yml down -v
 
 ## 常见问题
 
-### 端口 14000/14003 被占用
+### 端口 14300/14303 被占用
 
-Windows 可能保留 `3970–4069` 等动态端口段。使用以下命令检查：
+Windows 可能保留 `5424–5523`、`13953–14052` 等动态端口段。使用以下命令检查：
 
 ```powershell
 netsh interface ipv4 show excludedportrange protocol=tcp
 ```
 
-Compose 已把 GreptimeDB 映射到 `14000/14003`。如果这些端口仍被占用，修改 `deploy/local/docker-compose.yml` 和 `TELEMETRY_ENDPOINT`。
+Compose 已把 GreptimeDB 映射到 `14300/14303`、PostgreSQL 映射到 `15432`。如果这些端口仍被占用，修改 `deploy/local/docker-compose.yml` 和 `TELEMETRY_ENDPOINT`。
 
 ### 控制面提示 Auth:SigningKey
 
@@ -92,7 +92,7 @@ $env:Seed__AdminPassword = "replace-with-at-least-12-characters"
 1. 检查 Collector：
 
 ```powershell
-Invoke-RestMethod http://localhost:13133/
+Invoke-RestMethod http://localhost:23133/
 ```
 
 2. 发送演示数据：
@@ -119,7 +119,7 @@ docker compose -f deploy/local/docker-compose.yml exec -T postgres `
 
 ### Npgsql 驱动失败
 
-GreptimeDB 1.3.1 与 Npgsql 10 的元数据查询不兼容，默认驱动已切为 `GreptimeHttp`。除非重新执行 G1 兼容性验证，否则不要把 `Telemetry__Driver` 改为 `Npgsql` 用于生产配置。
+GreptimeDB 1.3.1 与 Npgsql 的元数据查询不兼容（当前 Npgsql 已升级到 11.x，仍未重新验证），默认驱动已切为 `GreptimeHttp`。除非重新执行 G1 兼容性验证，否则不要把 `Telemetry__Driver` 改为 `Npgsql` 用于生产配置。
 
 ## 开发循环
 
@@ -138,6 +138,16 @@ npm run dev
 ```
 
 Vite 把 `/api` 代理到 `http://localhost:5080`。
+
+前端质量检查（与 CI 一致）：
+
+```powershell
+cd src/Observatory.Web
+npm run lint          # oxlint
+npm run format:check  # prettier
+npm test -- --run     # vitest
+npm run build         # tsc -b (TypeScript 7) + vite build (Vite 8)
+```
 
 ## 配置发布规则
 

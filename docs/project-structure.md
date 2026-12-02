@@ -19,7 +19,7 @@
 | `src/Observatory.Api` | ASP.NET Core control plane and query gateway |
 | `src/Observatory.Api/Modules` | Feature endpoints and services |
 | `src/Observatory.Api/Infrastructure/Persistence` | EF Core context, entities, migrations |
-| `src/Observatory.Web` | React, TypeScript and MUI SPA |
+| `src/Observatory.Web` | React 19 + TypeScript + MUI 9 SPA（Vite 8 + oxlint） |
 | `src/Observatory.Web/src/pages` | Feature pages |
 | `src/Observatory.Web/src/components` | Shared UI and chart components |
 | `src/Observatory.Web/src/*.test.ts` | Frontend unit tests |

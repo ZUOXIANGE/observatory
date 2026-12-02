@@ -58,7 +58,7 @@ flowchart LR
     DB["GreptimeDB<br/>日志 / 指标 / 链路"]
     CP["Observatory 控制面<br/>ASP.NET Core 10"]
     PG["PostgreSQL<br/>元数据 / 会话 / 告警 / 审计"]
-    WEB["浏览器<br/>React 18 + MUI"]
+    WEB["浏览器<br/>React 19 + MUI 9"]
 
     APP -->|OTLP| COL
     VEC -->|OTLP| COL
@@ -94,9 +94,9 @@ flowchart LR
 ### 环境要求
 
 - .NET SDK 10.0.404+（由 [global.json](global.json) 固定）
-- Node.js 20+（CI 使用 22）
+- Node.js 20.19+ 或 22.12+（Vite 8 要求；CI 使用 22）
 - Docker Desktop
-- Windows 用户需确认端口 `3970–4069` 未被系统保留；本项目将 GreptimeDB 映射到 `14000/14003`
+- Windows 用户需确认本地端口未被系统保留（`netsh interface ipv4 show excludedportrange protocol=tcp`）；本项目把 PostgreSQL / GreptimeDB / Collector 健康检查映射到 `15432` / `14300`、`14303` / `23133`，避开常见动态保留段
 
 ### 启动本地环境
 
@@ -138,10 +138,10 @@ cd D:\AI\Otel
 | --- | --- |
 | `5080` | 控制面与 SPA |
 | `4317` / `4318` | Collector OTLP gRPC / HTTP |
-| `13133` | Collector 健康检查 |
+| `23133` | Collector 健康检查 |
 | `18888` | Collector 自身指标 |
-| `14000` / `14003` | GreptimeDB HTTP / PostgreSQL 协议 |
-| `5432` | PostgreSQL |
+| `14300` / `14303` | GreptimeDB HTTP / PostgreSQL 协议 |
+| `15432` | PostgreSQL |
 
 ## OpenTelemetry Demo 演示验证
 
@@ -180,6 +180,8 @@ Collector /metrics -> 内置 prometheusreceiver -> t_platform
 ```powershell
 dotnet test Observatory.slnx
 cd src/Observatory.Web
+npm run lint
+npm run format:check
 npm test -- --run
 npm run build
 ```
@@ -198,7 +200,7 @@ docker run --rm `
 
 ```text
 src/Observatory.Api                 控制面、查询代理、迁移与 Collector 渲染
-src/Observatory.Web                 React 18 + MUI SPA
+src/Observatory.Web                 React 19 + MUI 9 SPA（Vite 8 / TypeScript 7 / oxlint）
 tests/                              xUnit v3 单元与集成测试
 tools/Observatory.ConfigTool        生成 Collector 配置
 tools/Observatory.TelemetrySeeder   发送 OTLP 演示信号
