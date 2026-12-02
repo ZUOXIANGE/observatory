@@ -9,7 +9,7 @@ Operator-managed cluster. Do not replace it with hand-written StatefulSets.
 - Kubernetes 1.30 or newer.
 - A highly available PostgreSQL service.
 - GreptimeDB Operator and a `GreptimeDBCluster` with frontend, datanode, and
-  metasrv replicas. Pin the GreptimeDB image to `v1.3.1` or the exact version
+  metasrv replicas. Pin the GreptimeDB image to `v1.3.2` or the exact version
   validated by the deployment.
 - Object storage with bucket versioning or provider snapshots enabled.
 - Optional: Prometheus and a black-box exporter only if you want an additional

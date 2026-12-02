@@ -19,7 +19,7 @@ services:
       retries: 20
 
   greptimedb:
-    image: greptime/greptimedb:v1.3.1
+    image: greptime/greptimedb:v1.3.2
     platform: linux/amd64
     command:
       - standalone
