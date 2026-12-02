@@ -723,7 +723,7 @@ function TokensWorkspace({
             </TableHead>
             <TableBody>
               {tokens.map((token) => {
-                // eslint-disable-next-line react-hooks/purity -- 过期状态需按渲染时刻计算
+                // oxlint-disable-next-line react/purity -- 过期状态需按渲染时刻计算
                 const now = Date.now();
                 const expired =
                   token.expiresAt !== null && new Date(token.expiresAt).getTime() <= now;
