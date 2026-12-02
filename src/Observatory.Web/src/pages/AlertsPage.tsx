@@ -1637,8 +1637,9 @@ function CreateSilenceDialog({
   const { activeTenant, request } = useAuth();
   const [ruleId, setRuleId] = useState("");
   const [reason, setReason] = useState("");
+  // oxlint-disable-next-line react/purity -- 弹窗默认时间按打开时刻计算
   const [startsAt, setStartsAt] = useState(toLocalInput(new Date()));
-  // eslint-disable-next-line react-hooks/purity -- 弹窗默认结束时间按打开时刻计算
+  // oxlint-disable-next-line react/purity -- 弹窗默认结束时间按打开时刻计算
   const [endsAt, setEndsAt] = useState(toLocalInput(new Date(Date.now() + 60 * 60 * 1000)));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);

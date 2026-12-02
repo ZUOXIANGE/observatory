@@ -79,12 +79,8 @@ updates:
           - "@testing-library/*"
       lint-and-format:
         patterns:
-          - "eslint"
-          - "eslint-*"
-          - "@eslint/*"
+          - "oxlint"
           - "prettier"
-          - "typescript-eslint"
-          - "globals"
       build-tooling:
         patterns:
           - "vite"
