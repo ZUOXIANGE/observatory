@@ -189,9 +189,9 @@ export function TraceDetailPage() {
             onChange={(_, value: number) => setTraceView(value)}
             sx={{ mt: 1.5, borderBottom: "1px solid", borderColor: "divider" }}
           >
-            <Tab label="Waterfall" />
-            <Tab label="Flame Graph" />
-            <Tab label="Gantt" />
+            <Tab label="瀑布图" />
+            <Tab label="火焰图" />
+            <Tab label="甘特图" />
           </Tabs>
           {traceView === 0 && <TraceWaterfall trace={trace} />}
           {traceView === 1 && <TraceFlameGraph trace={trace} variant="flame" />}

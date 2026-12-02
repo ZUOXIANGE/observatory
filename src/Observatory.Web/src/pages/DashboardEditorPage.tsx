@@ -946,6 +946,7 @@ function DashboardPanelView({
       <Box>
         {errorNotice}
         <MultiSeriesChart
+          height={170}
           title={
             panel.formula.trim()
               ? `公式 · ${panel.formula}${panel.unit ? ` (${panel.unit})` : ""}`

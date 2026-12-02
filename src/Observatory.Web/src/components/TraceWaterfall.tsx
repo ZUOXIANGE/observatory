@@ -1,6 +1,16 @@
 import { useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Box, Chip, Divider, IconButton, Paper, Stack, Tooltip, Typography } from "@mui/material";
+import {
+  Box,
+  Chip,
+  Divider,
+  Drawer,
+  IconButton,
+  Paper,
+  Stack,
+  Tooltip,
+  Typography,
+} from "@mui/material";
 import { AlertTriangle, Braces, Clock3, Copy, Database, GitBranch, Server, X } from "lucide-react";
 import type { TraceResponse, TraceSpan } from "../types";
 import { formatDuration, formatTimestamp, parseJson } from "../utils";
@@ -245,84 +255,102 @@ export function SpanDetail({ span, onClose }: { span: TraceSpan; onClose: () => 
   const events = parseJson(span.spanEvents);
 
   return (
-    <Box sx={{ borderTop: "1px solid #cbc5b9", bgcolor: "#f8f5ee" }}>
-      <Stack
-        direction={{ xs: "column", md: "row" }}
-        spacing={1}
-        sx={{
-          justifyContent: "space-between",
-          alignItems: { xs: "flex-start", md: "center" },
-          px: 2,
-          py: 1.25,
-          borderBottom: "1px solid #e1dcd1",
-        }}
-      >
+    <Drawer
+      anchor="right"
+      open
+      onClose={onClose}
+      sx={{
+        "& .MuiDrawer-paper": {
+          width: { xs: "100vw", sm: 520 },
+          maxWidth: "100%",
+          bgcolor: "#f8f5ee",
+        },
+      }}
+    >
+      <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
         <Stack
           direction="row"
           spacing={1}
           sx={{
+            justifyContent: "space-between",
             alignItems: "center",
+            px: 2,
+            py: 1.5,
+            borderBottom: "1px solid #e1dcd1",
+            bgcolor: "background.paper",
           }}
         >
-          <Braces size={17} color="#2f7565" />
-          <Typography
+          <Stack
+            direction="row"
+            spacing={1}
             sx={{
-              fontWeight: 700,
+              alignItems: "center",
+              minWidth: 0,
             }}
           >
-            {span.spanName}
-          </Typography>
-          <Chip
-            size="small"
-            label={span.statusCode}
-            color={span.statusCode === "ERROR" ? "error" : "success"}
-            variant="outlined"
-          />
+            <Braces size={17} color="#2f7565" />
+            <Typography
+              noWrap
+              sx={{
+                fontWeight: 700,
+              }}
+            >
+              {span.spanName}
+            </Typography>
+            <Chip
+              size="small"
+              label={span.statusCode}
+              color={span.statusCode === "ERROR" ? "error" : "success"}
+              variant="outlined"
+            />
+          </Stack>
+          <Tooltip title="关闭详情">
+            <IconButton size="small" onClick={onClose} aria-label="关闭详情">
+              <X size={17} />
+            </IconButton>
+          </Tooltip>
         </Stack>
-        <Tooltip title="关闭详情">
-          <IconButton size="small" onClick={onClose} aria-label="关闭详情">
-            <X size={17} />
-          </IconButton>
-        </Tooltip>
-      </Stack>
 
-      <Stack
-        direction="row"
-        spacing={3}
-        sx={{
-          flexWrap: "wrap",
-          px: 2,
-          py: 1.25,
-        }}
-      >
-        <DetailItem label="Service" value={span.serviceName} />
-        <DetailItem label="Kind" value={span.spanKind} />
-        <DetailItem label="Start" value={formatTimestamp(span.timestamp)} />
-        <DetailItem label="Duration" value={formatDuration(span.durationNano / 1_000_000)} />
-        <DetailItem label="Span ID" value={span.spanId} copyable />
-        <DetailItem label="Parent" value={span.parentSpanId ?? "root"} />
-      </Stack>
-
-      {span.statusMessage && (
-        <Box sx={{ px: 2, pb: 1.25 }}>
-          <Typography
-            variant="caption"
-            color="error.main"
+        <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+          <Box
             sx={{
-              fontWeight: 700,
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" },
+              gap: 1.5,
+              px: 2,
+              py: 1.5,
             }}
           >
-            {span.statusMessage}
-          </Typography>
-        </Box>
-      )}
+            <DetailItem label="服务" value={span.serviceName} />
+            <DetailItem label="类型" value={span.spanKind} />
+            <DetailItem label="开始时间" value={formatTimestamp(span.timestamp)} />
+            <DetailItem label="耗时" value={formatDuration(span.durationNano / 1_000_000)} />
+            <DetailItem label="Span ID" value={span.spanId} copyable />
+            <DetailItem label="父级 Span" value={span.parentSpanId ?? "root"} />
+          </Box>
 
-      <Divider />
-      <Stack direction={{ xs: "column", lg: "row" }} spacing={2} sx={{ p: 2 }}>
-        <JsonBlock title="Attributes" value={attributes} />
-        <JsonBlock title="Events" value={events} />
-      </Stack>
-    </Box>
+          {span.statusMessage && (
+            <Box sx={{ px: 2, pb: 1.5 }}>
+              <Typography
+                variant="caption"
+                color="error.main"
+                sx={{
+                  fontWeight: 700,
+                }}
+              >
+                {span.statusMessage}
+              </Typography>
+            </Box>
+          )}
+
+          <Divider />
+          <Stack direction="column" spacing={2} sx={{ p: 2 }}>
+            <JsonBlock title="属性 Attributes" value={attributes} />
+            <JsonBlock title="事件 Events" value={events} />
+          </Stack>
+        </Box>
+      </Box>
+    </Drawer>
   );
 }
 
@@ -347,7 +375,7 @@ function DetailItem({
           alignItems: "center",
         }}
       >
-        <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+        <Typography variant="body2" sx={{ fontFamily: "monospace", wordBreak: "break-all" }}>
           {value}
         </Typography>
         {copyable && (

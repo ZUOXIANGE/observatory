@@ -67,7 +67,7 @@ export function TraceFlameGraph({
         }}
       >
         <Box>
-          <Typography variant="h3">{variant === "flame" ? "Flame Graph" : "Gantt"}</Typography>
+          <Typography variant="h3">{variant === "flame" ? "火焰图" : "甘特图"}</Typography>
           <Typography variant="caption" color="text.secondary">
             {rows.length} 行 · {formatDuration(trace.summary.durationMs)}
           </Typography>
