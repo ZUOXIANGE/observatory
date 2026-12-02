@@ -2,7 +2,7 @@ name: observatory-local
 
 services:
   postgres:
-    image: postgres:17.12
+    image: postgres:19.0
     platform: linux/amd64
     environment:
       POSTGRES_DB: observatory_platform
@@ -35,7 +35,7 @@ services:
       - observatory-greptime:/greptimedb_data
 
   greptime-init:
-    image: postgres:17.12
+    image: postgres:19.0
     platform: linux/amd64
     depends_on:
       greptimedb:
