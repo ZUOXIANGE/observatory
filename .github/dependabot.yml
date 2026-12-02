@@ -52,6 +52,14 @@ updates:
     labels:
       - dependencies
       - frontend
+    # UI 框架与编译器的 major 升级涉及代码迁移，交给人工排期
+    ignore:
+      - dependency-name: "@mui/*"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "typescript"
+        update-types:
+          - version-update:semver-major
     groups:
       react:
         patterns:
