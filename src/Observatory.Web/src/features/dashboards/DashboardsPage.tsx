@@ -515,9 +515,6 @@ function CreateDashboardDialog({
               fullWidth
             />
           </Box>
-          <Typography variant="caption" color="text.secondary">
-            模板生成可编辑、可版本化的 Perses Dashboard JSON。
-          </Typography>
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>

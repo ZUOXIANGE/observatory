@@ -105,7 +105,7 @@ export function TraceDetailPage() {
           {traceId}
         </Typography>
         <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-          {activeTenant?.name} · 平铺 Span 按父级关系在浏览器端组装
+          {activeTenant?.name}
         </Typography>
       </Box>
 

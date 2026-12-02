@@ -696,9 +696,7 @@ function TokensWorkspace({
           p: 1.5,
         }}
       >
-        <Typography variant="body2" color="text.secondary">
-          只读查询 Token 使用 `X-Observatory-Token`，仅允许受控 SQL 查询。
-        </Typography>
+        <Box sx={{ flex: 1 }} />
         <Button variant="outlined" startIcon={<Plus size={16} />} onClick={onCreate}>
           新建 Token
         </Button>
@@ -801,9 +799,7 @@ function OrganizationsWorkspace({
           p: 1.5,
         }}
       >
-        <Typography variant="body2" color="text.secondary">
-          组织对应独立租户库与角色边界。
-        </Typography>
+        <Box sx={{ flex: 1 }} />
         {canCreate && (
           <Button variant="outlined" startIcon={<Plus size={16} />} onClick={onCreate}>
             新建组织

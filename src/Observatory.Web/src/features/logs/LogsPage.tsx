@@ -564,8 +564,8 @@ export function LogsPage() {
       <PageHeader
         eyebrow="LOG SEARCH"
         title="日志检索"
-        description={`${activeTenant?.name ?? "未选择租户"} · ${
-          draft.traceId ? `Trace ${draft.traceId}` : "服务端聚合统计 + 分面筛选"
+        description={`${activeTenant?.name ?? "未选择租户"}${
+          draft.traceId ? ` · Trace ${draft.traceId}` : ""
         }`}
         actions={
           <>

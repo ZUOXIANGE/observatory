@@ -434,7 +434,7 @@ export function TraceListPage() {
             </Typography>
           </Stack>
           <Typography variant="caption" color="text.secondary">
-            点击行进入自研瀑布图
+            点击行查看瀑布图
           </Typography>
         </Stack>
         {result && result.rows.length === 0 ? (

@@ -202,11 +202,8 @@ export function LoginPage() {
               </Box>
             </Stack>
           </Box>
-          <Typography variant="h2" sx={{ fontSize: "1.65rem" }}>
+          <Typography variant="h2" sx={{ fontSize: "1.65rem", mb: 3 }}>
             登录控制台
-          </Typography>
-          <Typography color="text.secondary" sx={{ mt: 0.75, mb: 3 }}>
-            使用平台账号进入当前工作区。
           </Typography>
 
           {error && (
@@ -249,14 +246,6 @@ export function LoginPage() {
               {submitting ? "正在登录" : "进入控制台"}
             </Button>
           </Stack>
-
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ display: "block", mt: 3, lineHeight: 1.6 }}
-          >
-            登录会话使用短期访问令牌，并通过轮换式刷新令牌续期。
-          </Typography>
         </Paper>
       </Box>
     </Box>

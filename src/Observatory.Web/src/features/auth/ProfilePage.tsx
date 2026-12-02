@@ -250,13 +250,7 @@ export function ProfilePage() {
                 <Typography variant="h3">基本资料</Typography>
               </Stack>
               <Stack spacing={1.75}>
-                <TextField
-                  label="用户名"
-                  value={profile.userName}
-                  disabled
-                  fullWidth
-                  helperText="用户名用于登录，暂不支持自助修改。"
-                />
+                <TextField label="用户名" value={profile.userName} disabled fullWidth />
                 <TextField
                   label="显示名称"
                   value={displayName}
