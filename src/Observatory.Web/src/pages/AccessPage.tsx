@@ -692,8 +692,10 @@ function TokensWorkspace({
             </TableHead>
             <TableBody>
               {tokens.map((token) => {
+                // eslint-disable-next-line react-hooks/purity -- 过期状态需按渲染时刻计算
+                const now = Date.now();
                 const expired =
-                  token.expiresAt !== null && new Date(token.expiresAt).getTime() <= Date.now();
+                  token.expiresAt !== null && new Date(token.expiresAt).getTime() <= now;
                 const revoked = Boolean(token.revokedAt);
                 return (
                   <TableRow key={token.id} hover>

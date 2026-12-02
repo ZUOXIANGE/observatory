@@ -147,7 +147,9 @@ export function DashboardEditorPage() {
   const [jsonText, setJsonText] = useState("");
   const [resize, setResize] = useState<ResizeState | null>(null);
   const panelsRef = useRef(panels);
-  panelsRef.current = panels;
+  useEffect(() => {
+    panelsRef.current = panels;
+  }, [panels]);
 
   const load = useCallback(async () => {
     if (!activeTenant || !dashboardId) {
