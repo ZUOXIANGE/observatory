@@ -1,6 +1,6 @@
 import { useRef, useState, type PointerEvent } from "react";
-import { Box, Button, Stack, Tooltip, Typography } from "@mui/material";
-import { RotateCcw } from "lucide-react";
+import { Box, Button, IconButton, Stack, Tooltip, Typography } from "@mui/material";
+import { ChevronUp, RotateCcw } from "lucide-react";
 import type { LogHistogramBucket } from "./logHistogram";
 import { formatAxisTime, formatCompactCount } from "./logFormatting";
 
@@ -16,6 +16,7 @@ export function LogsHistogram({
   customRangeActive,
   onSelectRange,
   onResetRange,
+  onHide,
 }: {
   buckets: LogHistogramBucket[];
   spanMs: number;
@@ -26,6 +27,7 @@ export function LogsHistogram({
   customRangeActive: boolean;
   onSelectRange: (from: number, to: number) => void;
   onResetRange: () => void;
+  onHide: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [dragAnchor, setDragAnchor] = useState<number | null>(null);
@@ -133,6 +135,11 @@ export function LogsHistogram({
               重置时间
             </Button>
           )}
+          <Tooltip title="隐藏趋势图">
+            <IconButton size="small" aria-label="隐藏趋势图" onClick={onHide}>
+              <ChevronUp size={16} />
+            </IconButton>
+          </Tooltip>
         </Stack>
       </Stack>
 

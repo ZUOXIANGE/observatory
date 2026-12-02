@@ -12,7 +12,7 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { Download, RefreshCw } from "lucide-react";
+import { BarChart3, Download, RefreshCw } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toQueryString } from "../../shared/api/client";
 import { useAuth } from "../../shared/auth/AuthProvider";
@@ -64,6 +64,8 @@ type AppliedQuery = DraftQuery & {
 
 const sortableFields = new Set(["timestamp", "service_name", "severity"]);
 
+const histogramVisibilityKey = "observatory.logs.histogramVisible";
+
 export function LogsPage() {
   const { activeTenant, request } = useAuth();
   const navigate = useNavigate();
@@ -105,6 +107,7 @@ export function LogsPage() {
 
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [autoRefreshSeconds, setAutoRefreshSeconds] = useState(10);
+  const [histogramVisible, setHistogramVisible] = useState(readHistogramVisible);
 
   const [selectedLog, setSelectedLog] = useState<TelemetryRow | null>(null);
   const [contextResult, setContextResult] = useState<TelemetryQueryResult | null>(null);
@@ -350,6 +353,14 @@ export function LogsPage() {
   }, [timeRange]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(histogramVisibilityKey, String(histogramVisible));
+    } catch {
+      // localStorage 不可用时只保留当前会话内的显示状态
+    }
+  }, [histogramVisible]);
+
+  useEffect(() => {
     if (!autoRefresh || selectedLog) {
       return;
     }
@@ -563,6 +574,21 @@ export function LogsPage() {
               })}
               onApply={applySavedSearch}
             />
+            <Tooltip title={histogramVisible ? "隐藏趋势图" : "显示趋势图"}>
+              <IconButton
+                aria-label={histogramVisible ? "隐藏趋势图" : "显示趋势图"}
+                aria-pressed={histogramVisible}
+                onClick={() => setHistogramVisible((current) => !current)}
+                sx={{
+                  border: "1px solid",
+                  borderColor: histogramVisible ? "primary.main" : "divider",
+                  bgcolor: "background.paper",
+                  color: histogramVisible ? "primary.main" : "text.secondary",
+                }}
+              >
+                <BarChart3 size={18} />
+              </IconButton>
+            </Tooltip>
             <Tooltip title="重新查询">
               <IconButton
                 aria-label="重新查询"
@@ -655,30 +681,38 @@ export function LogsPage() {
         </Box>
 
         <Box sx={{ minWidth: 0 }}>
-          <LogsHistogram
-            buckets={histogram.buckets}
-            spanMs={histogram.spanMs}
-            intervalMinutes={histogram.intervalMinutes}
-            maximumCount={histogram.maximumCount}
-            total={histogram.total}
-            loading={loading}
-            customRangeActive={applied?.timeRange.kind === "custom"}
-            onSelectRange={(from, to) => {
-              setTimeRange({
-                kind: "custom",
-                from: new Date(from).toISOString(),
-                to: new Date(to).toISOString(),
-              });
-            }}
-            onResetRange={() => setTimeRange({ kind: "preset", hours: lastPresetHoursRef.current })}
-          />
+          {histogramVisible && (
+            <LogsHistogram
+              buckets={histogram.buckets}
+              spanMs={histogram.spanMs}
+              intervalMinutes={histogram.intervalMinutes}
+              maximumCount={histogram.maximumCount}
+              total={histogram.total}
+              loading={loading}
+              customRangeActive={applied?.timeRange.kind === "custom"}
+              onSelectRange={(from, to) => {
+                setTimeRange({
+                  kind: "custom",
+                  from: new Date(from).toISOString(),
+                  to: new Date(to).toISOString(),
+                });
+              }}
+              onResetRange={() =>
+                setTimeRange({ kind: "preset", hours: lastPresetHoursRef.current })
+              }
+              onHide={() => setHistogramVisible(false)}
+            />
+          )}
 
           <Paper
             variant="outlined"
             sx={{
               borderColor: "divider",
               overflow: "hidden",
-              height: { xs: 520, lg: "calc(100vh - 430px)" },
+              height: {
+                xs: 520,
+                lg: histogramVisible ? "calc(100vh - 430px)" : "calc(100vh - 300px)",
+              },
               minHeight: 340,
               display: "flex",
               flexDirection: "column",
@@ -918,6 +952,14 @@ function StatChip({
       }
     />
   );
+}
+
+function readHistogramVisible() {
+  try {
+    return localStorage.getItem(histogramVisibilityKey) !== "false";
+  } catch {
+    return true;
+  }
 }
 
 function readInitialAttributeFilters(raw: string | null): LogAttributeFilter[] {
