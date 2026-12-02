@@ -426,8 +426,7 @@ export function AppShell() {
           sx={{
             px: { xs: 2, sm: 2.5, lg: 4 },
             py: { xs: 2.25, lg: 3.25 },
-            maxWidth: 1640,
-            mx: "auto",
+            width: "100%",
           }}
         >
           <Box key={activeTenantId ?? "no-tenant"}>
