@@ -15,7 +15,7 @@ RUN dotnet publish src/Observatory.Api/Observatory.Api.csproj \
     /p:UseAppHost=false
 COPY --from=web /src/dist /app/publish/wwwroot
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.0
 WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
