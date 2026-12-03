@@ -6,13 +6,14 @@ import {
   Button,
   Checkbox,
   Chip,
-  Divider,
   Drawer,
   FormControlLabel,
   IconButton,
   InputAdornment,
   Paper,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Tooltip,
   Typography,
@@ -45,6 +46,10 @@ const MIN_LABEL_WIDTH = 220;
 const MAX_LABEL_WIDTH = 640;
 const DEFAULT_LABEL_WIDTH = 360;
 const LABEL_WIDTH_STORAGE_KEY = "observatory.trace-waterfall.label-width";
+const MIN_DETAIL_WIDTH = 480;
+const MAX_DETAIL_WIDTH = 900;
+const DEFAULT_DETAIL_WIDTH = 680;
+const DETAIL_WIDTH_STORAGE_KEY = "observatory.trace-detail.width";
 
 type SpanNode = {
   span: TraceSpan;
@@ -783,14 +788,85 @@ export function TraceWaterfall({ trace }: { trace: TraceResponse }) {
         </Box>
       </Box>
 
-      {selected && <SpanDetail span={selected} onClose={() => setSelected(null)} />}
+      {selected && (
+        <SpanDetail
+          span={selected}
+          trace={trace}
+          onSelect={(span) => {
+            setSelected(span);
+            setFocusedSpanId(span.spanId);
+          }}
+          onClose={() => setSelected(null)}
+        />
+      )}
     </Paper>
   );
 }
 
-export function SpanDetail({ span, onClose }: { span: TraceSpan; onClose: () => void }) {
+type SpanDetailProps = {
+  span: TraceSpan;
+  trace: TraceResponse;
+  onSelect: (span: TraceSpan) => void;
+  onClose: () => void;
+};
+
+const DETAIL_TABS = ["概览", "属性", "事件", "链接", "资源"] as const;
+
+export function SpanDetail({ span, trace, onSelect, onClose }: SpanDetailProps) {
+  const timeline = useMemo(() => buildTimeline(trace.spans), [trace.spans]);
+  const spanById = useMemo(
+    () => new Map(trace.spans.map((item) => [item.spanId, item])),
+    [trace.spans],
+  );
   const attributes = parseJson(span.spanAttributes);
   const events = parseJson(span.spanEvents);
+  const links = parseJson(span.spanLinks);
+  const resource = parseJson(span.resourceAttributes);
+
+  const [tab, setTab] = useState(0);
+  const [width, setWidth] = useState(readStoredDetailWidth);
+  const [resizing, setResizing] = useState(false);
+  const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DETAIL_WIDTH_STORAGE_KEY, String(width));
+    } catch {
+      // localStorage 不可用时只保留当前会话内的详情宽度
+    }
+  }, [width]);
+
+  useEffect(() => {
+    if (!resizing) {
+      return;
+    }
+    const handleMove = (event: PointerEvent) => {
+      const drag = resizeRef.current;
+      if (!drag) {
+        return;
+      }
+      setWidth(
+        clamp(drag.startWidth + (drag.startX - event.clientX), MIN_DETAIL_WIDTH, MAX_DETAIL_WIDTH),
+      );
+    };
+    const handleUp = () => {
+      resizeRef.current = null;
+      setResizing(false);
+    };
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    return () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+    };
+  }, [resizing]);
+
+  const startMs = new Date(span.timestamp).getTime();
+  const durationMs = span.durationNano / 1_000_000;
+  const offsetMs = Math.max(startMs - timeline.start, 0);
+  const share = timeline.totalMs > 0 ? (durationMs / timeline.totalMs) * 100 : 0;
+  const parent = span.parentSpanId ? (spanById.get(span.parentSpanId) ?? null) : null;
+  const children = trace.spans.filter((item) => item.parentSpanId === span.spanId).sort(byStart);
 
   return (
     <Drawer
@@ -799,12 +875,33 @@ export function SpanDetail({ span, onClose }: { span: TraceSpan; onClose: () => 
       onClose={onClose}
       sx={{
         "& .MuiDrawer-paper": {
-          width: { xs: "100vw", sm: 520 },
-          maxWidth: "100%",
+          width: { xs: "100vw", sm: width },
+          maxWidth: "100vw",
           bgcolor: "#f8f5ee",
         },
       }}
     >
+      <Box
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="拖动调整详情宽度"
+        onPointerDown={(event) => {
+          resizeRef.current = { startX: event.clientX, startWidth: width };
+          setResizing(true);
+        }}
+        sx={{
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          left: 0,
+          width: 6,
+          cursor: "col-resize",
+          zIndex: 2,
+          display: { xs: "none", sm: "block" },
+          bgcolor: resizing ? "#2f7565" : "transparent",
+          "&:hover": { bgcolor: "#2f7565" },
+        }}
+      />
       <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
         <Stack
           direction="row"
@@ -849,47 +946,405 @@ export function SpanDetail({ span, onClose }: { span: TraceSpan; onClose: () => 
           </Tooltip>
         </Stack>
 
+        <Tabs
+          value={tab}
+          onChange={(_, value: number) => setTab(value)}
+          variant="scrollable"
+          scrollButtons={false}
+          sx={{
+            minHeight: 40,
+            px: 1,
+            borderBottom: "1px solid #e1dcd1",
+            bgcolor: "background.paper",
+          }}
+        >
+          {DETAIL_TABS.map((label) => (
+            <Tab
+              key={label}
+              label={label}
+              sx={{ minHeight: 40, fontSize: 13, textTransform: "none" }}
+            />
+          ))}
+        </Tabs>
+
         <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" },
-              gap: 1.5,
-              px: 2,
-              py: 1.5,
-            }}
-          >
-            <DetailItem label="服务" value={span.serviceName} />
-            <DetailItem label="类型" value={span.spanKind} />
-            <DetailItem label="开始时间" value={formatTimestamp(span.timestamp)} />
-            <DetailItem label="耗时" value={formatDuration(span.durationNano / 1_000_000)} />
-            <DetailItem label="Span ID" value={span.spanId} copyable />
-            <DetailItem label="父级 Span" value={span.parentSpanId ?? "root"} />
-          </Box>
-
-          {span.statusMessage && (
-            <Box sx={{ px: 2, pb: 1.5 }}>
-              <Typography
-                variant="caption"
-                color="error.main"
-                sx={{
-                  fontWeight: 700,
-                }}
-              >
-                {span.statusMessage}
-              </Typography>
-            </Box>
+          {tab === 0 && (
+            <OverviewTab
+              span={span}
+              offsetMs={offsetMs}
+              share={share}
+              parent={parent}
+              children={children}
+              onSelect={onSelect}
+            />
           )}
-
-          <Divider />
-          <Stack direction="column" spacing={2} sx={{ p: 2 }}>
-            <JsonBlock title="属性 Attributes" value={attributes} />
-            <JsonBlock title="事件 Events" value={events} />
-          </Stack>
+          {tab === 1 && <AttributesTab attributes={attributes} />}
+          {tab === 2 && <EventsTab events={events} timelineStart={timeline.start} />}
+          {tab === 3 && <JsonTab value={links} empty="此 Span 没有 Links" />}
+          {tab === 4 && <JsonTab value={resource} empty="此 Span 没有 Resource Attributes" />}
         </Box>
       </Box>
     </Drawer>
   );
+}
+
+function OverviewTab({
+  span,
+  offsetMs,
+  share,
+  parent,
+  children,
+  onSelect,
+}: {
+  span: TraceSpan;
+  offsetMs: number;
+  share: number;
+  parent: TraceSpan | null;
+  children: TraceSpan[];
+  onSelect: (span: TraceSpan) => void;
+}) {
+  const durationMs = span.durationNano / 1_000_000;
+  return (
+    <Box sx={{ p: 2, display: "flex", flexDirection: "column", gap: 2 }}>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" },
+          gap: 1.5,
+        }}
+      >
+        <DetailItem label="服务" value={span.serviceName} />
+        <DetailItem label="类型" value={span.spanKind} />
+        <DetailItem label="开始时间" value={formatTimestamp(span.timestamp)} />
+        <DetailItem label="结束时间" value={formatTimestamp(span.timestampEnd)} />
+        <DetailItem label="耗时" value={formatDuration(durationMs)} />
+        <DetailItem label="相对起点" value={`+${formatOffset(offsetMs)}`} />
+        <DetailItem label="耗时占比" value={`${share.toFixed(share < 10 ? 1 : 0)}%`} />
+        <DetailItem label="父级 Span" value={span.parentSpanId ?? "root"} />
+        <DetailItem label="Span ID" value={span.spanId} copyable />
+        <DetailItem label="Trace ID" value={span.traceId} copyable />
+      </Box>
+
+      {span.statusMessage && (
+        <Box sx={{ p: 1.25, borderRadius: 1, bgcolor: "#fbeae6", border: "1px solid #f0c9c1" }}>
+          <Typography
+            variant="caption"
+            color="error.main"
+            sx={{ fontWeight: 700, display: "block", mb: 0.25 }}
+          >
+            状态消息
+          </Typography>
+          <Typography variant="body2" sx={{ wordBreak: "break-word" }}>
+            {span.statusMessage}
+          </Typography>
+        </Box>
+      )}
+
+      <Box>
+        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+          父 Span
+        </Typography>
+        {parent ? (
+          <SpanJumpRow span={parent} onSelect={onSelect} />
+        ) : (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            无（root span）
+          </Typography>
+        )}
+      </Box>
+
+      <Box>
+        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+          子 Span（{children.length}）
+        </Typography>
+        {children.length > 0 ? (
+          <Stack spacing={0.75} sx={{ mt: 0.75 }}>
+            {children.map((child) => (
+              <SpanJumpRow key={child.spanId} span={child} onSelect={onSelect} />
+            ))}
+          </Stack>
+        ) : (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            无子 Span
+          </Typography>
+        )}
+      </Box>
+    </Box>
+  );
+}
+
+function SpanJumpRow({ span, onSelect }: { span: TraceSpan; onSelect: (span: TraceSpan) => void }) {
+  return (
+    <Box
+      role="button"
+      tabIndex={0}
+      onClick={() => onSelect(span)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onSelect(span);
+        }
+      }}
+      sx={{
+        mt: 0.5,
+        display: "flex",
+        alignItems: "center",
+        gap: 1,
+        p: 1,
+        borderRadius: 1,
+        border: "1px solid #e1dcd1",
+        bgcolor: "background.paper",
+        cursor: "pointer",
+        "&:hover": { borderColor: "#2f7565", bgcolor: "#f1f6f2" },
+        "&:focus-visible": { outline: "2px solid #2f7565" },
+      }}
+    >
+      <SpanKindIcon kind={span.spanKind} error={isError(span)} />
+      <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, fontWeight: 600 }}>
+        {span.spanName}
+      </Typography>
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        sx={{ fontFamily: "monospace", flexShrink: 0 }}
+      >
+        {formatDuration(span.durationNano / 1_000_000)}
+      </Typography>
+      <ChevronRight size={15} color="#8a8f89" />
+    </Box>
+  );
+}
+
+function AttributesTab({ attributes }: { attributes: unknown }) {
+  const [query, setQuery] = useState("");
+  const entries = useMemo(() => attributeEntries(attributes), [attributes]);
+
+  if (attributes === null || attributes === undefined) {
+    return <EmptyTab text="此 Span 没有属性" />;
+  }
+  if (typeof attributes === "string") {
+    return (
+      <Box sx={{ p: 2 }}>
+        <HighlightedJson
+          value={undefined}
+          text={attributes}
+          dense
+          maxHeight="none"
+          sx={{ border: 0 }}
+        />
+      </Box>
+    );
+  }
+  if (typeof attributes !== "object" || Array.isArray(attributes)) {
+    return <JsonTab value={attributes} empty="此 Span 没有属性" />;
+  }
+
+  const keyword = query.trim().toLowerCase();
+  const filtered = keyword
+    ? entries.filter(
+        (entry) =>
+          entry.key.toLowerCase().includes(keyword) || entry.value.toLowerCase().includes(keyword),
+      )
+    : entries;
+
+  return (
+    <Box sx={{ p: 2 }}>
+      <TextField
+        fullWidth
+        size="small"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="搜索属性键或值"
+        sx={{ mb: 1.5 }}
+        slotProps={{
+          input: {
+            startAdornment: (
+              <InputAdornment position="start">
+                <Search size={15} />
+              </InputAdornment>
+            ),
+          },
+        }}
+      />
+      {entries.length === 0 ? (
+        <EmptyTab text="此 Span 没有属性" />
+      ) : filtered.length === 0 ? (
+        <EmptyTab text="没有匹配的属性" />
+      ) : (
+        <Stack spacing={1}>
+          {filtered.map((entry) => (
+            <Box
+              key={entry.key}
+              sx={{
+                border: "1px solid #e1dcd1",
+                borderRadius: 1,
+                bgcolor: "background.paper",
+                px: 1.25,
+                py: 1,
+              }}
+            >
+              <Stack
+                direction="row"
+                spacing={0.5}
+                sx={{ alignItems: "center", justifyContent: "space-between" }}
+              >
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontFamily: "monospace",
+                    fontWeight: 700,
+                    color: "#2f7565",
+                    wordBreak: "break-all",
+                  }}
+                >
+                  {entry.key}
+                </Typography>
+                <Tooltip title="复制值">
+                  <IconButton
+                    size="small"
+                    onClick={() => void navigator.clipboard?.writeText(entry.value)}
+                    aria-label={`复制 ${entry.key}`}
+                  >
+                    <Copy size={13} />
+                  </IconButton>
+                </Tooltip>
+              </Stack>
+              <Typography
+                variant="body2"
+                sx={{ mt: 0.25, fontFamily: "monospace", wordBreak: "break-all", fontSize: 12.5 }}
+              >
+                {entry.value}
+              </Typography>
+            </Box>
+          ))}
+        </Stack>
+      )}
+    </Box>
+  );
+}
+
+function EventsTab({ events, timelineStart }: { events: unknown; timelineStart: number }) {
+  if (!Array.isArray(events)) {
+    return <JsonTab value={events} empty="此 Span 没有事件" />;
+  }
+  const list = events.filter(
+    (item): item is Record<string, unknown> => typeof item === "object" && item !== null,
+  );
+  if (list.length === 0) {
+    return <EmptyTab text="此 Span 没有事件" />;
+  }
+  return (
+    <Box sx={{ p: 2 }}>
+      <Stack spacing={1.5}>
+        {list.map((event, index) => {
+          const timeMs = eventTimeMs(event);
+          const offset = timeMs === null ? null : Math.max(timeMs - timelineStart, 0);
+          const name = typeof event.name === "string" ? event.name : `事件 ${index + 1}`;
+          const eventAttributes = event.attributes ?? null;
+          const rest = Object.fromEntries(
+            Object.entries(event).filter(
+              ([key]) => !["name", "attributes", "timeUnixNano", "time", "timestamp"].includes(key),
+            ),
+          );
+          return (
+            <Box key={index} sx={{ borderLeft: "3px solid #2f7565", pl: 1.25, py: 0.25 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ alignItems: "center", justifyContent: "space-between" }}
+              >
+                <Typography variant="body2" sx={{ fontWeight: 700, wordBreak: "break-all" }}>
+                  {name}
+                </Typography>
+                {offset !== null && (
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={`+${formatOffset(offset)}`}
+                    sx={{ height: 20, fontSize: 11, flexShrink: 0 }}
+                  />
+                )}
+              </Stack>
+              {eventAttributes !== null && (
+                <Box sx={{ mt: 0.75 }}>
+                  <HighlightedJson
+                    value={eventAttributes}
+                    dense
+                    maxHeight={200}
+                    sx={{ border: 0 }}
+                  />
+                </Box>
+              )}
+              {Object.keys(rest).length > 0 && (
+                <Box sx={{ mt: 0.75 }}>
+                  <HighlightedJson value={rest} dense maxHeight={200} sx={{ border: 0 }} />
+                </Box>
+              )}
+            </Box>
+          );
+        })}
+      </Stack>
+    </Box>
+  );
+}
+
+function JsonTab({ value, empty }: { value: unknown; empty: string }) {
+  const hasContent =
+    value !== null &&
+    value !== undefined &&
+    !(typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) &&
+    !(Array.isArray(value) && value.length === 0) &&
+    !(typeof value === "string" && value.trim() === "");
+  if (!hasContent) {
+    return <EmptyTab text={empty} />;
+  }
+  return (
+    <Box sx={{ p: 2 }}>
+      <HighlightedJson value={value} dense maxHeight="none" sx={{ border: 0 }} />
+    </Box>
+  );
+}
+
+function EmptyTab({ text }: { text: string }) {
+  return (
+    <Box sx={{ p: 2, py: 4, textAlign: "center" }}>
+      <Typography variant="body2" color="text.secondary">
+        {text}
+      </Typography>
+    </Box>
+  );
+}
+
+function attributeEntries(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return [];
+  }
+  return Object.entries(value as Record<string, unknown>).map(([key, entry]) => ({
+    key,
+    value: typeof entry === "string" ? entry : JSON.stringify(entry),
+  }));
+}
+
+function eventTimeMs(event: Record<string, unknown>) {
+  const raw = event.timeUnixNano ?? event.time ?? event.timestamp;
+  if (raw === null || raw === undefined || raw === "") {
+    return null;
+  }
+  const numeric = typeof raw === "number" ? raw : Number(raw);
+  if (Number.isFinite(numeric) && numeric > 0) {
+    if (numeric > 1e16) {
+      return numeric / 1e6;
+    }
+    if (numeric > 1e13) {
+      return numeric / 1e3;
+    }
+    if (numeric > 1e10) {
+      return numeric;
+    }
+    return numeric * 1000;
+  }
+  const parsed = new Date(String(raw)).getTime();
+  return Number.isNaN(parsed) ? null : parsed;
 }
 
 function DetailItem({
@@ -928,23 +1383,6 @@ function DetailItem({
           </Tooltip>
         )}
       </Stack>
-    </Box>
-  );
-}
-
-function JsonBlock({ title, value }: { title: string; value: unknown }) {
-  return (
-    <Box sx={{ flex: 1, minWidth: 0 }}>
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        sx={{
-          fontWeight: 700,
-        }}
-      >
-        {title}
-      </Typography>
-      <HighlightedJson value={value ?? {}} dark dense maxHeight={180} sx={{ mt: 0.5, border: 0 }} />
     </Box>
   );
 }
@@ -1101,6 +1539,18 @@ function readStoredLabelWidth() {
     // localStorage 不可用时使用默认列宽
   }
   return DEFAULT_LABEL_WIDTH;
+}
+
+function readStoredDetailWidth() {
+  try {
+    const stored = Number(localStorage.getItem(DETAIL_WIDTH_STORAGE_KEY));
+    if (Number.isFinite(stored) && stored > 0) {
+      return Math.min(MAX_DETAIL_WIDTH, Math.max(MIN_DETAIL_WIDTH, stored));
+    }
+  } catch {
+    // localStorage 不可用时使用默认详情宽度
+  }
+  return DEFAULT_DETAIL_WIDTH;
 }
 
 function clampPan(value: number, totalMs: number, zoom: number) {

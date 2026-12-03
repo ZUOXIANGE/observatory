@@ -168,7 +168,14 @@ export function TraceFlameGraph({
           ))}
         </Box>
       </Box>
-      {selected && <SpanDetail span={selected} onClose={() => setSelected(null)} />}
+      {selected && (
+        <SpanDetail
+          span={selected}
+          trace={trace}
+          onSelect={setSelected}
+          onClose={() => setSelected(null)}
+        />
+      )}
     </Paper>
   );
 }
