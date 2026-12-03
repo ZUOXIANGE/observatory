@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -8,6 +8,8 @@ import {
   MenuItem,
   Select,
   Stack,
+  Tab,
+  Tabs,
   Tooltip,
   Typography,
 } from "@mui/material";
@@ -24,6 +26,12 @@ import {
 } from "./logFormatting";
 
 const contextWindowOptions = [30, 60, 300];
+const detailTabs = ["日志详情", "前后日志上下文"];
+
+const MIN_DETAIL_WIDTH = 520;
+const MAX_DETAIL_WIDTH = 1400;
+const DEFAULT_DETAIL_WIDTH = 760;
+const DETAIL_WIDTH_STORAGE_KEY = "observatory.logs.detail-width";
 
 export function LogDetailDrawer({
   row,
@@ -55,6 +63,43 @@ export function LogDetailDrawer({
   const rowKey = `${String(row?.ts ?? "")}-${String(row?.span_id ?? "")}`;
   const [copied, setCopied] = useState<{ key: string; value: string } | null>(null);
   const copiedValue = copied?.key === rowKey ? copied.value : "";
+  const [width, setWidth] = useState(readStoredDetailWidth);
+  const [resizing, setResizing] = useState(false);
+  const [tab, setTab] = useState(0);
+  const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DETAIL_WIDTH_STORAGE_KEY, String(width));
+    } catch {
+      // localStorage 不可用时只保留当前会话内的详情宽度
+    }
+  }, [width]);
+
+  useEffect(() => {
+    if (!resizing) {
+      return;
+    }
+    const handleMove = (event: PointerEvent) => {
+      const drag = resizeRef.current;
+      if (!drag) {
+        return;
+      }
+      setWidth(
+        clamp(drag.startWidth + (drag.startX - event.clientX), MIN_DETAIL_WIDTH, MAX_DETAIL_WIDTH),
+      );
+    };
+    const handleUp = () => {
+      resizeRef.current = null;
+      setResizing(false);
+    };
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    return () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+    };
+  }, [resizing]);
 
   if (!row) {
     return null;
@@ -80,12 +125,34 @@ export function LogDetailDrawer({
       slotProps={{
         paper: {
           sx: {
-            width: { xs: "100%", sm: 640 },
-            maxWidth: "100%",
+            width: { xs: "100%", sm: width },
+            maxWidth: "100vw",
           },
         },
       }}
     >
+      <Box
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="拖动调整日志详情宽度"
+        onPointerDown={(event) => {
+          resizeRef.current = { startX: event.clientX, startWidth: width };
+          setResizing(true);
+        }}
+        onDoubleClick={() => setWidth(DEFAULT_DETAIL_WIDTH)}
+        sx={{
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          left: 0,
+          width: 6,
+          cursor: "col-resize",
+          zIndex: 2,
+          display: { xs: "none", sm: "block" },
+          bgcolor: resizing ? "primary.main" : "transparent",
+          "&:hover": { bgcolor: "primary.main", opacity: 0.5 },
+        }}
+      />
       <Stack
         direction="row"
         spacing={1}
@@ -125,140 +192,173 @@ export function LogDetailDrawer({
         </Tooltip>
       </Stack>
 
+      <Tabs
+        value={tab}
+        onChange={(_, value: number) => setTab(value)}
+        variant="scrollable"
+        scrollButtons={false}
+        sx={{
+          minHeight: 40,
+          px: 1,
+          borderBottom: "1px solid",
+          borderColor: "divider",
+          bgcolor: "background.paper",
+        }}
+      >
+        {detailTabs.map((label) => (
+          <Tab key={label} label={label} sx={{ minHeight: 40, fontSize: 13 }} />
+        ))}
+      </Tabs>
+
       <Box sx={{ p: 2, overflowY: "auto", flex: 1 }}>
-        <Stack spacing={2}>
-          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-            <Chip
-              size="small"
-              variant="outlined"
-              color={severityTone(severity)}
-              label={severity.toUpperCase()}
-            />
-            <Chip size="small" variant="outlined" label={String(row.service_name ?? "—")} />
-            <Chip size="small" variant="outlined" label={`trace ${traceId || "—"}`} />
-          </Stack>
-
-          {traceId && (
+        {tab === 0 && (
+          <Stack spacing={2}>
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-              <Button
+              <Chip
+                size="small"
                 variant="outlined"
-                startIcon={<Filter size={15} />}
-                onClick={() => onFilterTrace(traceId)}
-              >
-                仅看此 Trace
-              </Button>
-              <Button
-                variant="outlined"
-                startIcon={<Waypoints size={15} />}
-                onClick={() => onTrace(traceId)}
-              >
-                打开链路
-              </Button>
+                color={severityTone(severity)}
+                label={severity.toUpperCase()}
+              />
+              <Chip size="small" variant="outlined" label={String(row.service_name ?? "—")} />
+              <Chip size="small" variant="outlined" label={`trace ${traceId || "—"}`} />
             </Stack>
-          )}
 
-          <Box>
-            <Typography variant="caption" color="text.secondary">
-              日志正文
-            </Typography>
-            <Box
-              component="pre"
-              sx={{
-                mt: 0.75,
-                mb: 0,
-                p: 1.5,
-                bgcolor: "action.hover",
-                border: "1px solid",
-                borderColor: "divider",
-                borderRadius: 1,
-                fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
-                fontSize: 12.5,
-                lineHeight: 1.65,
-                whiteSpace: "pre-wrap",
-                overflowWrap: "anywhere",
-              }}
-            >
-              {message}
-            </Box>
-          </Box>
+            {traceId && (
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+                <Button
+                  variant="outlined"
+                  startIcon={<Filter size={15} />}
+                  onClick={() => onFilterTrace(traceId)}
+                >
+                  仅看此 Trace
+                </Button>
+                <Button
+                  variant="outlined"
+                  startIcon={<Waypoints size={15} />}
+                  onClick={() => onTrace(traceId)}
+                >
+                  打开链路
+                </Button>
+              </Stack>
+            )}
 
-          <Box>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ display: "block", mb: 0.75 }}
-            >
-              日志属性（点击 + 直接加入筛选）
-            </Typography>
-            {attributeEntries.length > 0 ? (
-              <Stack
-                spacing={0.5}
+            <Box>
+              <Typography variant="caption" color="text.secondary">
+                日志正文
+              </Typography>
+              <Box
+                component="pre"
                 sx={{
+                  mt: 0.75,
+                  mb: 0,
+                  p: 1.5,
+                  bgcolor: "action.hover",
                   border: "1px solid",
                   borderColor: "divider",
                   borderRadius: 1,
-                  overflow: "hidden",
+                  fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
+                  fontSize: 12.5,
+                  lineHeight: 1.65,
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere",
                 }}
               >
-                {attributeEntries.map((entry) => (
-                  <Stack
-                    key={entry.key}
-                    direction="row"
-                    spacing={1}
-                    sx={{
-                      alignItems: "center",
-                      px: 1,
-                      py: 0.5,
-                      borderBottom: "1px solid",
-                      borderColor: "divider",
-                      "&:last-of-type": { borderBottom: 0 },
-                      "&:hover": { bgcolor: "action.hover" },
-                    }}
-                  >
-                    <Typography
-                      variant="caption"
-                      sx={{
-                        fontFamily: "monospace",
-                        color: "text.secondary",
-                        minWidth: 150,
-                        flexShrink: 0,
-                        overflowWrap: "anywhere",
-                      }}
-                    >
-                      {entry.key}
-                    </Typography>
-                    <Typography
-                      variant="body2"
-                      sx={{
-                        fontFamily: "monospace",
-                        flex: 1,
-                        minWidth: 0,
-                        overflowWrap: "anywhere",
-                      }}
-                    >
-                      {entry.value || "—"}
-                    </Typography>
-                    {entry.value && (
-                      <Tooltip title={`按 ${entry.key} = ${entry.value} 筛选`}>
-                        <IconButton
-                          size="small"
-                          aria-label={`按 ${entry.key} 筛选`}
-                          onClick={() =>
-                            onAddAttributeFilter(attributeFilterFor(entry.key, entry.value))
-                          }
-                        >
-                          <Plus size={15} />
-                        </IconButton>
-                      </Tooltip>
-                    )}
-                  </Stack>
-                ))}
-              </Stack>
-            ) : (
-              <JsonBlock value={row.attributes} maxHeight={240} dense sx={{ mt: 0.75 }} />
-            )}
-          </Box>
+                {message}
+              </Box>
+            </Box>
 
+            <Box>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: "block", mb: 0.75 }}
+              >
+                日志属性（点击 + 直接加入筛选）
+              </Typography>
+              {attributeEntries.length > 0 ? (
+                <Stack
+                  spacing={0.5}
+                  sx={{
+                    border: "1px solid",
+                    borderColor: "divider",
+                    borderRadius: 1,
+                    overflow: "hidden",
+                  }}
+                >
+                  {attributeEntries.map((entry) => (
+                    <Stack
+                      key={entry.key}
+                      direction="row"
+                      spacing={1}
+                      sx={{
+                        alignItems: "center",
+                        px: 1,
+                        py: 0.5,
+                        borderBottom: "1px solid",
+                        borderColor: "divider",
+                        "&:last-of-type": { borderBottom: 0 },
+                        "&:hover": { bgcolor: "action.hover" },
+                      }}
+                    >
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          fontFamily: "monospace",
+                          color: "text.secondary",
+                          minWidth: 150,
+                          flexShrink: 0,
+                          overflowWrap: "anywhere",
+                        }}
+                      >
+                        {entry.key}
+                      </Typography>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontFamily: "monospace",
+                          flex: 1,
+                          minWidth: 0,
+                          overflowWrap: "anywhere",
+                        }}
+                      >
+                        {entry.value || "—"}
+                      </Typography>
+                      {entry.value && (
+                        <Tooltip title={`按 ${entry.key} = ${entry.value} 筛选`}>
+                          <IconButton
+                            size="small"
+                            aria-label={`按 ${entry.key} 筛选`}
+                            onClick={() =>
+                              onAddAttributeFilter(attributeFilterFor(entry.key, entry.value))
+                            }
+                          >
+                            <Plus size={15} />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                    </Stack>
+                  ))}
+                </Stack>
+              ) : (
+                <JsonBlock value={row.attributes} maxHeight={240} dense sx={{ mt: 0.75 }} />
+              )}
+            </Box>
+
+            <Box component="details">
+              <Typography
+                component="summary"
+                variant="body2"
+                sx={{ cursor: "pointer", fontWeight: 650 }}
+              >
+                原始字段
+              </Typography>
+              <JsonBlock value={row} maxHeight={420} dense sx={{ mt: 1 }} />
+            </Box>
+          </Stack>
+        )}
+
+        {tab === 1 && (
           <Box>
             <Stack
               direction="row"
@@ -351,19 +451,24 @@ export function LogDetailDrawer({
               </Typography>
             )}
           </Box>
-
-          <Box component="details">
-            <Typography
-              component="summary"
-              variant="body2"
-              sx={{ cursor: "pointer", fontWeight: 650 }}
-            >
-              原始字段
-            </Typography>
-            <JsonBlock value={row} maxHeight={420} dense sx={{ mt: 1 }} />
-          </Box>
-        </Stack>
+        )}
       </Box>
     </Drawer>
   );
+}
+
+function readStoredDetailWidth() {
+  try {
+    const stored = Number(localStorage.getItem(DETAIL_WIDTH_STORAGE_KEY));
+    if (Number.isFinite(stored) && stored > 0) {
+      return clamp(stored, MIN_DETAIL_WIDTH, MAX_DETAIL_WIDTH);
+    }
+  } catch {
+    // localStorage 不可用时使用默认详情宽度
+  }
+  return DEFAULT_DETAIL_WIDTH;
+}
+
+function clamp(value: number, minimum: number, maximum: number) {
+  return Math.min(Math.max(value, minimum), maximum);
 }
