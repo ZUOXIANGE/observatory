@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -11,6 +12,7 @@ import {
   InputAdornment,
   MenuItem,
   Paper,
+  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -37,7 +39,7 @@ import { useAuth } from "../../shared/auth/AuthProvider";
 import { JsonInline } from "../../shared/components/JsonView";
 import { isJsonLike } from "../../shared/jsonHighlight";
 import { PageHeader } from "../../shared/components/PageHeader";
-import { EmptyState, ErrorState } from "../../shared/components/PageState";
+import { EmptyState, ErrorState, LoadingState } from "../../shared/components/PageState";
 import type { TelemetryQueryResult } from "../../shared/types";
 import { formatTimestamp } from "../../shared/utils";
 
@@ -85,13 +87,19 @@ type CollectorConfigPreview = {
 };
 
 export function StreamsPage() {
-  const { activeTenant, user, request } = useAuth();
+  const { activeTenant, user, request, loading: identityLoading } = useAuth();
   const [streams, setStreams] = useState<Stream[]>([]);
   const [filter, setFilter] = useState("");
+  const [signalFilter, setSignalFilter] = useState<"all" | Stream["signal"]>("all");
   const [selected, setSelected] = useState<Stream | null>(null);
   const [preview, setPreview] = useState<TelemetryQueryResult | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [listError, setListError] = useState("");
+  const [toast, setToast] = useState<{
+    severity: "success" | "error" | "info";
+    message: string;
+  } | null>(null);
   const [check, setCheck] = useState<IngestCheckResponse | null>(null);
   const [checking, setChecking] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -108,38 +116,97 @@ export function StreamsPage() {
     retentionDays: "30",
   });
 
+  const activeTenantId = activeTenant?.id ?? null;
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const tenantIdRef = useRef<string | null>(activeTenantId);
+
+  const notify = useCallback((severity: "success" | "error" | "info", message: string) => {
+    setToast({ severity, message });
+  }, []);
+
+  useEffect(() => {
+    tenantIdRef.current = activeTenantId;
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
+    setStreams([]);
+    setSelected(null);
+    setPreview(null);
+    setPreviewLoading(false);
+    setEditing(false);
+    setCheck(null);
+    setConfigOpen(false);
+    setConfigPreview(null);
+    setConfigVersions([]);
+  }, [activeTenantId]);
+
+  useEffect(() => () => previewAbortRef.current?.abort(), []);
+
   const selectStream = useCallback(
     async (stream: Stream) => {
-      if (!activeTenant || !/^[a-z0-9_]+$/i.test(stream.name)) {
+      if (!activeTenant) {
         return;
       }
+      previewAbortRef.current?.abort();
+      previewAbortRef.current = null;
+      if (!/^[a-z0-9_]+$/i.test(stream.name)) {
+        setSelected(stream);
+        setPreview(null);
+        setPreviewLoading(false);
+        notify("error", "该数据流名称包含不受支持的字符，无法执行受控预览。");
+        return;
+      }
+
       setSelected(stream);
       setPreview(null);
+
+      const timeField =
+        stream.fields.find((field) => field.semanticType?.toUpperCase() === "TIMESTAMP") ??
+        stream.fields.find((field) => /^(timestamp|time|ts|greptime_timestamp)$/i.test(field.name));
+      if (!timeField) {
+        setPreviewLoading(false);
+        notify("error", "该数据流没有可识别的时间字段，无法执行受控预览。");
+        return;
+      }
+
+      const safeTimeField = timeField.name.replace(/[^a-z0-9_]/gi, "");
+      if (!safeTimeField) {
+        setPreviewLoading(false);
+        notify("error", "该数据流的时间字段名称不受支持，无法执行受控预览。");
+        return;
+      }
+
+      const controller = new AbortController();
+      previewAbortRef.current = controller;
+      const tenantId = activeTenant.id;
+      setPreviewLoading(true);
       try {
-        const timeField = stream.fields.find((field) =>
-          /^(timestamp|time|ts|greptime_timestamp)$/i.test(field.name),
-        );
-        if (!timeField) {
-          setError("该数据流没有可识别的时间字段，无法执行受控预览。");
-          return;
-        }
-        const safeTimeField = timeField.name.replace(/[^a-z0-9_]/gi, "");
         const rows = await request<TelemetryQueryResult>("/api/v1/query/sql", {
           method: "POST",
+          signal: controller.signal,
           body: JSON.stringify({
-            tenantId: activeTenant.id,
+            tenantId,
             sql: `SELECT * FROM ${stream.name}
 WHERE ${safeTimeField} >= now() - INTERVAL '1 hour'
 LIMIT 25`,
             limit: 25,
           }),
         });
+        if (controller.signal.aborted || tenantIdRef.current !== tenantId) {
+          return;
+        }
         setPreview(rows);
       } catch (exception) {
-        setError(exception instanceof Error ? exception.message : "数据流详情加载失败。");
+        if (controller.signal.aborted || tenantIdRef.current !== tenantId) {
+          return;
+        }
+        notify("error", exception instanceof Error ? exception.message : "数据流详情加载失败。");
+      } finally {
+        if (!controller.signal.aborted) {
+          setPreviewLoading(false);
+        }
       }
     },
-    [activeTenant, request],
+    [activeTenant, notify, request],
   );
 
   const loadStreams = useCallback(
@@ -147,25 +214,36 @@ LIMIT 25`,
       if (!activeTenant) {
         return;
       }
+      const tenantId = activeTenant.id;
       setLoading(true);
-      setError("");
+      setListError("");
       try {
         const next = await request<Stream[]>(
-          `/api/v1/streams?tenantId=${encodeURIComponent(activeTenant.id)}`,
+          `/api/v1/streams?tenantId=${encodeURIComponent(tenantId)}`,
         );
+        if (tenantIdRef.current !== tenantId) {
+          return;
+        }
         setStreams(next);
         if (!next.length) {
+          previewAbortRef.current?.abort();
           setSelected(null);
           setPreview(null);
+          setPreviewLoading(false);
           return;
         }
 
         const target = next.find((stream) => stream.name === preferredName) ?? next[0];
         await selectStream(target);
       } catch (exception) {
-        setError(exception instanceof Error ? exception.message : "数据流加载失败。");
+        if (tenantIdRef.current !== tenantId) {
+          return;
+        }
+        setListError(exception instanceof Error ? exception.message : "数据流加载失败。");
       } finally {
-        setLoading(false);
+        if (tenantIdRef.current === tenantId) {
+          setLoading(false);
+        }
       }
     },
     [activeTenant, request, selectStream],
@@ -175,15 +253,32 @@ LIMIT 25`,
     void loadStreams();
   }, [loadStreams]);
 
+  const signalCounts = useMemo(() => {
+    const counts: Record<"all" | Stream["signal"], number> = {
+      all: streams.length,
+      logs: 0,
+      traces: 0,
+      metrics: 0,
+    };
+    for (const stream of streams) {
+      counts[stream.signal] += 1;
+    }
+    return counts;
+  }, [streams]);
+
   const visible = useMemo(
     () =>
-      streams.filter((stream) =>
-        `${stream.name} ${stream.displayName} ${stream.description ?? ""}`
-          .toLowerCase()
-          .includes(filter.trim().toLowerCase()),
+      streams.filter(
+        (stream) =>
+          (signalFilter === "all" || stream.signal === signalFilter) &&
+          `${stream.name} ${stream.displayName} ${stream.description ?? ""}`
+            .toLowerCase()
+            .includes(filter.trim().toLowerCase()),
       ),
-    [filter, streams],
+    [filter, signalFilter, streams],
   );
+
+  const catalogLoading = identityLoading || (loading && !streams.length);
 
   const endpointBase =
     typeof window === "undefined"
@@ -214,12 +309,11 @@ LIMIT 25`,
       retentionDays < 1 ||
       retentionDays > 3650
     ) {
-      setError("显示名称和保留天数无效。");
+      notify("error", "显示名称和保留天数无效。");
       return;
     }
 
     setSaving(true);
-    setError("");
     try {
       const updated = await request<Stream>(
         `/api/v1/streams/${encodeURIComponent(selected.name)}`,
@@ -239,8 +333,9 @@ LIMIT 25`,
       );
       setSelected(updated);
       setEditing(false);
+      notify("success", "数据流配置已保存。");
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : "数据流配置保存失败。");
+      notify("error", exception instanceof Error ? exception.message : "数据流配置保存失败。");
     } finally {
       setSaving(false);
     }
@@ -248,7 +343,6 @@ LIMIT 25`,
 
   const loadCollectorConfig = async () => {
     setConfigLoading(true);
-    setError("");
     try {
       const [preview, versions] = await Promise.all([
         request<CollectorConfigPreview>("/api/v1/ingestion/config-preview"),
@@ -257,7 +351,7 @@ LIMIT 25`,
       setConfigPreview(preview);
       setConfigVersions(versions);
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : "Collector 配置加载失败。");
+      notify("error", exception instanceof Error ? exception.message : "Collector 配置加载失败。");
     } finally {
       setConfigLoading(false);
     }
@@ -265,14 +359,14 @@ LIMIT 25`,
 
   const publishCollectorConfig = async () => {
     setConfigSaving(true);
-    setError("");
     try {
       await request<CollectorConfigVersion>("/api/v1/ingestion/config-versions", {
         method: "POST",
       });
       await loadCollectorConfig();
+      notify("success", "Collector 配置已发布。");
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : "Collector 配置发布失败。");
+      notify("error", exception instanceof Error ? exception.message : "Collector 配置发布失败。");
     } finally {
       setConfigSaving(false);
     }
@@ -280,15 +374,15 @@ LIMIT 25`,
 
   const activateCollectorConfig = async (version: CollectorConfigVersion) => {
     setConfigSaving(true);
-    setError("");
     try {
       await request<CollectorConfigVersion>(
         `/api/v1/ingestion/config-versions/${version.id}/activate`,
         { method: "POST" },
       );
       await loadCollectorConfig();
+      notify("success", `Collector 配置 v${version.version} 已激活。`);
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : "Collector 配置激活失败。");
+      notify("error", exception instanceof Error ? exception.message : "Collector 配置激活失败。");
     } finally {
       setConfigSaving(false);
     }
@@ -326,7 +420,10 @@ LIMIT 25`,
                 void request<IngestCheckResponse>(`/api/v1/tenants/${activeTenant.id}/ingest-check`)
                   .then(setCheck)
                   .catch((exception: unknown) =>
-                    setError(exception instanceof Error ? exception.message : "接入自检失败。"),
+                    notify(
+                      "error",
+                      exception instanceof Error ? exception.message : "接入自检失败。",
+                    ),
                   )
                   .finally(() => setChecking(false));
               }}
@@ -345,7 +442,9 @@ LIMIT 25`,
         }
       />
 
-      {error && <ErrorState message={error} onRetry={() => void loadStreams(selected?.name)} />}
+      {listError && (
+        <ErrorState message={listError} onRetry={() => void loadStreams(selected?.name)} />
+      )}
 
       <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }}>
         <Stack direction={{ xs: "column", md: "row" }} spacing={1.25}>
@@ -423,6 +522,35 @@ LIMIT 25`,
                 },
               }}
             />
+            <Stack direction="row" useFlexGap spacing={0.75} sx={{ mt: 1.25, flexWrap: "wrap" }}>
+              <SignalFilterChip
+                label="全部"
+                count={signalCounts.all}
+                active={signalFilter === "all"}
+                onClick={() => setSignalFilter("all")}
+              />
+              <SignalFilterChip
+                label="LOGS"
+                count={signalCounts.logs}
+                color="success"
+                active={signalFilter === "logs"}
+                onClick={() => setSignalFilter("logs")}
+              />
+              <SignalFilterChip
+                label="TRACES"
+                count={signalCounts.traces}
+                color="info"
+                active={signalFilter === "traces"}
+                onClick={() => setSignalFilter("traces")}
+              />
+              <SignalFilterChip
+                label="METRICS"
+                count={signalCounts.metrics}
+                color="warning"
+                active={signalFilter === "metrics"}
+                onClick={() => setSignalFilter("metrics")}
+              />
+            </Stack>
           </Box>
           <Stack sx={{ maxHeight: 560, overflowY: "auto", p: 0.75 }}>
             {visible.map((stream) => (
@@ -477,9 +605,16 @@ LIMIT 25`,
                 </Typography>
               </Box>
             ))}
-            {!visible.length && !loading && (
+            {catalogLoading && (
+              <Box sx={{ px: 0.75, py: 0.5 }}>
+                <LoadingState label="正在加载数据流" />
+              </Box>
+            )}
+            {!catalogLoading && !visible.length && (
               <Typography variant="caption" color="text.secondary" sx={{ p: 1.5 }}>
-                没有匹配的数据流。
+                {streams.length
+                  ? "没有匹配的数据流。"
+                  : "当前租户还没有数据流，接入 OTLP 后会自动出现。"}
               </Typography>
             )}
           </Stack>
@@ -586,7 +721,11 @@ LIMIT 25`,
                 {selected?.fieldCount ?? 0} 个字段
               </Typography>
             </Stack>
-            {!selected?.fields.length ? (
+            {!selected ? (
+              <Box sx={{ p: 2 }}>
+                <EmptyState title="选择数据流以查看字段结构" />
+              </Box>
+            ) : !selected.fields.length ? (
               <Box sx={{ p: 2 }}>
                 <EmptyState title="暂无字段信息" />
               </Box>
@@ -643,12 +782,32 @@ LIMIT 25`,
             >
               <Typography variant="h3">数据预览</Typography>
               <Typography variant="caption" color="text.secondary">
-                {preview?.rows.length ?? 0} 行
+                {previewLoading ? "加载中" : `${preview?.rows.length ?? 0} 行`}
               </Typography>
             </Stack>
-            {!preview ? (
+            {previewLoading ? (
+              <Box sx={{ p: 2 }}>
+                <LoadingState label="正在加载预览" />
+              </Box>
+            ) : !selected ? (
               <Box sx={{ p: 2 }}>
                 <EmptyState title="选择数据流以查看预览" />
+              </Box>
+            ) : !preview ? (
+              <Box sx={{ p: 2 }}>
+                <EmptyState
+                  title="预览加载失败"
+                  description="请重试，或检查该数据流的查询权限。"
+                  action={
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => void selectStream(selected)}
+                    >
+                      重试
+                    </Button>
+                  }
+                />
               </Box>
             ) : !preview.rows.length ? (
               <Box sx={{ p: 2 }}>
@@ -906,6 +1065,22 @@ LIMIT 25`,
           </Button>
         </DialogActions>
       </Dialog>
+
+      <Snackbar
+        open={Boolean(toast)}
+        autoHideDuration={4000}
+        onClose={() => setToast(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert
+          severity={toast?.severity ?? "info"}
+          variant="filled"
+          onClose={() => setToast(null)}
+          sx={{ width: "100%" }}
+        >
+          {toast?.message ?? ""}
+        </Alert>
+      </Snackbar>
     </>
   );
 }
@@ -948,6 +1123,32 @@ function StreamPreview({ result }: { result: TelemetryQueryResult }) {
         </TableBody>
       </Table>
     </TableContainer>
+  );
+}
+
+function SignalFilterChip({
+  label,
+  count,
+  color,
+  active,
+  onClick,
+}: {
+  label: string;
+  count: number;
+  color?: "success" | "info" | "warning";
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Chip
+      size="small"
+      variant={active ? "filled" : "outlined"}
+      color={active ? (color ?? "default") : "default"}
+      label={`${label} ${count.toLocaleString("zh-CN")}`}
+      onClick={onClick}
+      clickable
+      aria-pressed={active}
+    />
   );
 }
 
