@@ -35,6 +35,19 @@
         "src/Observatory.Web/**/*.md"
       ],
       "output": "always"
+    },
+    {
+      "name": "oxlint",
+      "group": "pre-commit",
+      "command": "npm",
+      "args": ["--prefix", "src/Observatory.Web", "run", "lint"],
+      "include": [
+        "src/Observatory.Web/**/*.ts",
+        "src/Observatory.Web/**/*.tsx",
+        "src/Observatory.Web/**/*.js",
+        "src/Observatory.Web/**/*.jsx"
+      ],
+      "output": "always"
     }
   ]
 }

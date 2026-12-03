@@ -974,7 +974,7 @@ export function SpanDetail({ span, trace, onSelect, onClose }: SpanDetailProps) 
               offsetMs={offsetMs}
               share={share}
               parent={parent}
-              children={children}
+              childSpans={children}
               onSelect={onSelect}
             />
           )}
@@ -993,14 +993,14 @@ function OverviewTab({
   offsetMs,
   share,
   parent,
-  children,
+  childSpans,
   onSelect,
 }: {
   span: TraceSpan;
   offsetMs: number;
   share: number;
   parent: TraceSpan | null;
-  children: TraceSpan[];
+  childSpans: TraceSpan[];
   onSelect: (span: TraceSpan) => void;
 }) {
   const durationMs = span.durationNano / 1_000_000;
@@ -1055,11 +1055,11 @@ function OverviewTab({
 
       <Box>
         <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
-          子 Span（{children.length}）
+          子 Span（{childSpans.length}）
         </Typography>
-        {children.length > 0 ? (
+        {childSpans.length > 0 ? (
           <Stack spacing={0.75} sx={{ mt: 0.75 }}>
-            {children.map((child) => (
+            {childSpans.map((child) => (
               <SpanJumpRow key={child.spanId} span={child} onSelect={onSelect} />
             ))}
           </Stack>
