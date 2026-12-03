@@ -2,7 +2,7 @@ namespace Observatory.Api.Infrastructure.Persistence.Entities;
 
 public sealed class Tenant
 {
-    public Guid Id { get; set; }
+    public int Id { get; set; }
     public required string Name { get; set; }
     public required string Slug { get; set; }
     public required string StorageDatabase { get; set; }

@@ -93,7 +93,7 @@ export type DashboardPanel = {
 
 type DashboardDetail = {
   id: string;
-  tenantId: string;
+  tenantId: number;
   name: string;
   definitionJson: string;
   version: number;

@@ -34,7 +34,7 @@ public sealed class PromqlQueryServiceTests
             "QueryGreptimeAsync",
             BindingFlags.Instance | BindingFlags.NonPublic)!;
         var request = new PromqlQueryRequest(
-            Guid.NewGuid(),
+            1,
             "sum(test_metric)",
             DateTimeOffset.UtcNow.AddMinutes(-5),
             DateTimeOffset.UtcNow,

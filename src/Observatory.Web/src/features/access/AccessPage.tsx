@@ -65,7 +65,7 @@ type GroupMember = {
 
 type AccessGroup = {
   id: string;
-  tenantId: string;
+  tenantId: number;
   name: string;
   description: string | null;
   role: string;
@@ -781,13 +781,13 @@ function OrganizationsWorkspace({
   onSelect,
 }: {
   organizations: Tenant[];
-  activeTenantId: string;
+  activeTenantId: number;
   canCreate: boolean;
   onCreate: () => void;
   onProvision: (tenant: Tenant) => void;
   onQuota: (tenant: Tenant) => void;
   onRefreshUsage: (tenant: Tenant) => void;
-  onSelect: (tenantId: string) => void;
+  onSelect: (tenantId: number) => void;
 }) {
   return (
     <>
@@ -1343,7 +1343,7 @@ function CreateUserDialog({
   onCreated,
 }: {
   open: boolean;
-  tenantId: string;
+  tenantId: number;
   onClose: () => void;
   onCreated: () => void;
 }) {
@@ -1427,7 +1427,7 @@ function CreateGroupDialog({
   onCreated,
 }: {
   open: boolean;
-  tenantId: string;
+  tenantId: number;
   onClose: () => void;
   onCreated: () => void;
 }) {

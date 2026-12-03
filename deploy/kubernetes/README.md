@@ -57,7 +57,7 @@ stored in PostgreSQL and atomically replaces the on-disk configuration. The
 Collector wrapper restarts the process on checksum changes.
 
 The control plane exports OTLP traces, logs, and metrics to the Collector with
-`tenant_id=10000000-0000-0000-0000-000000000002`. The Collector also scrapes
+`tenant_id=1`. The Collector also scrapes
 its own `/metrics` through the internal `prometheus/self` receiver. Both paths
 write to `t_platform`; no external Prometheus is required. Set
 `monitoring.enabled=true` only when adding the optional external liveness path.

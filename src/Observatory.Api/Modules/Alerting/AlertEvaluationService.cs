@@ -42,7 +42,7 @@ public sealed class AlertEvaluationService(
 {
     public async Task<OperationResult<AlertEvaluationResult>> EvaluateRuleAsync(
         Guid ruleId,
-        Guid tenantId,
+        int tenantId,
         CancellationToken cancellationToken)
     {
         using var activity = PlatformActivitySource.Start(
@@ -140,7 +140,7 @@ public sealed class AlertEvaluationService(
 
     public async Task<OperationResult<AlertDryRunResult>> DryRunAsync(
         AlertRule rule,
-        Guid tenantId,
+        int tenantId,
         CancellationToken cancellationToken)
     {
         var tenant = await db.Tenants
@@ -671,7 +671,7 @@ public sealed class AlertEvaluationService(
 
     public async Task SendTestAsync(
         NotificationChannel channel,
-        Guid tenantId,
+        int tenantId,
         string? message,
         CancellationToken cancellationToken)
     {

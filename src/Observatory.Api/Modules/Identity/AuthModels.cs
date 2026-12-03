@@ -17,5 +17,5 @@ public sealed record SessionUserResponse(
     string? Email,
     bool IsPlatformAdmin,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<Guid> TenantIds);
+    IReadOnlyList<int> TenantIds);
 

@@ -3,7 +3,7 @@ namespace Observatory.Api.Infrastructure.Persistence.Entities;
 public sealed class AlertInstance
 {
     public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
+    public int TenantId { get; set; }
     public Guid RuleId { get; set; }
     public required string Status { get; set; }
     public double Value { get; set; }
@@ -16,7 +16,7 @@ public sealed class AlertInstance
 public sealed class AlertSilence
 {
     public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
+    public int TenantId { get; set; }
     public Guid? RuleId { get; set; }
     public required string Reason { get; set; }
     public DateTimeOffset StartsAt { get; set; }
@@ -28,7 +28,7 @@ public sealed class AlertSilence
 public sealed class NotificationChannel
 {
     public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
+    public int TenantId { get; set; }
     public required string Name { get; set; }
     public required string Type { get; set; }
     public required string ConfigJson { get; set; }
@@ -39,7 +39,7 @@ public sealed class NotificationChannel
 public sealed class NotificationDelivery
 {
     public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
+    public int TenantId { get; set; }
     public Guid AlertInstanceId { get; set; }
     public Guid? RuleId { get; set; }
     public Guid? ChannelId { get; set; }

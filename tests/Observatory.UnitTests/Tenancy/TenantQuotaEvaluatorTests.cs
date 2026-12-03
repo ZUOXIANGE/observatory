@@ -10,7 +10,6 @@ public sealed class TenantQuotaEvaluatorTests
     {
         var tenant = new Tenant
         {
-            Id = Guid.NewGuid(),
             Name = "Tenant",
             Slug = "tenant",
             StorageDatabase = "t_tenant",
@@ -35,7 +34,6 @@ public sealed class TenantQuotaEvaluatorTests
     {
         var tenant = new Tenant
         {
-            Id = Guid.NewGuid(),
             Name = "Tenant",
             Slug = "tenant",
             StorageDatabase = "t_tenant",

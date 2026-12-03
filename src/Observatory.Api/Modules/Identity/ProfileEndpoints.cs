@@ -9,7 +9,7 @@ using Observatory.Api.Modules.Audit;
 namespace Observatory.Api.Modules.Identity;
 
 public sealed record UserTenantMembershipResponse(
-    Guid TenantId,
+    int TenantId,
     string TenantName,
     string Role,
     string AccessSource);
@@ -280,7 +280,7 @@ public sealed class ProfileEndpoints : IEndpoint
             null));
 
     private sealed record MembershipCandidate(
-        Guid TenantId,
+        int TenantId,
         string TenantName,
         string Role,
         bool ViaGroup);

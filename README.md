@@ -124,7 +124,7 @@ cd D:\AI\Otel
 .\scripts\seed-telemetry.ps1
 ```
 
-脚本会向 Collector 发送日志、Trace 和指标，并注入演示租户 `10000000-0000-0000-0000-000000000001`。
+脚本会向 Collector 发送日志、Trace 和指标，并注入演示租户 `2`。
 
 如果只需要无 Collector 的 UI 演示，可执行：
 
@@ -169,7 +169,7 @@ OpenTelemetry Demo -> Demo Collector -> Observatory Collector -> GreptimeDB / t_
 Collector /metrics -> 内置 prometheusreceiver -> t_platform
 ```
 
-控制面资源固定带有 `tenant_id = 10000000-0000-0000-0000-000000000002`、`service.name = observatory-control-plane`；Collector 自身指标固定带有 `service.name = observatory-collector` 与容器 HOSTNAME 作为 `service.instance.id`。
+控制面资源固定带有 `tenant_id = 1`、`service.name = observatory-control-plane`；Collector 自身指标固定带有 `service.name = observatory-collector` 与容器 HOSTNAME 作为 `service.instance.id`。
 
 登录后切换到 `Platform` 租户，在仪表盘模板中使用“平台自监控”查看控制面请求、5xx、GC 堆、错误日志，以及 Collector 队列、内存和运行时长。控制面 `/metrics` 仅保留用于兼容和排障，不是自监控的前置条件。
 

@@ -449,13 +449,12 @@ public sealed class AlertRuleFlowTests
         Assert.Contains("500", body.Msg);
     }
 
-    private static async Task<Guid> SeedAsync(ApiWebApplicationFactory factory)
+    private static async Task<int> SeedAsync(ApiWebApplicationFactory factory)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         var tenant = new Tenant
         {
-            Id = Guid.NewGuid(),
             Name = "Alert Tenant",
             Slug = $"alert-{Guid.NewGuid():N}"[..18],
             StorageDatabase = $"t_{Guid.NewGuid():N}"[..14],

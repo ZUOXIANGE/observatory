@@ -3,7 +3,7 @@ namespace Observatory.Api.Infrastructure.Persistence.Entities;
 public sealed class AccessGroup
 {
     public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
+    public int TenantId { get; set; }
     public required string Name { get; set; }
     public string? Description { get; set; }
     public required string Role { get; set; }

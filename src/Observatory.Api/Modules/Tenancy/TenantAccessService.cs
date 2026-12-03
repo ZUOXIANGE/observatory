@@ -9,7 +9,7 @@ namespace Observatory.Api.Modules.Tenancy;
 public sealed record TenantAccess(TenantRecord Tenant);
 
 public sealed record TenantRecord(
-    Guid Id,
+    int Id,
     string Name,
     string Slug,
     string StorageDatabase,
@@ -25,10 +25,10 @@ public sealed class TenantAccessService(PlatformDbContext db)
 {
     public async Task<OperationResult<TenantAccess>> ResolveAsync(
         AuthenticatedUser user,
-        Guid? requestedTenantId,
+        int? requestedTenantId,
         CancellationToken cancellationToken)
     {
-        Guid tenantId;
+        int tenantId;
         if (requestedTenantId is not null)
         {
             tenantId = requestedTenantId.Value;

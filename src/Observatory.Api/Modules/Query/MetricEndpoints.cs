@@ -45,7 +45,7 @@ public sealed partial class MetricEndpoints : IEndpoint
     }
 
     private static async Task<IResult> CatalogAsync(
-        Guid tenantId,
+        int tenantId,
         string? search,
         string? groupName,
         ClaimsPrincipal principal,
@@ -98,7 +98,7 @@ public sealed partial class MetricEndpoints : IEndpoint
 
     private static async Task<IResult> MetadataAsync(
         string table,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TelemetryQueryService queries,
@@ -163,7 +163,7 @@ public sealed partial class MetricEndpoints : IEndpoint
     private static async Task<IResult> TagValuesAsync(
         string table,
         string tag,
-        Guid tenantId,
+        int tenantId,
         int? hours,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,

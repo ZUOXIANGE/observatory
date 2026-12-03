@@ -166,13 +166,12 @@ public sealed class DashboardFlowTests
         Assert.Single(bodies, body => body.Code == BusinessCodes.Conflict);
     }
 
-    private static async Task<Guid> SeedTenantAdminAsync(ApiWebApplicationFactory factory)
+    private static async Task<int> SeedTenantAdminAsync(ApiWebApplicationFactory factory)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         var tenant = new Tenant
         {
-            Id = Guid.NewGuid(),
             Name = "Dashboard Tenant",
             Slug = $"dashboard-{Guid.NewGuid():N}"[..20],
             StorageDatabase = $"t_{Guid.NewGuid():N}"[..14],

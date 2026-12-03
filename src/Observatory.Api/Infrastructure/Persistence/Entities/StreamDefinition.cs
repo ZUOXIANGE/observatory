@@ -3,7 +3,7 @@ namespace Observatory.Api.Infrastructure.Persistence.Entities;
 public sealed class StreamDefinition
 {
     public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
+    public int TenantId { get; set; }
     public required string Name { get; set; }
     public required string DisplayName { get; set; }
     public string? Description { get; set; }

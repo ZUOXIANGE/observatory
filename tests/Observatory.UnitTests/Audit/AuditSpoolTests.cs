@@ -17,7 +17,7 @@ public sealed class AuditSpoolTests
             var entry = new AuditEntry(
                 Guid.NewGuid(),
                 Guid.NewGuid(),
-                Guid.NewGuid(),
+                1,
                 "profile.update",
                 "user",
                 "allowed",

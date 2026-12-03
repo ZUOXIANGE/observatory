@@ -30,7 +30,7 @@ public sealed record StreamSummary(
     DateTimeOffset? UpdatedAt);
 
 public sealed record UpdateStreamRequest(
-    Guid TenantId,
+    int TenantId,
     string DisplayName,
     string? Description,
     string? Signal,

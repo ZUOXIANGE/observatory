@@ -14,9 +14,7 @@ public sealed class ObservabilityOptionsTests
         Assert.Equal(
             new Uri("http://localhost:4317"),
             options.GetEndpointUri());
-        Assert.Equal(
-            Guid.Parse("10000000-0000-0000-0000-000000000002"),
-            Guid.Parse(options.TenantId));
+        Assert.Equal(1, int.Parse(options.TenantId));
     }
 
     [Theory]

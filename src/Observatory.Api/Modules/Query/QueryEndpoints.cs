@@ -137,7 +137,7 @@ public sealed class QueryEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListQueryHistoryAsync(
-        Guid? tenantId,
+        int? tenantId,
         int? limit,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
@@ -189,7 +189,7 @@ public sealed class QueryEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ClearQueryHistoryAsync(
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,

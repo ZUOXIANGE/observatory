@@ -51,7 +51,7 @@ import { formatTimestamp } from "../../shared/utils";
 
 type AlertRule = {
   id: string;
-  tenantId: string;
+  tenantId: number;
   name: string;
   queryTemplateId: string;
   variablesJson: string;
@@ -77,7 +77,7 @@ type AlertRule = {
 
 type AlertInstance = {
   id: string;
-  tenantId: string;
+  tenantId: number;
   ruleId: string;
   ruleName: string;
   severity: string;
@@ -91,7 +91,7 @@ type AlertInstance = {
 
 type NotificationChannel = {
   id: string;
-  tenantId: string;
+  tenantId: number;
   name: string;
   type: string;
   configJson: string;
@@ -101,7 +101,7 @@ type NotificationChannel = {
 
 type AlertSilence = {
   id: string;
-  tenantId: string;
+  tenantId: number;
   ruleId: string | null;
   ruleName: string | null;
   reason: string;

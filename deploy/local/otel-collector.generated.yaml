@@ -32,7 +32,7 @@ processors:
   resource/self:
     attributes:
       - key: tenant_id
-        value: "10000000-0000-0000-0000-000000000002"
+        value: "1"
         action: upsert
       - key: service.name
         value: observatory-collector
@@ -80,28 +80,28 @@ connectors:
     default_pipelines: [metrics/quarantine]
     table:
       - context: resource
-        condition: resource.attributes["tenant_id"] == "10000000-0000-0000-0000-000000000001"
+        condition: resource.attributes["tenant_id"] == "2"
         pipelines: [metrics/t_demo_commerce]
       - context: resource
-        condition: resource.attributes["tenant_id"] == "10000000-0000-0000-0000-000000000002"
+        condition: resource.attributes["tenant_id"] == "1"
         pipelines: [metrics/t_platform]
   routing/logs:
     default_pipelines: [logs/quarantine]
     table:
       - context: resource
-        condition: resource.attributes["tenant_id"] == "10000000-0000-0000-0000-000000000001"
+        condition: resource.attributes["tenant_id"] == "2"
         pipelines: [logs/t_demo_commerce]
       - context: resource
-        condition: resource.attributes["tenant_id"] == "10000000-0000-0000-0000-000000000002"
+        condition: resource.attributes["tenant_id"] == "1"
         pipelines: [logs/t_platform]
   routing/traces:
     default_pipelines: [traces/quarantine]
     table:
       - context: resource
-        condition: resource.attributes["tenant_id"] == "10000000-0000-0000-0000-000000000001"
+        condition: resource.attributes["tenant_id"] == "2"
         pipelines: [traces/t_demo_commerce]
       - context: resource
-        condition: resource.attributes["tenant_id"] == "10000000-0000-0000-0000-000000000002"
+        condition: resource.attributes["tenant_id"] == "1"
         pipelines: [traces/t_platform]
 
 exporters:
@@ -219,7 +219,7 @@ service:
         - name: service.instance.id
           value: "${env:HOSTNAME}"
         - name: tenant_id
-          value: "10000000-0000-0000-0000-000000000002"
+          value: "1"
     metrics:
       readers:
         - pull:

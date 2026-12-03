@@ -25,7 +25,7 @@ import { ErrorState, LoadingState } from "../../shared/components/PageState";
 import { formatTimestamp } from "../../shared/utils";
 
 type TenantMembership = {
-  tenantId: string;
+  tenantId: number;
   tenantName: string;
   role: string;
   accessSource: string;

@@ -10,11 +10,11 @@ if (args.Length != 1)
 CollectorTenant[] tenants =
 [
     new(
-        "10000000-0000-0000-0000-000000000001",
+        "2",
         "t_demo_commerce",
         15),
     new(
-        "10000000-0000-0000-0000-000000000002",
+        "1",
         "t_platform",
         100),
 ];

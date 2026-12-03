@@ -11,7 +11,7 @@ using Observatory.Api.Modules.Tenancy;
 namespace Observatory.Api.Modules.Query;
 
 public sealed record PromqlQueryRequest(
-    Guid TenantId,
+    int TenantId,
     string Query,
     DateTimeOffset From,
     DateTimeOffset To,

@@ -34,7 +34,7 @@ import { formatTimestamp } from "../../shared/utils";
 
 type IncidentSummary = {
   id: string;
-  tenantId: string;
+  tenantId: number;
   title: string;
   severity: string;
   priority: string;

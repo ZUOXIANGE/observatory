@@ -53,18 +53,19 @@ Invoke-RestMethod -Method Post `
 | `ServiceNamespace` | `observatory` | 资源属性 `service.namespace` |
 | `ServiceVersion` | 空 | 为空时取程序集版本 |
 | `CommitSha` | 空 | 资源属性 `observatory.commit_sha` |
-| `TenantId` | `10000000-0000-0000-0000-000000000002` | 平台租户 |
+| `TenantId` | `1` | 平台租户 ID |
 | `MetricExportIntervalMilliseconds` | `15000` | 指标导出间隔 |
 | `ExportLogs` | `true` | 是否同时导出结构化日志 |
-| `RecordDbStatement` | `false` | 是否在 DB span 中记录 SQL 文本 |
+| `RecordDbStatement` | `true` | 是否在 DB span 中记录 SQL 文本 |
 | `BatchMaxQueueSize` | `2048` | 批量导出队列上限 |
 | `BatchMaxExportBatchSize` | `512` | 单批最大条数 |
 | `BatchScheduledDelayMilliseconds` | `5000` | 批量导出调度间隔 |
 | `BatchExportTimeoutMilliseconds` | `30000` | 单批导出超时 |
 
 数据库层由 `Npgsql.OpenTelemetry` 产出 `db.client.operation.duration`、
-连接池数量与字节吞吐等标准指标；`RecordDbStatement=false` 时会移除
-`db.statement` 等 SQL 文本属性，同时 EF Core 命令日志被限制在 Warning。
+连接池数量与字节吞吐等标准指标；`RecordDbStatement=true` 时把
+`db.query.text`（Npgsql 11 的 SQL 文本属性）等保留在 DB span 中，
+设为 `false` 时会移除 SQL 文本属性。
 
 ## 停止
 

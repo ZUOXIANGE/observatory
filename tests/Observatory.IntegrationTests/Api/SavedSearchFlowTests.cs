@@ -123,7 +123,7 @@ public sealed class SavedSearchFlowTests
             new AuthenticationHeaderValue("Bearer", body!.Data!.AccessToken);
     }
 
-    private static async Task<Guid> SeedAsync(ApiWebApplicationFactory factory)
+    private static async Task<int> SeedAsync(ApiWebApplicationFactory factory)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
@@ -136,7 +136,6 @@ public sealed class SavedSearchFlowTests
 
         var tenant = new Tenant
         {
-            Id = Guid.NewGuid(),
             Name = "Saved Search Tests",
             Slug = "saved-search-tests",
             StorageDatabase = "t_saved_search_tests",

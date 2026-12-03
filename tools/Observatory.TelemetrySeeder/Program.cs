@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 var endpoint = args.Length > 0 ? args[0] : "http://localhost:4318";
 var tenantId = args.Length > 1
     ? args[1]
-    : "10000000-0000-0000-0000-000000000001";
+    : "2";
 
 using var http = new HttpClient();
 http.Timeout = TimeSpan.FromSeconds(10);

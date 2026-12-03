@@ -3,7 +3,7 @@ namespace Observatory.Api.Infrastructure.Persistence.Entities;
 public sealed class QueryExecutionHistory
 {
     public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
+    public int TenantId { get; set; }
     public Guid UserId { get; set; }
     public required string SqlText { get; set; }
     public int RowLimit { get; set; }

@@ -14,22 +14,22 @@ using Observatory.Api.Modules.Tenancy;
 namespace Observatory.Api.Modules.Access;
 
 public sealed record CreateAccessUserRequest(
-    Guid TenantId,
+    int TenantId,
     string UserName,
     string Password,
     string Role);
 
-public sealed record ChangeAccessRoleRequest(Guid TenantId, string Role);
+public sealed record ChangeAccessRoleRequest(int TenantId, string Role);
 
 public sealed record CreateAccessGroupRequest(
-    Guid TenantId,
+    int TenantId,
     string Name,
     string? Description,
     string Role);
 
-public sealed record AddGroupMemberRequest(Guid TenantId, Guid UserId);
+public sealed record AddGroupMemberRequest(int TenantId, Guid UserId);
 
-public sealed record CreateApiTokenRequest(Guid TenantId, string Name, int? ExpiresInDays);
+public sealed record CreateApiTokenRequest(int TenantId, string Name, int? ExpiresInDays);
 
 public sealed record ApiTokenCreated(
     Guid Id,
@@ -59,7 +59,7 @@ public sealed record AccessUserSummary(
 
 public sealed record AccessGroupSummary(
     Guid Id,
-    Guid TenantId,
+    int TenantId,
     string Name,
     string? Description,
     string Role,
@@ -110,7 +110,7 @@ public sealed partial class AccessEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListUsersAsync(
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -335,7 +335,7 @@ public sealed partial class AccessEndpoints : IEndpoint
 
     private static async Task<IResult> RemoveUserAsync(
         Guid userId,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -397,7 +397,7 @@ public sealed partial class AccessEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListGroupsAsync(
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -575,7 +575,7 @@ public sealed partial class AccessEndpoints : IEndpoint
 
     private static async Task<IResult> DeleteGroupAsync(
         Guid groupId,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -679,7 +679,7 @@ public sealed partial class AccessEndpoints : IEndpoint
     private static async Task<IResult> RemoveGroupMemberAsync(
         Guid groupId,
         Guid userId,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -728,7 +728,7 @@ public sealed partial class AccessEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListAuditAsync(
-        Guid? tenantId,
+        int? tenantId,
         int? limit,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
@@ -779,7 +779,7 @@ public sealed partial class AccessEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListTokensAsync(
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -879,7 +879,7 @@ public sealed partial class AccessEndpoints : IEndpoint
 
     private static async Task<IResult> RevokeTokenAsync(
         Guid tokenId,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -918,7 +918,7 @@ public sealed partial class AccessEndpoints : IEndpoint
     private static async Task<(AuthenticatedUser? User, TenantAccess? Tenant, IResult? Error)>
         ResolveAdminContextAsync(
             ClaimsPrincipal principal,
-            Guid? tenantId,
+            int? tenantId,
             CurrentUserService currentUsers,
             TenantAccessService tenantAccess,
             CancellationToken cancellationToken)

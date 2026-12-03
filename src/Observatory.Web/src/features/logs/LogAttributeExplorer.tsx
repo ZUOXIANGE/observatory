@@ -31,7 +31,7 @@ import { timeRange } from "../../shared/utils";
 const recentStorageKey = "observatory.log-attribute-recent";
 
 export type LogAttributeQueryContext = {
-  tenantId: string;
+  tenantId: number;
   service: string;
   severity: string;
   traceId: string;

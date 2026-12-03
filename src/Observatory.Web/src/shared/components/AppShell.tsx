@@ -95,7 +95,7 @@ export function AppShell() {
     });
   };
 
-  const switchTenant = (tenantId: string) => {
+  const switchTenant = (tenantId: number) => {
     if (tenantId === activeTenantId) {
       return;
     }
@@ -298,7 +298,14 @@ export function AppShell() {
   );
 
   return (
-    <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default" }}>
+    <Box
+      sx={{
+        display: "flex",
+        height: "100vh",
+        overflow: "hidden",
+        bgcolor: "background.default",
+      }}
+    >
       {desktop ? (
         <Box
           component="nav"
@@ -329,7 +336,15 @@ export function AppShell() {
         </Drawer>
       )}
 
-      <Box sx={{ flex: 1, minWidth: 0 }}>
+      <Box
+        sx={{
+          flex: 1,
+          minWidth: 0,
+          display: "flex",
+          flexDirection: "column",
+          height: "100vh",
+        }}
+      >
         <AppBar
           position="sticky"
           elevation={0}
@@ -375,7 +390,7 @@ export function AppShell() {
             <Select
               size="small"
               value={activeTenantId ?? ""}
-              onChange={(event) => switchTenant(event.target.value)}
+              onChange={(event) => switchTenant(Number(event.target.value))}
               displayEmpty
               IconComponent={ChevronDown}
               sx={{
@@ -424,6 +439,9 @@ export function AppShell() {
         <Box
           component="main"
           sx={{
+            flex: 1,
+            minHeight: 0,
+            overflowY: "auto",
             px: { xs: 2, sm: 2.5, lg: 4 },
             py: { xs: 2.25, lg: 3.25 },
             width: "100%",
@@ -432,20 +450,25 @@ export function AppShell() {
           <Box key={activeTenantId ?? "no-tenant"}>
             <Outlet />
           </Box>
-          <Divider sx={{ mt: 5 }} />
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            spacing={0.5}
-            sx={{
-              justifyContent: "space-between",
-              py: 1.5,
-              color: "text.secondary",
-            }}
-          >
-            <Typography variant="caption">观星台 Observatory · Control Plane v0.1</Typography>
-            <Typography variant="caption">遥测数据经 Collector 统一写入</Typography>
-          </Stack>
         </Box>
+
+        <Divider />
+        <Stack
+          component="footer"
+          direction={{ xs: "column", sm: "row" }}
+          spacing={0.5}
+          sx={{
+            flexShrink: 0,
+            justifyContent: "space-between",
+            px: { xs: 2, sm: 2.5, lg: 4 },
+            py: 1.5,
+            color: "text.secondary",
+            bgcolor: "background.default",
+          }}
+        >
+          <Typography variant="caption">观星台 Observatory · Control Plane v0.1</Typography>
+          <Typography variant="caption">遥测数据经 Collector 统一写入</Typography>
+        </Stack>
       </Box>
     </Box>
   );

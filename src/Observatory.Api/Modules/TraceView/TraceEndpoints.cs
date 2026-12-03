@@ -32,7 +32,7 @@ public sealed class TraceEndpoints : IEndpoint
     }
 
     private static async Task<IResult> LogFacetsAsync(
-        Guid? tenantId,
+        int? tenantId,
         string? service,
         string? severity,
         string? traceId,
@@ -84,7 +84,7 @@ public sealed class TraceEndpoints : IEndpoint
     }
 
     private static async Task<IResult> TraceFacetsAsync(
-        Guid? tenantId,
+        int? tenantId,
         DateTimeOffset? from,
         DateTimeOffset? to,
         ClaimsPrincipal principal,
@@ -111,7 +111,7 @@ public sealed class TraceEndpoints : IEndpoint
     }
 
     private static async Task<IResult> LogHistogramAsync(
-        Guid? tenantId,
+        int? tenantId,
         string? service,
         string? severity,
         string? traceId,
@@ -165,7 +165,7 @@ public sealed class TraceEndpoints : IEndpoint
     }
 
     private static async Task<IResult> LogStatsAsync(
-        Guid? tenantId,
+        int? tenantId,
         string? service,
         string? severity,
         string? traceId,
@@ -216,7 +216,7 @@ public sealed class TraceEndpoints : IEndpoint
     }
 
     private static async Task<IResult> LogAttributesAsync(
-        Guid? tenantId,
+        int? tenantId,
         string? service,
         string? severity,
         string? traceId,
@@ -352,7 +352,7 @@ public sealed class TraceEndpoints : IEndpoint
     }
 
     private static async Task<IResult> LogAttributeValuesAsync(
-        Guid? tenantId,
+        int? tenantId,
         string? service,
         string? severity,
         string? traceId,
@@ -408,7 +408,7 @@ public sealed class TraceEndpoints : IEndpoint
 
     private static async Task<IResult> LogContextAsync(
         DateTimeOffset timestamp,
-        Guid? tenantId,
+        int? tenantId,
         string? service,
         string? traceId,
         int? windowSeconds,
@@ -439,7 +439,7 @@ public sealed class TraceEndpoints : IEndpoint
     }
 
     private static async Task<IResult> LogsAsync(
-        Guid? tenantId,
+        int? tenantId,
         string? service,
         string? severity,
         string? traceId,
@@ -514,7 +514,7 @@ public sealed class TraceEndpoints : IEndpoint
     }
 
     private static async Task<IResult> SearchTracesAsync(
-        Guid? tenantId,
+        int? tenantId,
         string? service,
         string? traceId,
         string? search,
@@ -567,7 +567,7 @@ public sealed class TraceEndpoints : IEndpoint
 
     private static async Task<IResult> TraceDetailAsync(
         string traceId,
-        Guid? tenantId,
+        int? tenantId,
         int? limit,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
@@ -606,7 +606,7 @@ public sealed class TraceEndpoints : IEndpoint
     }
 
     private static async Task<IResult> OverviewAsync(
-        Guid? tenantId,
+        int? tenantId,
         DateTimeOffset? from,
         DateTimeOffset? to,
         ClaimsPrincipal principal,
@@ -633,7 +633,7 @@ public sealed class TraceEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ServiceGraphAsync(
-        Guid? tenantId,
+        int? tenantId,
         DateTimeOffset? from,
         DateTimeOffset? to,
         ClaimsPrincipal principal,
@@ -743,7 +743,7 @@ public sealed class TraceEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ServiceOperationsAsync(
-        Guid? tenantId,
+        int? tenantId,
         string? service,
         DateTimeOffset? from,
         DateTimeOffset? to,

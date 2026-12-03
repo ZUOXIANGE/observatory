@@ -122,7 +122,6 @@ public sealed class StreamFlowTests
 
         var tenant = new Tenant
         {
-            Id = Guid.NewGuid(),
             Name = "Stream Tests",
             Slug = "stream-tests",
             StorageDatabase = "t_stream_tests",
@@ -162,5 +161,5 @@ public sealed class StreamFlowTests
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
-    private sealed record SeededTenant(Guid TenantId);
+    private sealed record SeededTenant(int TenantId);
 }

@@ -27,7 +27,7 @@ public sealed class StreamEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListAsync(
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -76,7 +76,7 @@ public sealed class StreamEndpoints : IEndpoint
 
     private static async Task<IResult> GetAsync(
         string streamName,
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -258,7 +258,7 @@ public sealed class StreamEndpoints : IEndpoint
         TenantAccess? Tenant,
         IResult? Error)> ResolveContextAsync(
         ClaimsPrincipal principal,
-        Guid? tenantId,
+        int? tenantId,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
         CancellationToken cancellationToken)

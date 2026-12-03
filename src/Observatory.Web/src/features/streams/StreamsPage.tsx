@@ -65,7 +65,7 @@ type StreamField = {
 };
 
 type IngestCheckResponse = {
-  tenantId: string;
+  tenantId: number;
   steps: Array<{
     step: string;
     passed: boolean;
@@ -87,7 +87,14 @@ type CollectorConfigPreview = {
 };
 
 export function StreamsPage() {
-  const { activeTenant, user, request, loading: identityLoading } = useAuth();
+  const {
+    activeTenant,
+    tenants,
+    setActiveTenantId,
+    user,
+    request,
+    loading: identityLoading,
+  } = useAuth();
   const [streams, setStreams] = useState<Stream[]>([]);
   const [filter, setFilter] = useState("");
   const [signalFilter, setSignalFilter] = useState<"all" | Stream["signal"]>("all");
@@ -118,7 +125,7 @@ export function StreamsPage() {
 
   const activeTenantId = activeTenant?.id ?? null;
   const previewAbortRef = useRef<AbortController | null>(null);
-  const tenantIdRef = useRef<string | null>(activeTenantId);
+  const tenantIdRef = useRef<number | null>(activeTenantId);
 
   const notify = useCallback((severity: "success" | "error" | "info", message: string) => {
     setToast({ severity, message });
@@ -448,33 +455,41 @@ LIMIT 25`,
 
       <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }}>
         <Stack direction={{ xs: "column", md: "row" }} spacing={1.25}>
-          <TextField
-            label="租户标识"
-            value={activeTenant?.id ?? ""}
-            size="small"
-            fullWidth
-            slotProps={{
-              input: {
-                readOnly: true,
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <Tooltip title="复制租户标识">
-                      <IconButton
-                        edge="end"
-                        size="small"
-                        aria-label="复制租户标识"
-                        onClick={() =>
-                          activeTenant && void navigator.clipboard?.writeText(activeTenant.id)
-                        }
-                      >
-                        <Copy size={15} />
-                      </IconButton>
-                    </Tooltip>
-                  </InputAdornment>
-                ),
-              },
+          <Stack
+            direction="row"
+            spacing={0.5}
+            sx={{
+              alignItems: "center",
+              width: { xs: "100%", md: 240 },
+              flexShrink: 0,
             }}
-          />
+          >
+            <TextField
+              select
+              label="租户标识"
+              value={activeTenant?.id ?? ""}
+              onChange={(event) => setActiveTenantId(Number(event.target.value))}
+              size="small"
+              sx={{ flex: 1, minWidth: 0 }}
+            >
+              {tenants.map((tenant) => (
+                <MenuItem key={tenant.id} value={tenant.id}>
+                  {tenant.name}
+                </MenuItem>
+              ))}
+            </TextField>
+            <Tooltip title="复制租户标识">
+              <IconButton
+                size="small"
+                aria-label="复制租户标识"
+                onClick={() =>
+                  activeTenant && void navigator.clipboard?.writeText(String(activeTenant.id))
+                }
+              >
+                <Copy size={15} />
+              </IconButton>
+            </Tooltip>
+          </Stack>
           <TextField
             label="OTLP HTTP"
             value={endpointBase}

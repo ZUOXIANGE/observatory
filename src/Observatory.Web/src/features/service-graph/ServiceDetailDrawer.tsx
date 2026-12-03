@@ -60,7 +60,7 @@ export function ServiceDetailDrawer({
 }: ServiceDetailDrawerProps) {
   const { activeTenant, request } = useAuth();
   const navigate = useNavigate();
-  const tenantId = activeTenant?.id ?? "";
+  const tenantId = activeTenant?.id ?? 0;
 
   const node = useMemo(
     () => (selection?.kind === "node" ? nodes.find((item) => item.name === selection.id) : null),

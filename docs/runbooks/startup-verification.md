@@ -93,7 +93,7 @@ $login.data.accessToken.Substring(0, 16)
 预期输出：
 
 ```text
-Seeded tenant 10000000-0000-0000-0000-000000000001, trace <trace-id> through http://localhost:4318.
+Seeded tenant 2, trace <trace-id> through http://localhost:4318.
 ```
 
 该脚本向 Collector 的 OTLP/HTTP 端口发送日志、Trace 和指标，写入演示租户对应的 `t_demo_commerce` 库（租户与库的映射由控制面 Seed 数据定义）。
@@ -199,7 +199,7 @@ $login = Invoke-RestMethod -Method Post -Uri 'http://localhost:5080/api/v1/auth/
     -ContentType 'application/json' `
     -Body (@{ userName = 'admin'; password = 'ChangeMe!12345' } | ConvertTo-Json)
 $headers = @{ Authorization = "Bearer $($login.data.accessToken)" }
-$tenantId = '10000000-0000-0000-0000-000000000001'
+$tenantId = '2'
 $created = Invoke-RestMethod -Method Post -Uri 'http://localhost:5080/api/v1/alerts/channels' `
     -Headers $headers -ContentType 'application/json' `
     -Body (@{

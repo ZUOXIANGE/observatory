@@ -8,7 +8,7 @@ namespace Observatory.Api.Modules.Query;
 public sealed class TenantQueryGate
 {
     private readonly SemaphoreSlim _global;
-    private readonly ConcurrentDictionary<Guid, TenantState> _tenants = new();
+    private readonly ConcurrentDictionary<int, TenantState> _tenants = new();
     private readonly int _defaultConcurrency;
     private readonly int _defaultRequestsPerSecond;
 
@@ -22,7 +22,7 @@ public sealed class TenantQueryGate
     }
 
     public ValueTask<QueryGateDecision> TryAcquireAsync(
-        Guid tenantId,
+        int tenantId,
         int? maxConcurrent = null,
         int? requestsPerSecond = null)
     {

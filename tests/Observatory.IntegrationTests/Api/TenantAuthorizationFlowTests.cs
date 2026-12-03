@@ -44,7 +44,7 @@ public sealed class TenantAuthorizationFlowTests
         await using var factory = new ApiWebApplicationFactory();
         using var client = factory.CreateClient();
         var tenantA = await SeedTenantUserAsync(factory);
-        Guid tenantB;
+        int tenantB;
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
@@ -71,7 +71,7 @@ public sealed class TenantAuthorizationFlowTests
         Assert.Equal(BusinessCodes.TenantForbidden, body!.Code);
     }
 
-    private static async Task<Guid> SeedTenantUserAsync(ApiWebApplicationFactory factory)
+    private static async Task<int> SeedTenantUserAsync(ApiWebApplicationFactory factory)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
@@ -85,7 +85,6 @@ public sealed class TenantAuthorizationFlowTests
 
         var tenantA = new Tenant
         {
-            Id = Guid.NewGuid(),
             Name = "Tenant A",
             Slug = "tenant-a",
             StorageDatabase = "t_tenant_a",
@@ -93,7 +92,6 @@ public sealed class TenantAuthorizationFlowTests
         };
         var tenantB = new Tenant
         {
-            Id = Guid.NewGuid(),
             Name = "Tenant B",
             Slug = "tenant-b",
             StorageDatabase = "t_tenant_b",
@@ -122,7 +120,7 @@ public sealed class TenantAuthorizationFlowTests
 }
 
 public sealed record TenantSummary(
-    Guid Id,
+    int Id,
     string Name,
     string Slug,
     bool IsActive,

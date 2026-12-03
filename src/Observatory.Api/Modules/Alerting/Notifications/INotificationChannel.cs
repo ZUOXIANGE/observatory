@@ -5,7 +5,7 @@ namespace Observatory.Api.Modules.Alerting.Notifications;
 public sealed record NotificationMessage(
     Guid ChannelId,
     Guid RuleId,
-    Guid TenantId,
+    int TenantId,
     string RuleName,
     string Severity,
     string Summary,

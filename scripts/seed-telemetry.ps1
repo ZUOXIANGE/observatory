@@ -1,6 +1,6 @@
 param(
     [string]$Endpoint = "http://localhost:4318",
-    [string]$TenantId = "10000000-0000-0000-0000-000000000001"
+    [string]$TenantId = "2"
 )
 
 $ErrorActionPreference = "Stop"

@@ -34,8 +34,6 @@ public static class DatabaseBootstrap
             }
 
             var now = DateTimeOffset.UtcNow;
-            var demoCommerceId = Guid.Parse("10000000-0000-0000-0000-000000000001");
-            var platformId = Guid.Parse("10000000-0000-0000-0000-000000000002");
             var admin = new UserAccount
             {
                 Id = Guid.NewGuid(),
@@ -49,7 +47,6 @@ public static class DatabaseBootstrap
             };
             var demoTenant = new Tenant
             {
-                Id = demoCommerceId,
                 Name = "Demo Commerce",
                 Slug = "demo-commerce",
                 StorageDatabase = "t_demo_commerce",
@@ -59,7 +56,6 @@ public static class DatabaseBootstrap
             };
             var platformTenant = new Tenant
             {
-                Id = platformId,
                 Name = "Platform",
                 Slug = "platform",
                 StorageDatabase = "t_platform",
@@ -68,8 +64,15 @@ public static class DatabaseBootstrap
                 CreatedAt = now,
             };
 
+            await using var transaction =
+                await db.Database.BeginTransactionAsync(cancellationToken);
+
             db.Users.Add(admin);
-            db.Tenants.AddRange(demoTenant, platformTenant);
+            db.Tenants.Add(platformTenant);
+            await db.SaveChangesAsync(cancellationToken);
+            db.Tenants.Add(demoTenant);
+            await db.SaveChangesAsync(cancellationToken);
+
             db.Dashboards.Add(new Dashboard
             {
                 Id = Guid.NewGuid(),
@@ -104,6 +107,7 @@ public static class DatabaseBootstrap
             });
 
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
 
         await EnsureCollectorConfigAsync(scope, cancellationToken);

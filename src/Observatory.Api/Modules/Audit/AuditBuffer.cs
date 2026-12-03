@@ -5,7 +5,7 @@ namespace Observatory.Api.Modules.Audit;
 public sealed record AuditEntry(
     Guid EventId,
     Guid? UserId,
-    Guid? TenantId,
+    int? TenantId,
     string Action,
     string ResourceType,
     string Outcome,
@@ -21,7 +21,7 @@ public sealed class AuditBuffer(AuditSpool spool, TimeProvider clock)
 
     public void Record(
         Guid userId,
-        Guid? tenantId,
+        int? tenantId,
         string action,
         string resourceType,
         string outcome,

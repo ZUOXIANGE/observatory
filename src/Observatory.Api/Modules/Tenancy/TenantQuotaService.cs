@@ -109,7 +109,7 @@ public sealed class TenantQuotaService(
 {
     public async Task<OperationResult<Infrastructure.Persistence.Entities.Tenant>>
         RefreshAsync(
-            Guid tenantId,
+            int tenantId,
             Guid actorUserId,
             bool publishCollectorConfig,
             CancellationToken cancellationToken)

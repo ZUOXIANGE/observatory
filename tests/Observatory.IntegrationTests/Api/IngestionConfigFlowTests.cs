@@ -66,7 +66,6 @@ public sealed class IngestionConfigFlowTests
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         var tenant = new Tenant
         {
-            Id = Guid.NewGuid(),
             Name = "Config Tenant",
             Slug = "config-tenant",
             StorageDatabase = "t_config_tenant",

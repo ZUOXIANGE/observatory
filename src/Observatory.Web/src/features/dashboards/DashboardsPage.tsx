@@ -52,7 +52,7 @@ import { formatTimestamp } from "../../shared/utils";
 
 type DashboardSummary = {
   id: string;
-  tenantId: string;
+  tenantId: number;
   name: string;
   version: number;
   updatedAt: string;

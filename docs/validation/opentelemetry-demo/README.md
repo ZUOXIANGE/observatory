@@ -9,7 +9,7 @@ Validation date: 2026-11-29
 | Observatory | `1dea29dc7ae3fe2a42ac70ef051f9dc8546d4c6d` plus the fixes in this change |
 | OpenTelemetry Demo | `10b10b78725e2a7634b425573b1ffc06ae0d3bd2` |
 | Demo profile | `compose.yaml` + `compose.full.yaml` |
-| Tenant | `Demo Commerce` / `10000000-0000-0000-0000-000000000001` |
+| Tenant | `Demo Commerce` / `2` |
 | GreptimeDB database | `t_demo_commerce` |
 
 The Demo applications send telemetry to the official Demo Collector. The
@@ -143,6 +143,10 @@ The structured evidence is in [data-summary.json](data-summary.json).
 | Mobile single-log detail | [30-mobile-log-detail.png](images/30-mobile-log-detail.png) |
 | Personal profile and account settings | [31-profile.png](images/31-profile.png) |
 | Mobile personal profile | [32-profile-mobile.png](images/32-profile-mobile.png) |
+| Collector config with numeric tenant routing | [33-collector-config-tenant-ids.png](images/33-collector-config-tenant-ids.png) |
+
+Screenshots 01, 10, and 33 were refreshed on 2026-12-03 after the numeric
+tenant-ID rollout (Platform `1`, Demo Commerce `2`).
 
 ## Notes
 

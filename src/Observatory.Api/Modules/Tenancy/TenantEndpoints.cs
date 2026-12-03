@@ -13,7 +13,7 @@ using Observatory.Api.Modules.Ingestion;
 namespace Observatory.Api.Modules.Tenancy;
 
 public sealed record TenantSummary(
-    Guid Id,
+    int Id,
     string Name,
     string Slug,
     bool IsActive,
@@ -49,7 +49,7 @@ public sealed record UpdateTenantQuotaRequest(
 public sealed record IngestCheckStep(string Step, bool Passed, string Message);
 
 public sealed record IngestCheckResponse(
-    Guid TenantId,
+    int TenantId,
     IReadOnlyList<IngestCheckStep> Steps);
 
 public sealed partial class TenantEndpoints : IEndpoint
@@ -61,10 +61,10 @@ public sealed partial class TenantEndpoints : IEndpoint
     {
         group.MapGet("/", ListAsync).RequireAuthorization();
         group.MapPost("/", CreateAsync).RequireAuthorization();
-        group.MapPost("/{tenantId:guid}/provision", ProvisionAsync).RequireAuthorization();
-        group.MapPatch("/{tenantId:guid}/quota", UpdateQuotaAsync).RequireAuthorization();
-        group.MapPost("/{tenantId:guid}/usage/refresh", RefreshUsageAsync).RequireAuthorization();
-        group.MapGet("/{tenantId:guid}/ingest-check", IngestCheckAsync).RequireAuthorization();
+        group.MapPost("/{tenantId:int}/provision", ProvisionAsync).RequireAuthorization();
+        group.MapPatch("/{tenantId:int}/quota", UpdateQuotaAsync).RequireAuthorization();
+        group.MapPost("/{tenantId:int}/usage/refresh", RefreshUsageAsync).RequireAuthorization();
+        group.MapGet("/{tenantId:int}/ingest-check", IngestCheckAsync).RequireAuthorization();
         return group;
     }
 
@@ -169,13 +169,11 @@ public sealed partial class TenantEndpoints : IEndpoint
                 null));
         }
 
-        var id = Guid.NewGuid();
         var tenant = new Tenant
         {
-            Id = id,
             Name = name,
             Slug = slug,
-            StorageDatabase = $"t_{id:N}"[..14],
+            StorageDatabase = $"t_{slug.Replace('-', '_')}",
             IsActive = true,
             ProvisioningStatus = "provisioning",
             CreatedAt = clock.GetUtcNow(),
@@ -195,7 +193,7 @@ public sealed partial class TenantEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ProvisionAsync(
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         PlatformDbContext db,
@@ -247,7 +245,7 @@ public sealed partial class TenantEndpoints : IEndpoint
     }
 
     private static async Task<IResult> IngestCheckAsync(
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -310,7 +308,7 @@ public sealed partial class TenantEndpoints : IEndpoint
         var activeConfig = await configVersions.GetActiveContentAsync(cancellationToken);
         var collectorRouted = activeConfig is not null &&
                               activeConfig.Value.Content.Contains(
-                                  tenantId.ToString(),
+                                  $"resource.attributes[\"tenant_id\"] == \"{tenantId}\"",
                                   StringComparison.Ordinal);
         steps.Add(new IngestCheckStep(
             "collector_config",
@@ -326,7 +324,7 @@ public sealed partial class TenantEndpoints : IEndpoint
     }
 
     private static async Task<IResult> UpdateQuotaAsync(
-        Guid tenantId,
+        int tenantId,
         UpdateTenantQuotaRequest request,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
@@ -413,7 +411,7 @@ public sealed partial class TenantEndpoints : IEndpoint
     }
 
     private static async Task<IResult> RefreshUsageAsync(
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantQuotaService quotaService,

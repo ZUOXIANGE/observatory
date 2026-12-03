@@ -11,13 +11,13 @@ const authState = vi.hoisted(() => ({
       displayName: "Admin",
       isPlatformAdmin: true,
       createdAt: "2026-12-01T00:00:00Z",
-      tenantIds: ["tenant-a", "tenant-b"],
+      tenantIds: [1, 2],
     },
     tenants: [
-      { id: "tenant-a", name: "Tenant A" },
-      { id: "tenant-b", name: "Tenant B" },
+      { id: 1, name: "Tenant A" },
+      { id: 2, name: "Tenant B" },
     ],
-    activeTenantId: "tenant-a",
+    activeTenantId: 1,
     setActiveTenantId: vi.fn(),
     logout: vi.fn(),
   },
@@ -53,7 +53,7 @@ describe("AppShell tenant switching", () => {
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "选择租户" }));
     fireEvent.click(screen.getByRole("option", { name: "Tenant B" }));
 
-    expect(authState.value.setActiveTenantId).toHaveBeenCalledWith("tenant-b");
+    expect(authState.value.setActiveTenantId).toHaveBeenCalledWith(2);
     expect(screen.getByText("Dashboard list")).toBeInTheDocument();
   });
 });

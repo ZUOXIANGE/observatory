@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -49,7 +50,7 @@ public sealed class CollectorConfigVersionService(
                 item.IsActive &&
                 item.ProvisioningStatus == "ready")
             .Select(item => new CollectorTenant(
-                item.Id.ToString(),
+                item.Id.ToString(CultureInfo.InvariantCulture),
                 item.StorageDatabase,
                 item.TraceSamplePercent,
                 item.QuotaEnforcementEnabled && item.QuotaStatus == "exceeded"))

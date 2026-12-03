@@ -4,7 +4,7 @@ public sealed class AuditLog
 {
     public long Id { get; set; }
     public Guid EventId { get; set; }
-    public Guid? TenantId { get; set; }
+    public int? TenantId { get; set; }
     public Guid? UserId { get; set; }
     public required string Action { get; set; }
     public required string ResourceType { get; set; }

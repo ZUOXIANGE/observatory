@@ -34,7 +34,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             entity.ToTable("tenants");
             entity.HasKey(item => item.Id);
-            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Id).ValueGeneratedOnAdd();
             entity.Property(item => item.Name).HasMaxLength(200).IsRequired();
             entity.Property(item => item.Slug).HasMaxLength(80).IsRequired();
             entity.Property(item => item.StorageDatabase).HasMaxLength(80).IsRequired();

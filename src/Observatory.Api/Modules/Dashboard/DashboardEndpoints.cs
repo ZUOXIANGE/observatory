@@ -11,17 +11,17 @@ using Observatory.Api.Modules.Tenancy;
 
 namespace Observatory.Api.Modules.Dashboard;
 
-public sealed record CreateDashboardRequest(Guid TenantId, string Name, string DefinitionJson);
+public sealed record CreateDashboardRequest(int TenantId, string Name, string DefinitionJson);
 
 public sealed record UpdateDashboardRequest(
-    Guid TenantId,
+    int TenantId,
     string Name,
     string DefinitionJson,
     int ExpectedVersion);
 
 public sealed record DashboardSummary(
     Guid Id,
-    Guid TenantId,
+    int TenantId,
     string Name,
     int Version,
     DateTimeOffset UpdatedAt,
@@ -29,7 +29,7 @@ public sealed record DashboardSummary(
 
 public sealed record DashboardDetail(
     Guid Id,
-    Guid TenantId,
+    int TenantId,
     string Name,
     string DefinitionJson,
     int Version,
@@ -70,7 +70,7 @@ public sealed class DashboardEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListAsync(
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -117,7 +117,7 @@ public sealed class DashboardEndpoints : IEndpoint
 
     private static async Task<IResult> GetAsync(
         Guid dashboardId,
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -367,7 +367,7 @@ public sealed class DashboardEndpoints : IEndpoint
 
     private static async Task<IResult> ListVersionsAsync(
         Guid dashboardId,
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -417,7 +417,7 @@ public sealed class DashboardEndpoints : IEndpoint
     private static async Task<IResult> GetVersionAsync(
         Guid dashboardId,
         int version,
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -464,7 +464,7 @@ public sealed class DashboardEndpoints : IEndpoint
         Guid dashboardId,
         int from,
         int to,
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -516,7 +516,7 @@ public sealed class DashboardEndpoints : IEndpoint
     private static async Task<IResult> RollbackAsync(
         Guid dashboardId,
         int version,
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -604,7 +604,7 @@ public sealed class DashboardEndpoints : IEndpoint
 
     private static async Task<IResult> DeleteAsync(
         Guid dashboardId,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -658,7 +658,7 @@ public sealed class DashboardEndpoints : IEndpoint
     private static async Task<(AuthenticatedUser? User, TenantAccess? Tenant, IResult? Error)>
         ResolveContextAsync(
             ClaimsPrincipal principal,
-            Guid? tenantId,
+            int? tenantId,
             CurrentUserService currentUsers,
             TenantAccessService tenantAccess,
             CancellationToken cancellationToken)

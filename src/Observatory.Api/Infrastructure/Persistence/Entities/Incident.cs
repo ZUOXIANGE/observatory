@@ -3,7 +3,7 @@ namespace Observatory.Api.Infrastructure.Persistence.Entities;
 public sealed class Incident
 {
     public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
+    public int TenantId { get; set; }
     public required string Title { get; set; }
     public string? Description { get; set; }
     public required string Severity { get; set; }

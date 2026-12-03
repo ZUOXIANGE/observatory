@@ -36,7 +36,7 @@ controlPlane:
       - fc00::/7
   observability:
     enabled: true
-    tenantId: 10000000-0000-0000-0000-000000000002
+    tenantId: "1"
     traceSampleRatio: 1
     metricExportIntervalMilliseconds: 15000
     exportLogs: true
@@ -46,7 +46,7 @@ controlPlane:
     serviceNamespace: observatory
     serviceVersion: ""
     commitSha: ""
-    recordDbStatement: false
+    recordDbStatement: true
     batchMaxQueueSize: 2048
     batchMaxExportBatchSize: 512
     batchScheduledDelayMilliseconds: 5000

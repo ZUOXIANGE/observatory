@@ -11,7 +11,7 @@ export type SessionUser = {
   email?: string | null;
   isPlatformAdmin: boolean;
   createdAt: string;
-  tenantIds: string[];
+  tenantIds: number[];
 };
 
 export type AuthSession = {
@@ -22,7 +22,7 @@ export type AuthSession = {
 };
 
 export type Tenant = {
-  id: string;
+  id: number;
   name: string;
   slug: string;
   isActive: boolean;
@@ -58,7 +58,7 @@ export type TelemetryQueryResult = {
 
 export type SavedSearch = {
   id: string;
-  tenantId: string;
+  tenantId: number;
   name: string;
   signal: "logs" | "traces" | "metrics";
   definition: Record<string, unknown>;

@@ -13,13 +13,13 @@ using Observatory.Api.Modules.Tenancy;
 namespace Observatory.Api.Modules.Alerting;
 
 public sealed record CreateNotificationChannelRequest(
-    Guid TenantId,
+    int TenantId,
     string Name,
     string Type,
     string ConfigJson);
 
 public sealed record UpdateNotificationChannelRequest(
-    Guid TenantId,
+    int TenantId,
     string Name,
     string Type,
     string ConfigJson);
@@ -28,7 +28,7 @@ public sealed record TestNotificationChannelRequest(string? Message);
 
 public sealed record NotificationChannelSummary(
     Guid Id,
-    Guid TenantId,
+    int TenantId,
     string Name,
     string Type,
     string ConfigJson,
@@ -36,7 +36,7 @@ public sealed record NotificationChannelSummary(
     DateTimeOffset CreatedAt);
 
 public sealed record CreateAlertSilenceRequest(
-    Guid TenantId,
+    int TenantId,
     Guid? RuleId,
     string Reason,
     DateTimeOffset StartsAt,
@@ -44,7 +44,7 @@ public sealed record CreateAlertSilenceRequest(
 
 public sealed record AlertSilenceSummary(
     Guid Id,
-    Guid TenantId,
+    int TenantId,
     Guid? RuleId,
     string? RuleName,
     string Reason,
@@ -56,7 +56,7 @@ public sealed record AlertSilenceSummary(
 
 public sealed record AlertInstanceSummary(
     Guid Id,
-    Guid TenantId,
+    int TenantId,
     Guid RuleId,
     string RuleName,
     string Severity,
@@ -107,7 +107,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
 
     private static async Task<IResult> EvaluateAsync(
         Guid ruleId,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -137,7 +137,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListInstancesAsync(
-        Guid? tenantId,
+        int? tenantId,
         int? limit,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
@@ -183,7 +183,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListDeliveriesAsync(
-        Guid? tenantId,
+        int? tenantId,
         int? limit,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
@@ -234,7 +234,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListChannelsAsync(
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -349,7 +349,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
 
     private static async Task<IResult> GetChannelAsync(
         Guid channelId,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -479,7 +479,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
 
     private static async Task<IResult> DeleteChannelAsync(
         Guid channelId,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -521,7 +521,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
     private static async Task<IResult> SetChannelEnabledAsync(
         Guid channelId,
         bool enabled,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -566,7 +566,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
 
     private static async Task<IResult> TestChannelAsync(
         Guid channelId,
-        Guid tenantId,
+        int tenantId,
         HttpRequest http,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
@@ -668,7 +668,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListSilencesAsync(
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -794,7 +794,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
 
     private static async Task<IResult> DeleteSilenceAsync(
         Guid silenceId,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -836,7 +836,7 @@ public sealed class AlertOperationsEndpoints : IEndpoint
     private static async Task<(AuthenticatedUser? User, TenantAccess? Tenant, IResult? Error)>
         ResolveContextAsync(
             ClaimsPrincipal principal,
-            Guid? tenantId,
+            int? tenantId,
             CurrentUserService currentUsers,
             TenantAccessService tenantAccess,
             CancellationToken cancellationToken)

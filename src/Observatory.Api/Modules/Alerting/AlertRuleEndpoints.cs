@@ -11,7 +11,7 @@ using Observatory.Api.Modules.Tenancy;
 namespace Observatory.Api.Modules.Alerting;
 
 public sealed record CreateAlertRuleRequest(
-    Guid TenantId,
+    int TenantId,
     string Name,
     string QueryTemplateId,
     string VariablesJson,
@@ -29,7 +29,7 @@ public sealed record CreateAlertRuleRequest(
 
 public sealed record AlertRuleSummary(
     Guid Id,
-    Guid TenantId,
+    int TenantId,
     string Name,
     string QueryTemplateId,
     string VariablesJson,
@@ -87,7 +87,7 @@ public sealed class AlertRuleEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListAsync(
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -402,7 +402,7 @@ public sealed class AlertRuleEndpoints : IEndpoint
 
     private static async Task<IResult> DryRunSavedAsync(
         Guid ruleId,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -440,7 +440,7 @@ public sealed class AlertRuleEndpoints : IEndpoint
     private static async Task<IResult> SetEnabledAsync(
         Guid ruleId,
         bool enabled,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -487,7 +487,7 @@ public sealed class AlertRuleEndpoints : IEndpoint
 
     private static async Task<IResult> DeleteAsync(
         Guid ruleId,
-        Guid tenantId,
+        int tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -609,7 +609,7 @@ public sealed class AlertRuleEndpoints : IEndpoint
     private static async Task<(AuthenticatedUser? User, TenantAccess? Tenant, IResult? Error)>
         ResolveContextAsync(
             ClaimsPrincipal principal,
-            Guid? tenantId,
+            int? tenantId,
             CurrentUserService currentUsers,
             TenantAccessService tenantAccess,
             CancellationToken cancellationToken)

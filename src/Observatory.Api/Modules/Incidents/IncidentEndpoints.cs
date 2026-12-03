@@ -12,7 +12,7 @@ using Observatory.Api.Modules.Tenancy;
 namespace Observatory.Api.Modules.Incidents;
 
 public sealed record CreateIncidentRequest(
-    Guid TenantId,
+    int TenantId,
     string Title,
     string? Description,
     string Severity,
@@ -20,15 +20,15 @@ public sealed record CreateIncidentRequest(
     string Priority = "P3");
 
 public sealed record ChangeIncidentStatusRequest(
-    Guid TenantId,
+    int TenantId,
     string Status,
     string? Message = null,
     string? ClosedReason = null);
 
-public sealed record AddIncidentCommentRequest(Guid TenantId, string Message);
+public sealed record AddIncidentCommentRequest(int TenantId, string Message);
 
 public sealed record UpdateIncidentCollaborationRequest(
-    Guid TenantId,
+    int TenantId,
     Guid? AssigneeUserId,
     string Priority,
     IReadOnlyList<Guid> WatcherUserIds,
@@ -36,7 +36,7 @@ public sealed record UpdateIncidentCollaborationRequest(
     string? ClosedReason);
 
 public sealed record MergeIncidentRequest(
-    Guid TenantId,
+    int TenantId,
     Guid TargetIncidentId,
     string? Message = null);
 
@@ -55,7 +55,7 @@ public sealed record IncidentEventSummary(
 
 public sealed record IncidentSummary(
     Guid Id,
-    Guid TenantId,
+    int TenantId,
     string Title,
     string Severity,
     string Priority,
@@ -73,7 +73,7 @@ public sealed record IncidentSummary(
 
 public sealed record IncidentDetail(
     Guid Id,
-    Guid TenantId,
+    int TenantId,
     string Title,
     string? Description,
     string Severity,
@@ -124,7 +124,7 @@ public sealed class IncidentEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListAsync(
-        Guid? tenantId,
+        int? tenantId,
         string? status,
         string? severity,
         string? priority,
@@ -198,7 +198,7 @@ public sealed class IncidentEndpoints : IEndpoint
 
     private static async Task<IResult> GetAsync(
         Guid incidentId,
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -630,7 +630,7 @@ public sealed class IncidentEndpoints : IEndpoint
     }
 
     private static async Task<IResult> ListMembersAsync(
-        Guid? tenantId,
+        int? tenantId,
         ClaimsPrincipal principal,
         CurrentUserService currentUsers,
         TenantAccessService tenantAccess,
@@ -741,7 +741,7 @@ public sealed class IncidentEndpoints : IEndpoint
     private static async Task<(AuthenticatedUser? User, TenantAccess? Tenant, IResult? Error)>
         ResolveContextAsync(
             ClaimsPrincipal principal,
-            Guid? tenantId,
+            int? tenantId,
             CurrentUserService currentUsers,
             TenantAccessService tenantAccess,
             CancellationToken cancellationToken)

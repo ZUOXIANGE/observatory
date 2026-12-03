@@ -15,8 +15,7 @@ public sealed class ObservabilityOptions
     public string ServiceNamespace { get; set; } = "observatory";
     public string ServiceVersion { get; set; } = string.Empty;
     public string CommitSha { get; set; } = string.Empty;
-    public string TenantId { get; set; } =
-        "10000000-0000-0000-0000-000000000002";
+    public string TenantId { get; set; } = "1";
     public double TraceSampleRatio { get; set; } = 1;
     public int MetricExportIntervalMilliseconds { get; set; } = 15_000;
     public bool ExportLogs { get; set; } = true;
@@ -80,10 +79,10 @@ public sealed class ObservabilityOptions
                 "Observability:ServiceNamespace is required.");
         }
 
-        if (!Guid.TryParse(TenantId, out _))
+        if (!int.TryParse(TenantId, out var tenantId) || tenantId <= 0)
         {
             throw new InvalidOperationException(
-                "Observability:TenantId must be a GUID.");
+                "Observability:TenantId must be a positive integer.");
         }
 
         if (TraceSampleRatio is < 0 or > 1)

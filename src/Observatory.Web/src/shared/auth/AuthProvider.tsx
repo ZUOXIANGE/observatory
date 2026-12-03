@@ -31,13 +31,22 @@ function readMigratedValue(storage: Storage, key: string, legacyKey: string) {
   return legacy;
 }
 
+function readTenantId(storage: Storage) {
+  const value = readMigratedValue(storage, TENANT_KEY, LEGACY_TENANT_KEY);
+  if (!value) {
+    return null;
+  }
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 type AuthContextValue = {
   user: SessionUser | null;
   tenants: Tenant[];
-  activeTenantId: string | null;
+  activeTenantId: number | null;
   activeTenant: Tenant | null;
   loading: boolean;
-  setActiveTenantId: (tenantId: string) => void;
+  setActiveTenantId: (tenantId: number) => void;
   login: (userName: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshIdentity: () => Promise<void>;
@@ -49,8 +58,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [tenants, setTenants] = useState<Tenant[]>([]);
-  const [activeTenantId, setActiveTenantIdState] = useState<string | null>(
-    readMigratedValue(localStorage, TENANT_KEY, LEGACY_TENANT_KEY),
+  const [activeTenantId, setActiveTenantIdState] = useState<number | null>(() =>
+    readTenantId(localStorage),
   );
   const [loading, setLoading] = useState(true);
   const accessRef = useRef<string | null>(
@@ -124,12 +133,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const nextTenants = tenantBody.data ?? [];
     setUser(meBody.data);
     setTenants(nextTenants);
-    const current = readMigratedValue(localStorage, TENANT_KEY, LEGACY_TENANT_KEY);
+    const current = readTenantId(localStorage);
     const nextActive =
       nextTenants.find((tenant) => tenant.id === current)?.id ?? nextTenants[0]?.id ?? null;
     setActiveTenantIdState(nextActive);
     if (nextActive) {
-      localStorage.setItem(TENANT_KEY, nextActive);
+      localStorage.setItem(TENANT_KEY, String(nextActive));
     }
   }, []);
 
@@ -208,9 +217,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [clearSession, loadIdentity, refreshAccessToken]);
 
-  const setActiveTenantId = useCallback((tenantId: string) => {
+  const setActiveTenantId = useCallback((tenantId: number) => {
     setActiveTenantIdState(tenantId);
-    localStorage.setItem(TENANT_KEY, tenantId);
+    localStorage.setItem(TENANT_KEY, String(tenantId));
   }, []);
 
   const refreshIdentity = useCallback(async () => {

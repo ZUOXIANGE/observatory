@@ -33,7 +33,7 @@ export function initTelemetry(): void {
         [ATTR_SERVICE_VERSION]: "0.1.0",
         [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]:
           import.meta.env.VITE_DEPLOYMENT_ENVIRONMENT ?? "development",
-        tenant_id: import.meta.env.VITE_OTEL_TENANT_ID ?? "10000000-0000-0000-0000-000000000002",
+        tenant_id: import.meta.env.VITE_OTEL_TENANT_ID ?? "1",
         "observatory.telemetry_scope": "platform",
       }),
       spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter({ url: endpoint }))],

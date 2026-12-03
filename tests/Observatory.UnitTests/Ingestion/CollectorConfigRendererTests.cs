@@ -58,7 +58,7 @@ public sealed class CollectorConfigRendererTests
         var yaml = _renderer.Render(
         [
             new CollectorTenant(
-                "10000000-0000-0000-0000-000000000002",
+                "1",
                 "t_platform",
                 100),
         ]);
@@ -67,7 +67,7 @@ public sealed class CollectorConfigRendererTests
         Assert.Contains("targets: [\"127.0.0.1:8888\"]", yaml, StringComparison.Ordinal);
         Assert.Contains("  resource/self:", yaml, StringComparison.Ordinal);
         Assert.Contains(
-            "value: \"10000000-0000-0000-0000-000000000002\"",
+            "value: \"1\"",
             yaml,
             StringComparison.Ordinal);
         Assert.Contains("    metrics/self:", yaml, StringComparison.Ordinal);

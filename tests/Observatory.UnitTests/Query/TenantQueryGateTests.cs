@@ -12,8 +12,8 @@ public sealed class TenantQueryGateTests
             MaxConcurrentQueries = 8,
             MaxConcurrentQueriesPerTenant = 1,
         });
-        var tenantA = Guid.NewGuid();
-        var tenantB = Guid.NewGuid();
+        var tenantA = 1;
+        var tenantB = 2;
 
         var first = await gate.TryAcquireAsync(tenantA);
         var otherTenant = await gate.TryAcquireAsync(tenantB);
@@ -35,7 +35,7 @@ public sealed class TenantQueryGateTests
             MaxConcurrentQueries = 2,
             MaxConcurrentQueriesPerTenant = 1,
         });
-        var tenant = Guid.NewGuid();
+        var tenant = 1;
 
         var lease = await gate.TryAcquireAsync(tenant);
         var rejected = await gate.TryAcquireAsync(tenant);
@@ -57,7 +57,7 @@ public sealed class TenantQueryGateTests
             MaxConcurrentQueriesPerTenant = 8,
             DefaultQueriesPerSecondPerTenant = 1,
         });
-        var tenant = Guid.NewGuid();
+        var tenant = 1;
 
         var first = await gate.TryAcquireAsync(tenant, requestsPerSecond: 1);
         var rejected = await gate.TryAcquireAsync(tenant, requestsPerSecond: 1);

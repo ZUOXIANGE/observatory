@@ -4,7 +4,7 @@ processors:
   resource/observatory:
     attributes:
       - key: tenant_id
-        value: 10000000-0000-0000-0000-000000000001
+        value: "2"
         action: upsert
   batch/observatory:
     send_batch_size: 512

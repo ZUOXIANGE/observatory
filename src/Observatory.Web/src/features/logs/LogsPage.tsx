@@ -62,7 +62,7 @@ type DraftQuery = {
 };
 
 type AppliedQuery = DraftQuery & {
-  tenantId: string;
+  tenantId: number;
   key: string;
   range: { from: string; to: string };
 };
@@ -132,7 +132,7 @@ export function LogsPage() {
   const sidebarSequence = useRef(0);
   const debounceTimerRef = useRef<number | undefined>(undefined);
   const appliedUrlTraceRef = useRef<string | undefined>(undefined);
-  const lastTenantRef = useRef("");
+  const lastTenantRef = useRef<number | null>(null);
 
   const draft = useMemo<DraftQuery>(
     () => ({
@@ -148,7 +148,7 @@ export function LogsPage() {
     [service, severity, searchText, traceId, attributeFilters, timeRange, sortBy, sortDirection],
   );
   const draftKey = useMemo(() => JSON.stringify(draft), [draft]);
-  const snapshotRef = useRef({ draft, tenantId: activeTenant?.id ?? "" });
+  const snapshotRef = useRef({ draft, tenantId: activeTenant?.id ?? 0 });
 
   const syncUrl = useCallback(
     (query: AppliedQuery) => {
@@ -318,7 +318,7 @@ export function LogsPage() {
   );
 
   useEffect(() => {
-    snapshotRef.current = { draft, tenantId: activeTenant?.id ?? "" };
+    snapshotRef.current = { draft, tenantId: activeTenant?.id ?? 0 };
   }, [draft, activeTenant?.id]);
 
   useEffect(() => {
@@ -859,7 +859,7 @@ export function LogsPage() {
         facets={attributeFacets}
         facetsLoading={sidebarLoading}
         context={{
-          tenantId: activeTenant?.id ?? "",
+          tenantId: activeTenant?.id ?? 0,
           service,
           severity,
           traceId,

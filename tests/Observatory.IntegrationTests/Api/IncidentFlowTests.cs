@@ -233,7 +233,6 @@ public sealed class IncidentFlowTests
 
         var tenantA = new Tenant
         {
-            Id = Guid.NewGuid(),
             Name = "Tenant A",
             Slug = "tenant-a",
             StorageDatabase = "t_tenant_a",
@@ -241,7 +240,6 @@ public sealed class IncidentFlowTests
         };
         var tenantB = new Tenant
         {
-            Id = Guid.NewGuid(),
             Name = "Tenant B",
             Slug = "tenant-b",
             StorageDatabase = "t_tenant_b",
@@ -277,5 +275,5 @@ public sealed class IncidentFlowTests
         return new SeededTenants(tenantA.Id, tenantB.Id);
     }
 
-    private sealed record SeededTenants(Guid TenantA, Guid TenantB);
+    private sealed record SeededTenants(int TenantA, int TenantB);
 }

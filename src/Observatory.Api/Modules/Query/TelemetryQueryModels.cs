@@ -4,19 +4,19 @@ namespace Observatory.Api.Modules.Query;
 
 public sealed record TelemetryQueryRequest(
     string TemplateId,
-    Guid? TenantId,
+    int? TenantId,
     QueryVariables Variables,
     QueryTimeRange TimeRange,
     int Limit = 100);
 
-public sealed record TenantSqlRequest(Guid TenantId, string Sql, int Limit = 100);
+public sealed record TenantSqlRequest(int TenantId, string Sql, int Limit = 100);
 
 public sealed record TenantSqlValidation(
     bool Allowed,
     string Reason,
     bool IsSelect);
 
-public sealed record AdminSqlRequest(Guid TenantId, string Sql, int Limit = 100);
+public sealed record AdminSqlRequest(int TenantId, string Sql, int Limit = 100);
 
 public sealed record TelemetryQueryResult(
     string TemplateId,

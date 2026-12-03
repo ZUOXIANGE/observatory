@@ -4,13 +4,13 @@ namespace Observatory.UnitTests.Identity;
 
 public sealed class TenantAccessPolicyTests
 {
-    private static readonly Guid TenantA = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private static readonly Guid TenantB = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly int TenantA = 1;
+    private static readonly int TenantB = 2;
 
     [Fact]
     public void Tenant_user_can_access_an_assigned_tenant()
     {
-        var user = new AuthenticatedUser(Guid.NewGuid(), false, new HashSet<Guid> { TenantA });
+        var user = new AuthenticatedUser(Guid.NewGuid(), false, new HashSet<int> { TenantA });
 
         Assert.True(TenantAccessPolicy.CanAccess(user, TenantA));
     }
@@ -18,7 +18,7 @@ public sealed class TenantAccessPolicyTests
     [Fact]
     public void Tenant_user_cannot_access_another_tenant()
     {
-        var user = new AuthenticatedUser(Guid.NewGuid(), false, new HashSet<Guid> { TenantA });
+        var user = new AuthenticatedUser(Guid.NewGuid(), false, new HashSet<int> { TenantA });
 
         Assert.False(TenantAccessPolicy.CanAccess(user, TenantB));
     }
@@ -26,7 +26,7 @@ public sealed class TenantAccessPolicyTests
     [Fact]
     public void Platform_admin_can_switch_to_any_tenant()
     {
-        var admin = new AuthenticatedUser(Guid.NewGuid(), true, new HashSet<Guid>());
+        var admin = new AuthenticatedUser(Guid.NewGuid(), true, new HashSet<int>());
 
         Assert.True(TenantAccessPolicy.CanAccess(admin, TenantB));
     }

@@ -3,7 +3,7 @@ namespace Observatory.Api.Infrastructure.Persistence.Entities;
 public sealed class ApiToken
 {
     public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
+    public int TenantId { get; set; }
     public required string Name { get; set; }
     public required string Prefix { get; set; }
     public required string TokenHash { get; set; }
