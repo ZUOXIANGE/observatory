@@ -220,3 +220,9 @@ docs/                               产品、架构、运维与验证文档
 - [生产运维 Runbook](docs/runbooks/production-operations.md)：灾备、故障演练与容量验证
 - [Kubernetes 部署](deploy/kubernetes/README.md)
 - [项目目录结构](docs/project-structure.md)
+
+## License
+
+本项目基于 [MIT License](LICENSE) 开源。
+
+Copyright (c) 2026 ZuoXiang
